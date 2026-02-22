@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Language-Kotlin-7F52FF?style=for-the-badge&logo=kotlin" alt="Language: Kotlin">
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android" alt="Platform: Android">
-  <img src="https://img.shields.io/badge/API-28+-blue?style=for-the-badge" alt="Min API: 28">
+  <img src="https://img.shields.io/badge/API-26+-blue?style=for-the-badge" alt="Min API: 26">
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose" alt="UI: Jetpack Compose">
   <img src="https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge" alt="License: MIT">
   <a href="https://buymeacoffee.com/jhayel"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
@@ -23,7 +23,7 @@
 
 Payables is a modern Android app that helps you manage all your recurring expenses in one place. Get a clear, beautiful overview of where your money is going with smart due date calculations, customizable categories, and powerful filtering options. Managing your finances has never been easier.
 
-**Status:** 🚧 Active Development | v1.4.4
+**Status:** ✅ Available on Google Play | v1.4.5
 
 <br>
 
@@ -43,7 +43,9 @@ Payables is a modern Android app that helps you manage all your recurring expens
 
 
 <p align="center">
-  <a href="https://github.com/Jhay-EL/Payables/releases"><img src="https://img.shields.io/badge/Download%20Latest%20Release-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest Release"></a>
+  <a href="https://play.google.com/store/apps/details?id=com.app.payables"><img src="https://img.shields.io/badge/Google%20Play-414141?style=for-the-badge&logo=google-play&logoColor=white" alt="Get it on Google Play"></a>
+  &nbsp;
+  <a href="https://github.com/Jhay-EL/Payables/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download from GitHub"></a>
 </p>
 
 <br>
@@ -251,11 +253,16 @@ This project is built with modern Android development best practices and librari
 - ✅ Advanced analytics dashboard
 - ✅ Recurring payment history
 
-**v1.4 (Current)**
+**v1.4 – v1.4.4**
 - ✅ PayPal Integration
 - ✅ Live Preview Customization
 - ✅ Enhanced Exports (Notes, Website, Description)
 - ✅ Dynamic Dashboard Labels
+
+**v1.4.5 (Current – Production Release 🎉)**
+- ✅ **Published on Google Play Store**
+- ✅ Production-ready build with R8 minification & resource shrinking
+- ✅ Full debug symbols for crash reporting
 
 **v1.5+ (Future)**
 - 📋 Multi-device sync
