@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                 == PackageManager.PERMISSION_GRANTED) {
                 val settingsManager = SettingsManager(this)
                 if (!settingsManager.hasRequestedPermissions()) {
-                    // Permission granted but we haven't recorded it - fix the state
+                    // Permission granted, but we haven't recorded it - fix the state
                     settingsManager.setPermissionsRequested()
                     onPermissionsGranted(settingsManager)
                 }
