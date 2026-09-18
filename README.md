@@ -23,11 +23,11 @@
 
 Payables is a modern Android app that helps you manage all your recurring expenses in one place. Get a clear, beautiful overview of where your money is going with smart due date calculations, customizable categories, and powerful filtering options. Managing your finances has never been easier.
 
-**Status:** ✅ Available on Google Play | v1.4.5
+**Status:** Available on Google Play | v1.4.5
 
 <br>
 
-## 📸 App Screenshots
+## App Screenshots
 
 <div align="center">
   <img src="app/sc/1.jpg" alt="Payables Hero" width="200">
@@ -50,25 +50,25 @@ Payables is a modern Android app that helps you manage all your recurring expens
 
 <br>
 
-## ✨ Key Features
+## Key Features
 
 | Feature | Description |
 | :--- | :--- |
-| **💸 Effortless Management** | Create, edit, and delete payables with an intuitive UI. Track amount, billing cycle, and start/end dates. Get smart due date calculations (e.g., "Due Tomorrow", "In 2 weeks"). |
-| **📊 Powerful Dashboard** | Real-time overview of total payables, spend trends, and category breakdowns. Filtered views for items due "This Week" and "This Month". Visual insights into spending patterns. |
-| **🗂️ Smart Organization** | Group expenses with fully customizable categories—each with unique name, color, and icon. Manage payable lifecycle with `Active`, `Paused`, and `Finished` states. Advanced search and filtering. |
-| **🎨 Rich Customization** | Personalize each payable with custom background colors and icons from your gallery. Full support for **Light, Dark, and System** themes. Material Design 3 UI with smooth animations. |
-| **📈 Spending Insights** | Visualize your financial future with **Spending Forecasts** (3, 6, 12 months) based on active payables. View "Top 5 Most Expensive" expenses and "Upcoming Payments" with a modern, animated card-based UI. |
-| **🔔 Smart Notifications** | Receive customizable reminders before bills are due. Configurable notification timing and quiet hours. Scheduled alarms with AlarmManager integration. |
-| **📱 Home Screen Widgets** | View upcoming payables at a glance without opening the app. Three widget sizes (4x2, 2x2, 2x1) with smart due date formatting. Tap to open specific payable or view all. Auto-refresh on data changes. |
-| **☁️ Cloud Backup** | **Google Drive integration** for automatic cloud backups. Configurable backup frequency (manual, on change, daily, weekly). Seamless restore from cloud. Sign in with your Google account. |
-| **⚙️ Utilities & Data** | **Multi-currency support** with 150+ currencies and **real-time exchange rates**. Local **Backup/Restore** (JSON, CSV, PDF) with full details. Secure, encrypted storage using Room database. Payment method tracking (Credit Card, PayPal, etc.). |
-| **🌐 Smart Integrations** | **BrandFetch API** for automatic company logo fetching. **FreeCurrencyAPI** for live currency exchange rates with 24-hour caching. **Google Drive API** for cloud backup. |
-| **🔒 Advanced Privacy** | **Privacy First** design with GDPR-aligned policy. "App API" configuration allows using your own **Brandfetch** and **FreecurrencyAPI** keys to bypass default limits. Zero data collection on external servers. |
+| **Effortless Management** | Create, edit, and delete payables with an intuitive UI. Track amount, billing cycle, and start/end dates. Get smart due date calculations (e.g., "Due Tomorrow", "In 2 weeks"). |
+| **Powerful Dashboard** | Real-time overview of total payables, spend trends, and category breakdowns. Filtered views for items due "This Week" and "This Month". Visual insights into spending patterns. |
+| **Smart Organization** | Group expenses with fully customizable categories—each with unique name, color, and icon. Manage payable lifecycle with `Active`, `Paused`, and `Finished` states. Advanced search and filtering. |
+| **Rich Customization** | Personalize each payable with custom background colors and icons from your gallery. Full support for **Light, Dark, and System** themes. Material Design 3 UI with smooth animations. |
+| **Spending Insights** | Visualize your financial future with **Spending Forecasts** (3, 6, 12 months) based on active payables. View "Top 5 Most Expensive" expenses and "Upcoming Payments" with a modern, animated card-based UI. |
+| **Smart Notifications** | Receive customizable reminders before bills are due. Configurable notification timing and quiet hours. Scheduled alarms with AlarmManager integration. |
+| **Home Screen Widgets** | View upcoming payables at a glance without opening the app. Three widget sizes (4x2, 2x2, 2x1) with smart due date formatting. Tap to open specific payable or view all. Auto-refresh on data changes. |
+| **Cloud Backup** | **Google Drive integration** for automatic cloud backups. Configurable backup frequency (manual, on change, daily, weekly). Seamless restore from cloud. Sign in with your Google account. |
+| **Utilities & Data** | **Multi-currency support** with 150+ currencies and **real-time exchange rates**. Local **Backup/Restore** (JSON, CSV, PDF) with full details. Secure, encrypted storage using Room database. Payment method tracking (Credit Card, PayPal, etc.). |
+| **Smart Integrations** | **BrandFetch API** for automatic company logo fetching. **FreeCurrencyAPI** for live currency exchange rates with 24-hour caching. **Google Drive API** for cloud backup. |
+| **Advanced Privacy** | **Privacy First** design with GDPR-aligned policy. "App API" configuration allows using your own **Brandfetch** and **FreecurrencyAPI** keys to bypass default limits. Zero data collection on external servers. |
 
 <br>
 
-## 🏗️ Architecture & Design
+## Architecture & Design
 
 ### Architecture Pattern
 
@@ -117,7 +117,7 @@ app/src/main/java/com/app/payables/
 
 <br>
 
-## 🛠️ Tech Stack & Tools
+## Tech Stack & Tools
 
 This project is built with modern Android development best practices and libraries.
 
@@ -160,7 +160,7 @@ This project is built with modern Android development best practices and librari
 
 <br>
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -206,7 +206,7 @@ This project is built with modern Android development best practices and librari
 
 <br>
 
-## 📋 Usage Guide
+## Usage Guide
 
 ### Creating a Payable
 
@@ -239,42 +239,42 @@ This project is built with modern Android development best practices and librari
 
 <br>
 
-## 📋 Planned Features (Roadmap)
+## Planned Features (Roadmap)
 
 **v1.1 (Q3 2025)**
-- ✅ Single source of truth state management
-- ✅ Enhanced input validation
-- ✅ Undo/Redo functionality
-- ✅ Dark mode improvements
+- Single source of truth state management
+- Enhanced input validation
+- Undo/Redo functionality
+- Dark mode improvements
 
 **v1.2 (Q4 2025)**
-- ✅ Cloud backup integration (Google Drive)
-- ✅ Export to CSV/PDF
-- ✅ Advanced analytics dashboard
-- ✅ Recurring payment history
+- Cloud backup integration (Google Drive)
+- Export to CSV/PDF
+- Advanced analytics dashboard
+- Recurring payment history
 
 **v1.4 – v1.4.4**
-- ✅ PayPal Integration
-- ✅ Live Preview Customization
-- ✅ Enhanced Exports (Notes, Website, Description)
-- ✅ Dynamic Dashboard Labels
+- PayPal Integration
+- Live Preview Customization
+- Enhanced Exports (Notes, Website, Description)
+- Dynamic Dashboard Labels
 
-**v1.4.5 (Current – Production Release 🎉)**
-- ✅ **Published on Google Play Store**
-- ✅ Production-ready build with R8 minification & resource shrinking
-- ✅ Full debug symbols for crash reporting
+**v1.4.5 (Current – Production Release)**
+- **Published on Google Play Store**
+- Production-ready build with R8 minification & resource shrinking
+- Full debug symbols for crash reporting
 
 **v1.5+ (Future)**
-- 📋 Multi-device sync
-- 📋 Sharing payables with family
-- 📋 Bill splitting feature
-- 📋 Integration with banking apps
-- 📋 AI-powered spending insights
+- Multi-device sync
+- Sharing payables with family
+- Bill splitting feature
+- Integration with banking apps
+- AI-powered spending insights
 
 <br>
 
 
-## 🔒 Security & Privacy
+## Security & Privacy
 
 ### Data Protection
 
@@ -286,11 +286,11 @@ This project is built with modern Android development best practices and librari
 
 ### Secure Practices Implemented
 
-- ✅ Immutable PendingIntent flags in notifications
-- ✅ Safe exception handling in background tasks
-- ✅ Input validation on all user entries
-- ✅ No hardcoded secrets
-- ✅ Compliant with Android security best practices
+- Immutable PendingIntent flags in notifications
+- Safe exception handling in background tasks
+- Input validation on all user entries
+- No hardcoded secrets
+- Compliant with Android security best practices
 
 ### Privacy Policy
 
@@ -301,7 +301,7 @@ This project is built with modern Android development best practices and librari
 
 <br>
 
-## 🤝 Contributing
+## Contributing
 
 Contributions are welcome! Whether you're fixing bugs, adding features, or improving documentation, we'd love your help.
 
@@ -344,7 +344,7 @@ Found a bug? Please open an issue with:
 <br>
 
 
-## 📞 Support & Contact
+## Support & Contact
 
 - **Email:** [jl.temporary@outlook.it](mailto:jl.temporary@outlook.it)
 - **Buy Me a Coffee:** [buymeacoffee.com/jhayel](https://buymeacoffee.com/jhayel)
@@ -352,7 +352,7 @@ Found a bug? Please open an issue with:
 
 <br>
 
-## 📜 License
+## License
 
 Distributed under the **MIT License**. See `LICENSE.txt` for more information.
 
@@ -360,7 +360,7 @@ The MIT License is permissive and allows you to use this code for personal and c
 
 <br>
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - **Material Design 3** for the beautiful design system
 - **Jetpack Compose** for modern, reactive UI toolkit
@@ -375,7 +375,7 @@ The MIT License is permissive and allows you to use this code for personal and c
 <br>
 
 <div align="center">
-  <sub>Developed with ❤️ by <a href="https://github.com/Jhay-EL">Jhay-EL</a></sub>
+  <sub>Developed by <a href="https://github.com/Jhay-EL">Jhay-EL</a></sub>
   
-  ⭐ If you find this project helpful, consider giving it a star! ⭐
+  If you find this project helpful, consider giving it a star!
 </div>
