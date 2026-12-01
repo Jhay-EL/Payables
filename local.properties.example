@@ -1,0 +1,7 @@
+## Copy to local.properties (do NOT commit local.properties)
+# sdk.dir=/path/to/Android/sdk
+
+# Optional built-in API keys for currency exchange rates and brand logo search.
+# If omitted, users can still configure their own keys in Settings -> About -> App API.
+# freecurrency.api.key=
+# brandfetch.api.key=

@@ -902,6 +902,7 @@ data class PayableItemData(
     val notes: String = "", // Notes field for storing user notes
     val website: String = "", // Website field for storing related URLs
     val paymentMethod: String = "Not set", // Payment method for the payable
+    val isRecurring: Boolean = true, // Whether the payable recurs
     val isPaused: Boolean = false, // Whether the payable is paused
     val isFinished: Boolean = false, // Whether the payable is finished
     val billingStartDate: String = "", // Original billing start date for editing

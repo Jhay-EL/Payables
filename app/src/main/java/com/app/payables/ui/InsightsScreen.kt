@@ -142,13 +142,17 @@ fun InsightsScreen(
 
     val activePayables: List<PayableItemData> by remember(rawActivePayables, exchangeRatesMap) {
         derivedStateOf {
-            rawActivePayables.map { payable ->
+            rawActivePayables.map { entity ->
+                val payable = entity.toPayableItemData()
                 if (payable.currency != mainCurrency && exchangeRatesMap.isNotEmpty()) {
                     val fromRate = exchangeRatesMap[payable.currency] ?: 1.0
                     val toRate = exchangeRatesMap[mainCurrency] ?: 1.0
                     val originalAmount = payable.price.toDoubleOrNull() ?: 0.0
                     val convertedAmount = originalAmount * (toRate / fromRate)
                     payable.copy(convertedPrice = convertedAmount, mainCurrency = mainCurrency)
+                } else if (payable.currency == mainCurrency) {
+                    // Clear any stale conversion saved under an older main currency
+                    payable.copy(convertedPrice = null, mainCurrency = mainCurrency, exchangeRate = null)
                 } else {
                     payable
                 }

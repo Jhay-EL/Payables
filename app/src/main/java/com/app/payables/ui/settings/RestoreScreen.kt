@@ -47,10 +47,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.app.payables.data.Category
+import com.app.payables.data.CategoryRepository
 import com.app.payables.data.CustomPaymentMethod
+import com.app.payables.data.CustomPaymentMethodRepository
 import com.app.payables.data.Payable
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
+import com.app.payables.data.PayableRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -69,10 +73,26 @@ fun RestoreScreen(
     val customPaymentMethodRepository = application.customPaymentMethodRepository
     val googleDriveManager = remember { GoogleDriveManager(context) }
 
-    var showConflictDialog by remember { mutableStateOf(false) }
-    var conflict by remember { mutableStateOf<Any?>(null) }
-    val conflictChannel = remember { Channel<Any>() }
-    val conflictFlow = remember(conflictChannel) { conflictChannel.receiveAsFlow() }
+    var pendingConflict by remember { mutableStateOf<RestoreConflict?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            pendingConflict?.decision?.complete(false)
+            pendingConflict = null
+        }
+    }
+
+    suspend fun askConflictOverwrite(item: Any): Boolean {
+        val decision = CompletableDeferred<Boolean>()
+        pendingConflict = RestoreConflict(item, decision)
+        return try {
+            decision.await()
+        } finally {
+            if (pendingConflict?.decision === decision) {
+                pendingConflict = null
+            }
+        }
+    }
     var titleInitialY by remember { mutableStateOf<Int?>(null) }
     var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val fadeProgress = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
@@ -263,48 +283,22 @@ fun RestoreScreen(
                         try {
                             val json = googleDriveManager.downloadBackup()
                             if (json != null) {
-                                val backupData = Gson().fromJson(json, BackupData::class.java)
-
-                                for (payable in backupData.payables) {
-                                    val existing = payableRepository.getPayableById(payable.id)
-                                    if (existing != null) {
-                                        conflictChannel.send(payable)
-                                    } else {
-                                        payableRepository.insertPayable(payable)
-                                    }
+                                val backupData = withContext(Dispatchers.IO) {
+                                    Gson().fromJson(json, BackupData::class.java)
                                 }
-                                for (category in backupData.categories) {
-                                    val existing = categoryRepository.getCategoryById(category.id)
-                                    if (existing != null) {
-                                        if (existing.isDefault) {
-                                            categoryRepository.updateCategory(category)
-                                        } else {
-                                            conflictChannel.send(category)
-                                        }
-                                    } else {
-                                        categoryRepository.insertCategory(category.toCategoryData())
-                                    }
+                                if (backupData == null) {
+                                    Toast.makeText(context, "Invalid backup file", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    performBackupRestore(
+                                        context = context,
+                                        backupData = backupData,
+                                        payableRepository = payableRepository,
+                                        categoryRepository = categoryRepository,
+                                        customPaymentMethodRepository = customPaymentMethodRepository,
+                                        onConflict = ::askConflictOverwrite
+                                    )
+                                    Toast.makeText(context, "Restore completed from Google Drive", Toast.LENGTH_SHORT).show()
                                 }
-                                for (paymentMethod in backupData.customPaymentMethods) {
-                                    val existing = customPaymentMethodRepository.getCustomPaymentMethodById(paymentMethod.id)
-                                    if (existing != null) {
-                                        conflictChannel.send(paymentMethod)
-                                    } else {
-                                        customPaymentMethodRepository.insertCustomPaymentMethod(paymentMethod)
-                                    }
-                                }
-
-                                // Schedule alarms for all active payables after restore
-                                payableRepository.rescheduleAllAlarms()
-                                
-                                // Restore icon files from backup
-                                IconBackupHelper.restoreIconFiles(
-                                    context,
-                                    backupData.iconFiles,
-                                    backupData.importedIconsList
-                                )
-
-                                Toast.makeText(context, "Restore completed from Google Drive", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "No backup found on Google Drive", Toast.LENGTH_SHORT).show()
                             }
@@ -353,52 +347,26 @@ fun RestoreScreen(
                     uri?.let {
                         coroutineScope.launch {
                             try {
-                                context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                                    BufferedReader(InputStreamReader(inputStream)).use { reader ->
-                                        val json = reader.readText()
-                                        val backupData = Gson().fromJson(json, BackupData::class.java)
-
-                                        for (payable in backupData.payables) {
-                                            val existing = payableRepository.getPayableById(payable.id)
-                                            if (existing != null) {
-                                                conflictChannel.send(payable)
-                                            } else {
-                                                payableRepository.insertPayable(payable)
-                                            }
+                                val backupData = withContext(Dispatchers.IO) {
+                                    context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                                        BufferedReader(InputStreamReader(inputStream)).use { reader ->
+                                            val json = reader.readText()
+                                            Gson().fromJson(json, BackupData::class.java)
                                         }
-                                        for (category in backupData.categories) {
-                                            val existing = categoryRepository.getCategoryById(category.id)
-                                            if (existing != null) {
-                                                if (existing.isDefault) {
-                                                    categoryRepository.updateCategory(category)
-                                                } else {
-                                                    conflictChannel.send(category)
-                                                }
-                                            } else {
-                                                categoryRepository.insertCategory(category.toCategoryData())
-                                            }
-                                        }
-                                        for (paymentMethod in backupData.customPaymentMethods) {
-                                            val existing = customPaymentMethodRepository.getCustomPaymentMethodById(paymentMethod.id)
-                                            if (existing != null) {
-                                                conflictChannel.send(paymentMethod)
-                                            } else {
-                                                customPaymentMethodRepository.insertCustomPaymentMethod(paymentMethod)
-                                            }
-                                        }
-
-                                        // Restore icon files from backup
-                                        IconBackupHelper.restoreIconFiles(
-                                            context,
-                                            backupData.iconFiles,
-                                            backupData.importedIconsList
-                                        )
                                     }
                                 }
-                                
-                                // Schedule alarms for all active payables after restore
-                                payableRepository.rescheduleAllAlarms()
-                                
+                                if (backupData == null) {
+                                    Toast.makeText(context, "Failed to restore backup", Toast.LENGTH_SHORT).show()
+                                    return@launch
+                                }
+                                performBackupRestore(
+                                    context = context,
+                                    backupData = backupData,
+                                    payableRepository = payableRepository,
+                                    categoryRepository = categoryRepository,
+                                    customPaymentMethodRepository = customPaymentMethodRepository,
+                                    onConflict = ::askConflictOverwrite
+                                )
                                 Toast.makeText(context, "Restore completed - notifications scheduled", Toast.LENGTH_SHORT).show()
                             } catch (_: Exception) {
                                 Toast.makeText(context, "Failed to restore backup", Toast.LENGTH_SHORT).show()
@@ -407,13 +375,6 @@ fun RestoreScreen(
                     }
                 }
             )
-
-            LaunchedEffect(conflictFlow) {
-                conflictFlow.collect { item ->
-                    conflict = item
-                    showConflictDialog = true
-                }
-            }
 
             RestoreOptionCard(
                 title = "JSON Restore",
@@ -426,26 +387,25 @@ fun RestoreScreen(
                 isLast = true
             )
 
-            if (showConflictDialog) {
+            pendingConflict?.let { activeConflict ->
+                val conflictLabel = when (val item = activeConflict.item) {
+                    is Payable -> "payable \"${item.title}\""
+                    is Category -> "category \"${item.name}\""
+                    is CustomPaymentMethod -> "payment method \"${item.name}\""
+                    else -> "item"
+                }
                 AlertDialog(
                     onDismissRequest = {
-                        conflict = null
-                        showConflictDialog = false
-                                     },
+                        activeConflict.decision.complete(false)
+                        pendingConflict = null
+                    },
                     title = { Text("Conflict Detected") },
-                    text = { Text("An item with the same ID already exists. Overwrite?") },
+                    text = { Text("A $conflictLabel with the same ID already exists. Overwrite?") },
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                coroutineScope.launch {
-                                    when (val item = conflict) {
-                                        is Payable -> payableRepository.updatePayable(item)
-                                        is Category -> categoryRepository.updateCategory(item)
-                                        is CustomPaymentMethod -> customPaymentMethodRepository.updateCustomPaymentMethod(item)
-                                    }
-                                    conflict = null
-                                    showConflictDialog = false
-                                }
+                                activeConflict.decision.complete(true)
+                                pendingConflict = null
                             }
                         ) {
                             Text("Overwrite")
@@ -454,8 +414,8 @@ fun RestoreScreen(
                     dismissButton = {
                         TextButton(
                             onClick = {
-                                conflict = null
-                                showConflictDialog = false
+                                activeConflict.decision.complete(false)
+                                pendingConflict = null
                             }
                         ) {
                             Text("Skip")
@@ -542,6 +502,61 @@ private fun RestoreOptionCard(
             }
         }
     }
+}
+
+private data class RestoreConflict(
+    val item: Any,
+    val decision: CompletableDeferred<Boolean>
+)
+
+private suspend fun performBackupRestore(
+    context: android.content.Context,
+    backupData: BackupData,
+    payableRepository: PayableRepository,
+    categoryRepository: CategoryRepository,
+    customPaymentMethodRepository: CustomPaymentMethodRepository,
+    onConflict: suspend (Any) -> Boolean
+) {
+    for (payable in backupData.payables) {
+        val existing = payableRepository.getPayableById(payable.id)
+        if (existing != null) {
+            if (onConflict(payable)) {
+                payableRepository.updatePayable(payable)
+            }
+        } else {
+            payableRepository.insertPayable(payable)
+        }
+    }
+    for (category in backupData.categories) {
+        val existing = categoryRepository.getCategoryById(category.id)
+        if (existing != null) {
+            if (existing.isDefault || onConflict(category)) {
+                categoryRepository.updateCategory(category)
+            }
+        } else {
+            categoryRepository.insertCategory(category.toCategoryData())
+        }
+    }
+    for (paymentMethod in backupData.customPaymentMethods) {
+        val existing = customPaymentMethodRepository.getCustomPaymentMethodById(paymentMethod.id)
+        if (existing != null) {
+            if (onConflict(paymentMethod)) {
+                customPaymentMethodRepository.updateCustomPaymentMethod(paymentMethod)
+            }
+        } else {
+            customPaymentMethodRepository.insertCustomPaymentMethod(paymentMethod)
+        }
+    }
+
+    withContext(Dispatchers.IO) {
+        IconBackupHelper.restoreIconFiles(
+            context,
+            backupData.iconFiles,
+            backupData.importedIconsList
+        )
+    }
+
+    payableRepository.rescheduleAllAlarms()
 }
 
 @Preview(showBackground = true, heightDp = 1500)

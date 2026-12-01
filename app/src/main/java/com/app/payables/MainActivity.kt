@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -57,6 +58,13 @@ class MainActivity : ComponentActivity() {
     
     private var showAlarmPermDialog by mutableStateOf(false)
     private var showNotificationPermDialog by mutableStateOf(false)
+    private var deepLinkNonce by mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLinkNonce++
+    }
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,7 +94,14 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            var themeChoice by remember { mutableStateOf(AppThemeChoice.System) }
+            val activity = this@MainActivity
+            val settingsManager = remember { SettingsManager(activity) }
+            var themeChoice by remember {
+                val saved = settingsManager.getAppTheme()
+                mutableStateOf(
+                    AppThemeChoice.entries.firstOrNull { it.name == saved } ?: AppThemeChoice.System
+                )
+            }
             val useDarkTheme = when (themeChoice) {
                 AppThemeChoice.Light -> false
                 AppThemeChoice.Dark -> true
@@ -98,7 +113,6 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    val activity = this@MainActivity
                     val backStack = remember { mutableStateListOf(AppRoute.Dashboard) }
                     
                     // Get repository and coroutine scope for database operations
@@ -144,7 +158,8 @@ class MainActivity : ComponentActivity() {
                                     onOpenAddCategory = {
                                         backStack.add(AppRoute.AddCategory)
                                     },
-                                    onOpenInsights = { navigateTo(AppRoute.Insights) }
+                                    onOpenInsights = { navigateTo(AppRoute.Insights) },
+                                    deepLinkNonce = deepLinkNonce
                                 )
                             AppRoute.Settings ->
                                 SettingsScreen(
@@ -152,7 +167,11 @@ class MainActivity : ComponentActivity() {
                                     onOpenNotifications = { navigateTo(AppRoute.Notifications) },
                                     onOpenAppearance = { navigateTo(AppRoute.Appearance) },
                                     onOpenCurrency = { navigateTo(AppRoute.Currency) },
-                                    onOpenWidget = { navigateTo(AppRoute.Widget) },
+                                    onOpenWidget = {
+                                        widgetBackgroundColor = null
+                                        widgetTextColor = null
+                                        navigateTo(AppRoute.Widget)
+                                    },
                                     onOpenBackup = { navigateTo(AppRoute.Backup) },
                                     onOpenRestore = { navigateTo(AppRoute.Restore) },
                                     onOpenAbout = { navigateTo(AppRoute.About) },
@@ -182,7 +201,10 @@ class MainActivity : ComponentActivity() {
                                 AppearanceScreen(
                                     onBack = { back() },
                                     selectedTheme = themeChoice,
-                                    onSelectTheme = { choice -> themeChoice = choice }
+                                    onSelectTheme = { choice ->
+                                        themeChoice = choice
+                                        settingsManager.setAppTheme(choice.name)
+                                    }
                                 )
                             AppRoute.Currency ->
                                 CurrencyScreen(
@@ -199,9 +221,9 @@ class MainActivity : ComponentActivity() {
                                         customColorTarget = CustomColorTarget.Text
                                         navigateTo(AppRoute.CustomColor)
                                     },
-                                    backgroundColor = widgetBackgroundColor ?: MaterialTheme.colorScheme.primaryContainer,
+                                    backgroundColor = widgetBackgroundColor,
                                     onBackgroundColorChange = { c -> widgetBackgroundColor = c },
-                                    textColor = widgetTextColor ?: MaterialTheme.colorScheme.onSurface,
+                                    textColor = widgetTextColor,
                                     onTextColorChange = { c -> widgetTextColor = c }
                                 )
                             AppRoute.CustomColor ->

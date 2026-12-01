@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.app.payables.ui.PayableItemData
+import com.app.payables.util.storedColorToComposeColor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -53,7 +54,7 @@ data class Payable(
     // Convert to UI PayableItemData
     fun toPayableItemData(): PayableItemData {
         val billingDate = LocalDate.ofEpochDay(billingDateMillis / MILLIS_PER_DAY)
-        val dueDate = calculateNextDueDate(billingDate, billingCycle)
+        val dueDate = calculateNextDueDate(billingDate, billingCycle, isRecurring)
         val endDateFormatted = endDateMillis?.let {
             LocalDate.ofEpochDay(it / MILLIS_PER_DAY).format(dateFormatter)
         }
@@ -66,12 +67,13 @@ data class Payable(
             currency = currency,
             dueDate = formatDueDate(dueDate),
             icon = getIconFromName(iconName),
-            backgroundColor = Color(colorValue.toULong()),
+            backgroundColor = storedColorToComposeColor(colorValue),
             category = category,
             customIconUri = customIconUri,
             notes = notes,
             website = website,
             paymentMethod = paymentMethod,
+            isRecurring = isRecurring,
             isPaused = isPaused,
             isFinished = isFinished,
             billingStartDate = billingDate.format(dateFormatter),
@@ -115,7 +117,10 @@ data class Payable(
             color: Color = Color(0xFF2196F3),
             iconColor: Color = Color(0xFF1976D2),
             isPaused: Boolean = false,
+            pausedAtMillis: Long? = null,
             isFinished: Boolean = false,
+            finishedAtMillis: Long? = null,
+            createdAt: Long = System.currentTimeMillis(),
             savedMainCurrency: String? = null,
             savedExchangeRate: Double? = null,
             savedConvertedPrice: Double? = null,
@@ -140,30 +145,41 @@ data class Payable(
                 colorValue = color.value.toLong(),
                 iconColorValue = iconColor.value.toLong(),
                 isPaused = isPaused,
+                pausedAtMillis = pausedAtMillis,
                 isFinished = isFinished,
+                finishedAtMillis = finishedAtMillis,
+                createdAt = createdAt,
                 savedMainCurrency = savedMainCurrency,
                 savedExchangeRate = savedExchangeRate,
                 savedConvertedPrice = savedConvertedPrice,
                 brandColors = brandColors
             )
         }
-        
+
+        internal fun advanceDueDateByCycle(date: LocalDate, cycle: String): LocalDate = when (cycle) {
+            "Weekly" -> date.plusWeeks(1)
+            "Monthly" -> date.plusMonths(1)
+            "Quarterly" -> date.plusMonths(3)
+            "Yearly" -> date.plusYears(1)
+            else -> date.plusMonths(1)
+        }
+
         // Calculate next due date based on billing cycle
-        internal fun calculateNextDueDate(billingDate: LocalDate, cycle: String): LocalDate {
+        internal fun calculateNextDueDate(
+            billingDate: LocalDate,
+            cycle: String,
+            isRecurring: Boolean = true
+        ): LocalDate {
+            if (!isRecurring) return billingDate
+
             val today = LocalDate.now()
             var nextDue = billingDate
-            
+
             // Move to future dates based on cycle (only advance if BEFORE today, not ON today)
             while (nextDue.isBefore(today)) {
-                nextDue = when (cycle) {
-                    "Weekly" -> nextDue.plusWeeks(1)
-                    "Monthly" -> nextDue.plusMonths(1)
-                    "Quarterly" -> nextDue.plusMonths(3)
-                    "Yearly" -> nextDue.plusYears(1)
-                    else -> nextDue.plusMonths(1) // Default to monthly
-                }
+                nextDue = advanceDueDateByCycle(nextDue, cycle)
             }
-            
+
             return nextDue
         }
         
@@ -179,6 +195,7 @@ data class Payable(
             return when {
                 dueDate.isEqual(today) -> "Today"
                 dueDate.isEqual(tomorrow) -> "Tomorrow"
+                daysDifference < 0 -> "Overdue"
                 daysDifference <= 6 -> "In $daysDifference days"
                 weeksDifference == 1L -> "In 1 week"
                 weeksDifference in 2..3 -> "In $weeksDifference weeks"

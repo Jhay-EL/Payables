@@ -96,37 +96,50 @@ class AlarmScheduler(private val context: Context) {
     }
     
     /**
-     * Reschedule the next alarm for a recurring payable
+     * Reschedule the next alarm for a recurring payable.
+     *
+     * @param advanceIfReminderPassed When true (e.g., immediately after an early reminder fires),
+     *                                advances to the following billing cycle if this cycle's
+     *                                reminder timestamp has already passed.
      */
-    fun rescheduleNextAlarm(payable: Payable, settingsManager: SettingsManager): Boolean {
+    fun rescheduleNextAlarm(
+        payable: Payable,
+        settingsManager: SettingsManager,
+        advanceIfReminderPassed: Boolean = false
+    ): Boolean {
         return try {
-            // Calculate next due date
             val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
-            val nextDueDate = Payable.calculateNextDueDate(billingDate, payable.billingCycle)
-            
-            // Get reminder preference and notification time
+            var nextDueDate = Payable.calculateNextDueDate(billingDate, payable.billingCycle, payable.isRecurring)
+
             val reminderPrefDays = settingsManager.getReminderPreference()
-            val reminderDate = nextDueDate.minusDays(reminderPrefDays.toLong())
             val (hour, minute) = settingsManager.getNotificationTime()
-            
-            // Build calendar for alarm time
-            val calendar = Calendar.getInstance().apply {
-                set(Calendar.YEAR, reminderDate.year)
-                set(Calendar.MONTH, reminderDate.monthValue - 1)
-                set(Calendar.DAY_OF_MONTH, reminderDate.dayOfMonth)
-                set(Calendar.HOUR_OF_DAY, hour)
-                set(Calendar.MINUTE, minute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
+
+            fun buildAlarmTimeMillis(dueDate: LocalDate): Pair<LocalDate, Long> {
+                val reminderDate = dueDate.minusDays(reminderPrefDays.toLong())
+                val calendar = Calendar.getInstance().apply {
+                    set(Calendar.YEAR, reminderDate.year)
+                    set(Calendar.MONTH, reminderDate.monthValue - 1)
+                    set(Calendar.DAY_OF_MONTH, reminderDate.dayOfMonth)
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                return reminderDate to calendar.timeInMillis
             }
-            
-            // Schedule the alarm
-            val scheduled = scheduleAlarm(payable.id, calendar.timeInMillis)
-            
+
+            var (reminderDate, alarmTimeMillis) = buildAlarmTimeMillis(nextDueDate)
+            if (advanceIfReminderPassed && payable.isRecurring && alarmTimeMillis <= System.currentTimeMillis()) {
+                nextDueDate = Payable.advanceDueDateByCycle(nextDueDate, payable.billingCycle)
+                val advanced = buildAlarmTimeMillis(nextDueDate)
+                reminderDate = advanced.first
+                alarmTimeMillis = advanced.second
+            }
+
+            val scheduled = scheduleAlarm(payable.id, alarmTimeMillis)
             if (scheduled) {
                 Log.d(TAG, "Rescheduled next alarm for ${payable.title} on $reminderDate at $hour:$minute")
             }
-            
             scheduled
         } catch (e: Exception) {
             Log.e(TAG, "Error rescheduling alarm for ${payable.id}", e)

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,18 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     id("kotlin-kapt")
 }
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun localOrEnv(propKey: String, envKey: String): String =
+    (localProperties.getProperty(propKey) ?: System.getenv(envKey) ?: "")
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
 
 android {
     namespace = "com.app.payables"
@@ -18,6 +32,17 @@ android {
         versionName = "1.4.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField(
+            "String",
+            "FREECURRENCY_API_KEY",
+            "\"${localOrEnv("freecurrency.api.key", "FREECURRENCY_API_KEY")}\""
+        )
+        buildConfigField(
+            "String",
+            "BRANDFETCH_API_KEY",
+            "\"${localOrEnv("brandfetch.api.key", "BRANDFETCH_API_KEY")}\""
+        )
     }
 
     buildTypes {
@@ -38,7 +63,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     kotlinOptions { jvmTarget = "11" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {

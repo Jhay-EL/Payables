@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.app.payables.util.storedColorToComposeColor
 
 @Entity(tableName = "categories")
 data class Category(
@@ -23,7 +24,7 @@ data class Category(
             id = id,
             name = name,
             count = count,
-            color = Color(colorValue.toULong()),
+            color = storedColorToComposeColor(colorValue),
             icon = getIconFromName(iconName)
         )
     }

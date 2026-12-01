@@ -61,8 +61,9 @@ import androidx.compose.ui.text.font.FontWeight
 import java.util.Locale
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.ui.unit.Dp
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,7 +72,8 @@ fun DashboardScreen(
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenAddCategory: () -> Unit = {},
-    onOpenInsights: () -> Unit = {}
+    onOpenInsights: () -> Unit = {},
+    deepLinkNonce: Int = 0
 ) {
     // Get repositories from Application
     val context = LocalContext.current
@@ -82,9 +84,19 @@ fun DashboardScreen(
     val currencyExchangeRepository = app.currencyExchangeRepository
     val settingsManager = remember { SettingsManager(context) }
     val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     
-    // Main currency from settings
+    // Main currency from settings (refresh on resume so CurrencyScreen changes take effect immediately)
     var mainCurrency by remember { mutableStateOf(settingsManager.getDefaultCurrency()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                mainCurrency = settingsManager.getDefaultCurrency()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     
     // Exchange rates state
     val exchangeRates by currencyExchangeRepository.getAllRates().collectAsState(initial = emptyList())
@@ -105,10 +117,10 @@ fun DashboardScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     var showHideSheet by remember { mutableStateOf(false) }
-    var hideCategories by remember { mutableStateOf(false) }
-    var hidePausedFinished by remember { mutableStateOf(false) }
-    var hideInsights by remember { mutableStateOf(false) }
-    var hideUpcomingPayments by remember { mutableStateOf(false) }
+    var hideCategories by remember { mutableStateOf(settingsManager.getDashboardHideCategories()) }
+    var hidePausedFinished by remember { mutableStateOf(settingsManager.getDashboardHidePausedFinished()) }
+    var hideInsights by remember { mutableStateOf(settingsManager.getDashboardHideInsights()) }
+    var hideUpcomingPayments by remember { mutableStateOf(settingsManager.getDashboardHideUpcomingPayments()) }
     var isEditingCategories by remember { mutableStateOf(false) }
     var editingCategoryIndex by remember { mutableIntStateOf(-1) }
     var showEditCategoryFullScreen by remember { mutableStateOf(false) }
@@ -124,42 +136,48 @@ fun DashboardScreen(
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
     val backPressTimeout = 2000L // 2 seconds
     
-    // Handle deep link from notification
-    LaunchedEffect(Unit) {
-        val prefs = context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("should_open_payable", false)) {
-            val payableId = prefs.getString("pending_payable_id", null)
-            payableId?.let { id ->
-                // Clear the preference
+    // Handle deep links from notifications and home-screen widgets (cold start & onNewIntent)
+    LaunchedEffect(deepLinkNonce) {
+        val activity = context as? android.app.Activity
+        val intent = activity?.intent
+        val notifPayableId = if (intent?.getBooleanExtra("OPEN_PAYABLE", false) == true) {
+            intent.getStringExtra("PAYABLE_ID")
+        } else {
+            intent?.getStringExtra("PAYABLE_ID")
+        }
+        val widgetPayableId = intent?.getStringExtra("widget_payable_id")
+        val targetPayableId = notifPayableId ?: widgetPayableId
+
+        if (targetPayableId != null) {
+            intent?.removeExtra("PAYABLE_ID")
+            intent?.removeExtra("OPEN_PAYABLE")
+            intent?.removeExtra("widget_payable_id")
+            val payable = payableRepository.getPayableById(targetPayableId)
+            payable?.let {
+                selectedPayable = it.toPayableItemData()
+                showPayablesFullScreen = false
+                showViewPayableFullScreen = true
+            }
+        } else if (intent?.getBooleanExtra("widget_show_all_payables", false) == true) {
+            intent.removeExtra("widget_show_all_payables")
+            selectedPayableFilter = PayableFilter.All
+            showViewPayableFullScreen = false
+            showPayablesFullScreen = true
+        } else {
+            // Legacy fallback if pending_payable_id was stored in prefs
+            val prefs = context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("should_open_payable", false)) {
+                val payableId = prefs.getString("pending_payable_id", null)
                 prefs.edit {
                     remove("pending_payable_id")
                     putBoolean("should_open_payable", false)
                 }
-                
-                // Fetch the payable and open ViewPayableScreen
-                coroutineScope.launch {
+                payableId?.let { id ->
                     val payable = payableRepository.getPayableById(id)
                     payable?.let {
                         selectedPayable = it.toPayableItemData()
                         showViewPayableFullScreen = true
                     }
-                }
-            }
-        }
-        
-        // Handle deep link from widget (2x1)
-        val activity = context as? android.app.Activity
-        val widgetPayableId = activity?.intent?.getStringExtra("widget_payable_id")
-        if (widgetPayableId != null) {
-            // Clear the extra to avoid reopening on config change
-            activity.intent?.removeExtra("widget_payable_id")
-            
-            // Fetch the payable and open ViewPayableScreen
-            coroutineScope.launch {
-                val payable = payableRepository.getPayableById(widgetPayableId)
-                payable?.let {
-                    selectedPayable = it.toPayableItemData()
-                    showViewPayableFullScreen = true
                 }
             }
         }
@@ -211,12 +229,9 @@ fun DashboardScreen(
                         android.util.Log.d("DashboardScreen", "No rate found for ${baseData.currency}")
                         baseData.copy(mainCurrency = mainCurrency)
                     }
+                } else if (baseData.currency == mainCurrency) {
+                    baseData.copy(convertedPrice = null, mainCurrency = mainCurrency, exchangeRate = null)
                 } else {
-                    if (baseData.currency == mainCurrency) {
-                        android.util.Log.d("DashboardScreen", "Payable ${baseData.name}: same currency as main ($mainCurrency)")
-                    } else {
-                        android.util.Log.d("DashboardScreen", "Payable ${baseData.name}: no rates available (ratesMap empty)")
-                    }
                     baseData.copy(mainCurrency = mainCurrency)
                 }
             }
@@ -677,7 +692,7 @@ fun DashboardScreen(
                             val editedPayableId = selectedPayable?.id
                             showAddPayableFullScreen = false
                             if (editedPayableId != null) {
-                                val updatedPayable = allPayablesEntities.find { it.id == editedPayableId }
+                                val updatedPayable = payableRepository.getPayableById(editedPayableId)
                                 if (updatedPayable != null) {
                                     selectedPayable = updatedPayable.toPayableItemData()
                                     showViewPayableFullScreen = true
@@ -844,13 +859,25 @@ fun DashboardScreen(
         ) {
             HidePanelSheetContent(
                 hideCategories = hideCategories,
-                onToggleCategories = { hideCategories = it },
+                onToggleCategories = {
+                    hideCategories = it
+                    settingsManager.setDashboardHideCategories(it)
+                },
                 hidePausedFinished = hidePausedFinished,
-                onTogglePausedFinished = { hidePausedFinished = it },
+                onTogglePausedFinished = {
+                    hidePausedFinished = it
+                    settingsManager.setDashboardHidePausedFinished(it)
+                },
                 hideInsights = hideInsights,
-                onToggleInsights = { hideInsights = it },
+                onToggleInsights = {
+                    hideInsights = it
+                    settingsManager.setDashboardHideInsights(it)
+                },
                 hideUpcomingPayments = hideUpcomingPayments,
-                onToggleUpcomingPayments = { hideUpcomingPayments = it }
+                onToggleUpcomingPayments = {
+                    hideUpcomingPayments = it
+                    settingsManager.setDashboardHideUpcomingPayments(it)
+                }
             )
         }
     }

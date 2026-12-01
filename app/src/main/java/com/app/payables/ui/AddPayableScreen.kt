@@ -89,7 +89,7 @@ fun AddPayableScreen(
     var title by remember { mutableStateOf(TextFieldValue(editingPayable?.name ?: "")) }
     var amount by remember { mutableStateOf(TextFieldValue(editingPayable?.price ?: "")) }
     var description by remember { mutableStateOf(TextFieldValue(editingPayable?.planType ?: "")) }
-    var isRecurring by remember { mutableStateOf(true) } // Default to recurring for now
+    var isRecurring by remember { mutableStateOf(editingPayable?.isRecurring ?: true) }
     var billingDate by remember { 
         mutableStateOf(
             editingPayable?.let { payable ->
@@ -268,6 +268,11 @@ fun AddPayableScreen(
                             customIconUri = customIconUri,
                             color = selectedColor,
                             iconColor = tempColor,
+                            isPaused = editingPayable.isPaused,
+                            pausedAtMillis = editingPayable.pausedAtMillis,
+                            isFinished = editingPayable.isFinished,
+                            finishedAtMillis = editingPayable.finishedAtMillis,
+                            createdAt = if (editingPayable.createdAt > 0L) editingPayable.createdAt else System.currentTimeMillis(),
                             savedMainCurrency = savedMainCurrency,
                             savedExchangeRate = savedExchangeRate,
                             savedConvertedPrice = savedConvertedPrice,

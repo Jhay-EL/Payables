@@ -67,7 +67,11 @@ class AppNotificationManager(private val context: Context) {
         return hasPermission
     }
 
-    fun sendDuePayableNotification(payable: Payable, showOnLockscreen: Boolean = true) {
+    fun sendDuePayableNotification(
+        payable: Payable,
+        showOnLockscreen: Boolean = true,
+        daysBeforeDue: Int = 0
+    ) {
         try {
             // Check permission before sending
             if (!hasNotificationPermission()) {
@@ -84,7 +88,7 @@ class AppNotificationManager(private val context: Context) {
             
             // Create intent to open app and navigate to specific payable
             val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("PAYABLE_ID", payable.id)
                 putExtra("OPEN_PAYABLE", true)
             }
@@ -95,10 +99,16 @@ class AppNotificationManager(private val context: Context) {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+
+            val contentText = when {
+                daysBeforeDue <= 0 -> "Your payable for ${payable.title} is due today."
+                daysBeforeDue == 1 -> "Your payable for ${payable.title} is due tomorrow."
+                else -> "Your payable for ${payable.title} is due in $daysBeforeDue days."
+            }
             
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setContentTitle("Payable Due: ${payable.title}")
-                .setContentText("Your payable for ${payable.title} is due today.")
+                .setContentText(contentText)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(visibility)

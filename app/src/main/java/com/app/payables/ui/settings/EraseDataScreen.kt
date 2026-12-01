@@ -43,10 +43,10 @@ fun EraseDataScreen(
     val dims = LocalAppDimensions.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val application = context.applicationContext as PayablesApplication
-    val payableRepository = application.payableRepository
-    val categoryRepository = application.categoryRepository
-    val customPaymentMethodRepository = application.customPaymentMethodRepository
+    val application = context.applicationContext as? PayablesApplication
+    val payableRepository = application?.payableRepository
+    val categoryRepository = application?.categoryRepository
+    val customPaymentMethodRepository = application?.customPaymentMethodRepository
 
     var showDialog by remember { mutableStateOf(false) }
     var dialogTitle by remember { mutableStateOf("") }
@@ -110,11 +110,12 @@ fun EraseDataScreen(
             Text(
                 text = "Select what to remove. This action cannot be undone.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = dims.spacing.section)
             )
 
             Column {
+                SectionHeader("Subscriptions & Bills")
                 EraseOptionCard(
                     title = "Remove Active Payables",
                     subtitle = "Delete all payables currently marked as Active.",
@@ -125,7 +126,7 @@ fun EraseDataScreen(
                         dialogText = "Are you sure you want to remove all active payables? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository.deleteActivePayables()
+                                payableRepository?.deleteActivePayables()
                             }
                         }
                         showDialog = true
@@ -141,7 +142,7 @@ fun EraseDataScreen(
                         dialogText = "Are you sure you want to remove all finished payables? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository.deleteFinishedPayables()
+                                payableRepository?.deleteFinishedPayables()
                             }
                         }
                         showDialog = true
@@ -151,30 +152,34 @@ fun EraseDataScreen(
                     title = "Remove Paused Payables",
                     subtitle = "Delete all payables currently paused.",
                     isFirst = false,
-                    isLast = false,
+                    isLast = true,
                     onClick = {
                         dialogTitle = "Remove Paused Payables"
                         dialogText = "Are you sure you want to remove all paused payables? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository.deletePausedPayables()
+                                payableRepository?.deletePausedPayables()
                             }
                         }
                         showDialog = true
                     }
                 )
+
+                Spacer(modifier = Modifier.height(dims.spacing.section))
+
+                SectionHeader("Resources & Metadata")
                 EraseOptionCard(
                     title = "Remove payment methods",
                     subtitle = "Delete all saved cards, banks, and other payment methods.",
-                    isFirst = false,
+                    isFirst = true,
                     isLast = false,
                     onClick = {
                         dialogTitle = "Remove Payment Methods"
                         dialogText = "Are you sure you want to remove all saved payment methods? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository.resetAllPaymentMethods()
-                                customPaymentMethodRepository.deleteAllCustomPaymentMethods()
+                                payableRepository?.resetAllPaymentMethods()
+                                customPaymentMethodRepository?.deleteAllCustomPaymentMethods()
                             }
                         }
                         showDialog = true
@@ -190,7 +195,7 @@ fun EraseDataScreen(
                         dialogText = "Are you sure you want to remove all custom categories? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                categoryRepository.deleteAllCustomCategories()
+                                categoryRepository?.deleteAllCustomCategories()
                             }
                         }
                         showDialog = true
@@ -200,7 +205,7 @@ fun EraseDataScreen(
                     title = "Remove custom icons",
                     subtitle = "Delete any custom icons you've added.",
                     isFirst = false,
-                    isLast = false,
+                    isLast = true,
                     onClick = {
                         dialogTitle = "Remove Custom Icons"
                         dialogText = "Are you sure you want to remove all custom icons? This action cannot be undone."
@@ -212,19 +217,23 @@ fun EraseDataScreen(
                         showDialog = true
                     }
                 )
+
+                Spacer(modifier = Modifier.height(dims.spacing.section))
+
+                SectionHeader("Danger Zone")
                 EraseOptionCard(
                     title = "Remove All Data",
                     subtitle = "Delete EVERYTHING: payables, methods, categories, icons (irreversible).",
-                    isFirst = false,
+                    isFirst = true,
                     isLast = true,
                     onClick = {
                         dialogTitle = "Remove All Data"
                         dialogText = "Are you absolutely sure you want to remove ALL data from this app? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository.deleteAllPayables()
-                                customPaymentMethodRepository.deleteAllCustomPaymentMethods()
-                                categoryRepository.deleteAllCustomCategories()
+                                payableRepository?.deleteAllPayables()
+                                customPaymentMethodRepository?.deleteAllCustomPaymentMethods()
+                                categoryRepository?.deleteAllCustomCategories()
                                 ImportedIconsStore.clearAllIcons(context)
                             }
                         }
@@ -258,7 +267,16 @@ fun EraseDataScreen(
     }
 }
 
-// SectionHeader removed; inlined constant header to avoid lint warning
+// SectionHeader
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

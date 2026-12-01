@@ -100,24 +100,25 @@ class SettingsManager(context: Context) {
         return prefs.getFloat(KEY_WIDGET_TRANSPARENCY, 0.15f)
     }
 
+    fun hasWidgetBackgroundColor(): Boolean = prefs.contains(KEY_WIDGET_BACKGROUND_COLOR)
+
     fun setWidgetBackgroundColor(color: Long) {
         prefs.edit { putLong(KEY_WIDGET_BACKGROUND_COLOR, color) }
     }
 
     fun getWidgetBackgroundColor(): Long {
-        // Default to MaterialTheme.colorScheme.primaryContainer (approximate default if not set)
-        // We can't access MaterialTheme here easily, so use a hardcoded fallback or 0
-        // 0 usually indicates "not set" or transparent, but here we want a valid color.
-        // Let's use a standard default (e.g., surface color)
-        return prefs.getLong(KEY_WIDGET_BACKGROUND_COLOR, 0xFFE7E0EC) // 0xFFE7E0EC is often surface variant light
+        // Default to 32-bit ARGB surface variant light
+        return prefs.getLong(KEY_WIDGET_BACKGROUND_COLOR, 0xFFE7E0EC)
     }
+
+    fun hasWidgetTextColor(): Boolean = prefs.contains(KEY_WIDGET_TEXT_COLOR)
 
     fun setWidgetTextColor(color: Long) {
         prefs.edit { putLong(KEY_WIDGET_TEXT_COLOR, color) }
     }
 
     fun getWidgetTextColor(): Long {
-        return prefs.getLong(KEY_WIDGET_TEXT_COLOR, 0xFF1D1B20) // 0xFF1D1B20 is often onSurface light
+        return prefs.getLong(KEY_WIDGET_TEXT_COLOR, 0xFF1D1B20)
     }
 
     fun setWidgetBackgroundImageUri(uri: String?) {
@@ -193,7 +194,46 @@ class SettingsManager(context: Context) {
         const val KEY_WIDGET_SHOW_TOMORROW = "widget_show_tomorrow"
         const val KEY_WIDGET_SHOW_UPCOMING = "widget_show_upcoming"
         const val KEY_WIDGET_SHOW_COUNT = "widget_show_count"
+
+        // Appearance & Dashboard Settings
+        const val KEY_APP_THEME = "app_theme"
+        const val KEY_HIDE_CATEGORIES = "dashboard_hide_categories"
+        const val KEY_HIDE_PAUSED_FINISHED = "dashboard_hide_paused_finished"
+        const val KEY_HIDE_INSIGHTS = "dashboard_hide_insights"
+        const val KEY_HIDE_UPCOMING_PAYMENTS = "dashboard_hide_upcoming_payments"
     }
+
+    fun setAppTheme(themeName: String) {
+        prefs.edit { putString(KEY_APP_THEME, themeName) }
+    }
+
+    fun getAppTheme(): String {
+        return prefs.getString(KEY_APP_THEME, "System") ?: "System"
+    }
+
+    fun setDashboardHideCategories(hide: Boolean) {
+        prefs.edit { putBoolean(KEY_HIDE_CATEGORIES, hide) }
+    }
+
+    fun getDashboardHideCategories(): Boolean = prefs.getBoolean(KEY_HIDE_CATEGORIES, false)
+
+    fun setDashboardHidePausedFinished(hide: Boolean) {
+        prefs.edit { putBoolean(KEY_HIDE_PAUSED_FINISHED, hide) }
+    }
+
+    fun getDashboardHidePausedFinished(): Boolean = prefs.getBoolean(KEY_HIDE_PAUSED_FINISHED, false)
+
+    fun setDashboardHideInsights(hide: Boolean) {
+        prefs.edit { putBoolean(KEY_HIDE_INSIGHTS, hide) }
+    }
+
+    fun getDashboardHideInsights(): Boolean = prefs.getBoolean(KEY_HIDE_INSIGHTS, false)
+
+    fun setDashboardHideUpcomingPayments(hide: Boolean) {
+        prefs.edit { putBoolean(KEY_HIDE_UPCOMING_PAYMENTS, hide) }
+    }
+
+    fun getDashboardHideUpcomingPayments(): Boolean = prefs.getBoolean(KEY_HIDE_UPCOMING_PAYMENTS, false)
 
     fun setDefaultCurrency(currencyCode: String) {
         prefs.edit {

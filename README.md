@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android" alt="Platform: Android">
   <img src="https://img.shields.io/badge/API-26+-blue?style=for-the-badge" alt="Min API: 26">
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose" alt="UI: Jetpack Compose">
-  <img src="https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge" alt="License: MIT">
+  <img src="https://img.shields.io/badge/License-Personal%20Use%20Only-blue.svg?style=for-the-badge" alt="License: Personal Use Only">
   <a href="https://buymeacoffee.com/jhayel"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 </p>
 
@@ -62,7 +62,7 @@ Payables is a modern Android app that helps you manage all your recurring expens
 | **Smart Notifications** | Receive customizable reminders before bills are due. Configurable notification timing and quiet hours. Scheduled alarms with AlarmManager integration. |
 | **Home Screen Widgets** | View upcoming payables at a glance without opening the app. Three widget sizes (4x2, 2x2, 2x1) with smart due date formatting. Tap to open specific payable or view all. Auto-refresh on data changes. |
 | **Cloud Backup** | **Google Drive integration** for automatic cloud backups. Configurable backup frequency (manual, on change, daily, weekly). Seamless restore from cloud. Sign in with your Google account. |
-| **Utilities & Data** | **Multi-currency support** with 150+ currencies and **real-time exchange rates**. Local **Backup/Restore** (JSON, CSV, PDF) with full details. Secure, encrypted storage using Room database. Payment method tracking (Credit Card, PayPal, etc.). |
+| **Utilities & Data** | **Multi-currency support** with 150+ currencies and **real-time exchange rates**. Local **Backup/Restore** (JSON, CSV, PDF) with full details. Local persistence using Room SQLite database and AES-256-GCM encrypted preferences. Payment method tracking (Credit Card, PayPal, etc.). |
 | **Smart Integrations** | **BrandFetch API** for automatic company logo fetching. **FreeCurrencyAPI** for live currency exchange rates with 24-hour caching. **Google Drive API** for cloud backup. |
 | **Advanced Privacy** | **Privacy First** design with GDPR-aligned policy. "App API" configuration allows using your own **Brandfetch** and **FreecurrencyAPI** keys to bypass default limits. Zero data collection on external servers. |
 
@@ -72,47 +72,36 @@ Payables is a modern Android app that helps you manage all your recurring expens
 
 ### Architecture Pattern
 
-The app follows **MVVM (Model-View-ViewModel)** architecture with clean separation of concerns:
+The app follows a **Compose UI + Repository** layered architecture:
 
 ```
-UI Layer (Compose)
+UI Layer (Jetpack Compose Screens & State)
     ↓
-ViewModel / State Management
+Repository Layer (Data Access & Scheduling)
     ↓
-Repository Layer (Data Access)
-    ↓
-Database Layer (Room)
-    ↓
-Local Storage (SQLite + SharedPreferences)
+Database & Storage Layer (Room SQLite + EncryptedSharedPreferences)
 ```
 
 ### Core Components
 
 - **UI Layer:** Jetpack Compose with Material Design 3
 - **Data Layer:** Room Database + Repository Pattern
-- **Business Logic:** Payable calculations, notification scheduling
-- **Storage:** Encrypted SharedPreferences for sensitive data
-- **Background Tasks:** WorkManager for periodic updates + AlarmManager for notifications
+- **Business Logic:** Payable due-date calculations, currency conversion, notification scheduling
+- **Storage:** `EncryptedSharedPreferences` for settings & custom API keys; Room SQLite for local records
+- **Background Tasks:** WorkManager for periodic updates + AlarmManager for reminders
 
 ### Project Structure
 
 ```
 app/src/main/java/com/app/payables/
 ├── ui/
-│   ├── screens/              # All composable screens
-│   ├── settings/             # Settings-related screens
-│   └── components/           # Reusable UI components
-├── data/
-│   ├── model/               # Room entities
-│   ├── dao/                 # Database access objects
-│   ├── repository/          # Repository implementations
-│   └── database/            # Database configuration
-├── util/
-│   ├── AlarmScheduler.kt    # Notification scheduling
-│   ├── SettingsManager.kt   # Preference management
-│   └── ColorUtils.kt        # Utility functions
-├── work/                    # WorkManager tasks
-└── theme/                   # UI theme & design system
+│   ├── *.kt                  # Composable screens (Dashboard, Payables, Insights, etc.)
+│   └── settings/             # Settings-related screens
+├── data/                     # Room entities, DAOs, database, and repositories
+├── util/                     # AlarmScheduler, NotificationManager, SettingsManager, GoogleDriveManager, LogoKitService
+├── widget/                   # Home screen AppWidget providers, list service, and boot receiver
+├── work/                     # WorkManager workers and BroadcastReceiver
+└── theme/                    # UI theme, dimensions, transitions, & design system
 ```
 
 <br>
@@ -124,9 +113,9 @@ This project is built with modern Android development best practices and librari
 | Category | Technologies & Tools |
 | :--- | :--- |
 | **Language** | `Kotlin` |
-| **Min SDK / Target** | `API 28+` / `API 35+` |
+| **Min SDK / Target** | `API 26+` / `API 36` |
 | **UI Toolkit** | `Jetpack Compose` |
-| **Architecture** | `MVVM` with Repository Pattern |
+| **Architecture** | `Compose UI` with Repository Pattern |
 | **Database** | `Room ORM` with SQLite |
 | **Design System** | `Material Design 3` |
 | **Background Tasks** | `WorkManager`, `AlarmManager` |
@@ -168,7 +157,7 @@ This project is built with modern Android development best practices and librari
 - **Kotlin** 1.9+
 - **Gradle** 8.0+
 - **JDK** 17 or higher
-- Minimum Android device: **API 28 (Android 9.0)**
+- Minimum Android device: **API 26 (Android 8.0)**
 
 ### Installation & Setup
 
@@ -186,7 +175,7 @@ This project is built with modern Android development best practices and librari
 3. **Configure Project:**
    - Ensure you're using Java 17+
    - Gradle will automatically download dependencies
-   - No API keys or secrets required
+   - Optional: copy `local.properties.example` to `local.properties` and add `freecurrency.api.key` / `brandfetch.api.key`, or configure your own keys inside **Settings → About → App API**
 
 4. **Build & Run:**
    ```bash
@@ -278,10 +267,10 @@ This project is built with modern Android development best practices and librari
 
 ### Data Protection
 
-- **Encrypted Storage:** All sensitive preferences use `EncryptedSharedPreferences` with AES-256-GCM encryption
+- **Encrypted Storage:** Sensitive preferences and custom API keys use `EncryptedSharedPreferences` with AES-256-GCM encryption
 - **Local First:** Data stored locally by default; optional Google Drive cloud backup
 - **Cloud Security:** Google Drive backups stored in app-specific folder, invisible to other apps
-- **Database Encryption:** Room database stored locally with no network transmission
+- **Local Database:** Room SQLite database stored in the private app sandbox with no external server sync
 - **Permission Safety:** Minimal permissions requested; notification access is optional
 
 ### Secure Practices Implemented
@@ -354,9 +343,7 @@ Found a bug? Please open an issue with:
 
 ## License
 
-Distributed under the **MIT License**. See `LICENSE.txt` for more information.
-
-The MIT License is permissive and allows you to use this code for personal and commercial projects with minimal restrictions.
+Distributed for **Personal Use Only** (All Rights Reserved). See [LICENSE](LICENSE) for full terms. No redistribution or commercial use is permitted without express written permission.
 
 <br>
 

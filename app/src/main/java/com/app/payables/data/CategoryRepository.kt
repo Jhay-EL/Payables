@@ -27,9 +27,10 @@ class CategoryRepository(private val categoryDao: CategoryDao) {
         categoryDao.insertCategory(category)
     }
     
-    // Update an existing category
+    // Update an existing category while preserving default status
     suspend fun updateCategory(categoryData: CategoryData) {
-        val category = Category.fromCategoryData(categoryData, false)
+        val existing = categoryDao.getCategoryById(categoryData.id)
+        val category = Category.fromCategoryData(categoryData, existing?.isDefault ?: false)
         categoryDao.updateCategory(category)
     }
 

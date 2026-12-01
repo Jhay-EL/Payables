@@ -41,12 +41,17 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                 repository.getPayableById(payableId)?.let { payable ->
                     Log.d(TAG, "Sending notification for: ${payable.title}")
                     
-                    // Read lockscreen preference
+                    // Read lockscreen & reminder preferences
                     val showOnLockscreen = settingsManager.getShowOnLockscreen()
+                    val reminderPrefDays = settingsManager.getReminderPreference()
                     
                     // Send the notification with lockscreen setting
                     try {
-                        notificationManager.sendDuePayableNotification(payable, showOnLockscreen)
+                        notificationManager.sendDuePayableNotification(
+                            payable = payable,
+                            showOnLockscreen = showOnLockscreen,
+                            daysBeforeDue = reminderPrefDays
+                        )
                         Log.d(TAG, "Successfully sent notification for: ${payable.title}")
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed to send notification for: ${payable.title}", e)
@@ -56,7 +61,11 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                     // Reschedule the next notification for recurring payables
                     if (payable.isRecurring && !payable.isPaused && !payable.isFinished) {
                         try {
-                            val rescheduled = alarmScheduler.rescheduleNextAlarm(payable, settingsManager)
+                            val rescheduled = alarmScheduler.rescheduleNextAlarm(
+                                payable = payable,
+                                settingsManager = settingsManager,
+                                advanceIfReminderPassed = true
+                            )
                             if (rescheduled) {
                                 Log.d(TAG, "Rescheduled next notification for: ${payable.title}")
                             } else {

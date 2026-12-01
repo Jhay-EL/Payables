@@ -5,12 +5,9 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.app.payables.PayablesApplication
-import com.app.payables.data.Payable
 import com.app.payables.util.AlarmScheduler
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.flow.first
-import java.time.LocalDate
-import java.util.Calendar
 
 class PayableStatusWorker(
     appContext: Context,
@@ -30,9 +27,12 @@ class PayableStatusWorker(
             val settingsManager = SettingsManager(applicationContext)
             val alarmScheduler = AlarmScheduler(applicationContext)
 
+            if (!settingsManager.isPushNotificationsEnabled()) {
+                Log.d(TAG, "Push notifications disabled - skipping alarm scheduling")
+                return Result.success()
+            }
+
             val activePayables = repository.getActivePayableEntities().first()
-            val reminderPrefDays = settingsManager.getReminderPreference()
-            val (hour, minute) = settingsManager.getNotificationTime()
 
             Log.d(TAG, "Processing ${activePayables.size} active payables for notifications")
 
@@ -53,23 +53,8 @@ class PayableStatusWorker(
             var scheduledCount = 0
             activePayables.forEach { payable ->
                 try {
-                    val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
-                    val nextDueDate = Payable.calculateNextDueDate(billingDate, payable.billingCycle)
-                    val reminderDate = nextDueDate.minusDays(reminderPrefDays.toLong())
-
-                    val calendar = Calendar.getInstance().apply {
-                        set(Calendar.YEAR, reminderDate.year)
-                        set(Calendar.MONTH, reminderDate.monthValue - 1)
-                        set(Calendar.DAY_OF_MONTH, reminderDate.dayOfMonth)
-                        set(Calendar.HOUR_OF_DAY, hour)
-                        set(Calendar.MINUTE, minute)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }
-
-                    if (alarmScheduler.scheduleAlarm(payable.id, calendar.timeInMillis)) {
+                    if (alarmScheduler.rescheduleNextAlarm(payable, settingsManager)) {
                         scheduledCount++
-                        Log.d(TAG, "Scheduled notification for '${payable.title}' on $reminderDate at $hour:$minute")
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error scheduling alarm for payable ${payable.id}: ${e.message}", e)

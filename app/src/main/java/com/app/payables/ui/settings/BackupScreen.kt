@@ -2,9 +2,16 @@
 
 package com.app.payables.ui.settings
 
+import android.Manifest
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -44,9 +51,12 @@ import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.IconBackupHelper
 import com.app.payables.util.SettingsManager
 import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -257,22 +267,22 @@ fun BackupScreen(
                     isBackingUp = true
                     coroutineScope.launch {
                         try {
-                            val payables = payableRepository.getAllPayablesList()
-                            val categories = categoryRepository.getNonDefaultCategoriesList()
-                            val customPaymentMethods = customPaymentMethodRepository.getAllCustomPaymentMethodsList()
-                            
-                            // Collect icon files for backup
-                            val iconFiles = IconBackupHelper.collectIconFiles(context)
-                            val importedIconsList = IconBackupHelper.getImportedIconsList(context)
+                            val json = withContext(Dispatchers.IO) {
+                                val payables = payableRepository.getAllPayablesList()
+                                val categories = categoryRepository.getNonDefaultCategoriesList()
+                                val customPaymentMethods = customPaymentMethodRepository.getAllCustomPaymentMethodsList()
+                                val iconFiles = IconBackupHelper.collectIconFiles(context)
+                                val importedIconsList = IconBackupHelper.getImportedIconsList(context)
 
-                            val backupData = BackupData(
-                                payables = payables,
-                                categories = categories,
-                                customPaymentMethods = customPaymentMethods,
-                                iconFiles = iconFiles,
-                                importedIconsList = importedIconsList
-                            )
-                            val json = Gson().toJson(backupData)
+                                val backupData = BackupData(
+                                    payables = payables,
+                                    categories = categories,
+                                    customPaymentMethods = customPaymentMethods,
+                                    iconFiles = iconFiles,
+                                    importedIconsList = importedIconsList
+                                )
+                                Gson().toJson(backupData)
+                            }
 
                             val success = googleDriveManager.uploadBackup(json)
                             if (success) {
@@ -410,194 +420,183 @@ fun BackupScreen(
             // ===== Local Export Section =====
             SectionHeader()
 
+            var pendingLegacyExport by remember { mutableStateOf<(() -> Unit)?>(null) }
+            val storagePermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                val action = pendingLegacyExport
+                pendingLegacyExport = null
+                if (granted) {
+                    action?.invoke()
+                } else {
+                    Toast.makeText(context, "Storage permission is required to save to Downloads", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            fun runExportWithStoragePermission(exportAction: () -> Unit) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingLegacyExport = exportAction
+                    storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                } else {
+                    exportAction()
+                }
+            }
+
             val onJsonExport = {
-                coroutineScope.launch {
-                    val payables = payableRepository.getAllPayablesList()
-                    val categories = categoryRepository.getNonDefaultCategoriesList()
-                    val customPaymentMethods = customPaymentMethodRepository.getAllCustomPaymentMethodsList()
+                runExportWithStoragePermission {
+                    coroutineScope.launch {
+                        try {
+                            val json = withContext(Dispatchers.IO) {
+                                val payables = payableRepository.getAllPayablesList()
+                                val categories = categoryRepository.getNonDefaultCategoriesList()
+                                val customPaymentMethods = customPaymentMethodRepository.getAllCustomPaymentMethodsList()
+                                val iconFiles = IconBackupHelper.collectIconFiles(context)
+                                val importedIconsList = IconBackupHelper.getImportedIconsList(context)
 
-                    // Collect icon files for backup
-                    val iconFiles = IconBackupHelper.collectIconFiles(context)
-                    val importedIconsList = IconBackupHelper.getImportedIconsList(context)
+                                val backupData = BackupData(
+                                    payables = payables,
+                                    categories = categories,
+                                    customPaymentMethods = customPaymentMethods,
+                                    iconFiles = iconFiles,
+                                    importedIconsList = importedIconsList
+                                )
+                                Gson().toJson(backupData)
+                            }
 
-                    val backupData = BackupData(
-                        payables = payables,
-                        categories = categories,
-                        customPaymentMethods = customPaymentMethods,
-                        iconFiles = iconFiles,
-                        importedIconsList = importedIconsList
-                    )
-                    val json = Gson().toJson(backupData)
-
-                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                    val filename = "payables_backup_$timestamp.json"
-                    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val file = File(downloadsDir, filename)
-
-                    try {
-                        FileOutputStream(file).use {
-                            it.write(json.toByteArray())
+                            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                            val filename = "payables_backup_$timestamp.json"
+                            val saved = withContext(Dispatchers.IO) {
+                                saveToDownloads(context, filename, "application/json") { output ->
+                                    output.write(json.toByteArray(Charsets.UTF_8))
+                                }
+                            }
+                            if (saved) {
+                                Toast.makeText(context, "Backup saved to Downloads", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Failed to save backup", Toast.LENGTH_SHORT).show()
+                            }
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Failed to save backup", Toast.LENGTH_SHORT).show()
                         }
-                        Toast.makeText(context, "Backup saved to Downloads", Toast.LENGTH_SHORT).show()
-                    } catch (_: Exception) {
-                        Toast.makeText(context, "Failed to save backup", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
 
             val onExcelExport = {
-                coroutineScope.launch {
-                    val payables = payableRepository.getAllPayablesList()
-                    
-                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                    val filename = "payables_export_$timestamp.csv"
-                    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val file = File(downloadsDir, filename)
-
-                    try {
-                        FileOutputStream(file).use { outputStream ->
-                            // CSV Header
-                            val header = "Title,Amount,Currency,Due Date,Category,Payment Method,Billing Cycle,Status,Description,Website,Notes,Created Date\n"
-                            outputStream.write(header.toByteArray())
-                            
-                            // CSV Data
-                            payables.forEach { payable ->
-                                val row = formatPayableForCsv(payable)
-                                outputStream.write(row.toByteArray())
+                runExportWithStoragePermission {
+                    coroutineScope.launch {
+                        try {
+                            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                            val filename = "payables_export_$timestamp.csv"
+                            val saved = withContext(Dispatchers.IO) {
+                                val payables = payableRepository.getAllPayablesList()
+                                saveToDownloads(context, filename, "text/csv") { outputStream ->
+                                    val header = "Title,Amount,Currency,Due Date,Category,Payment Method,Billing Cycle,Status,Description,Website,Notes,Created Date\n"
+                                    outputStream.write(header.toByteArray(Charsets.UTF_8))
+                                    payables.forEach { payable ->
+                                        outputStream.write(formatPayableForCsv(payable).toByteArray(Charsets.UTF_8))
+                                    }
+                                }
                             }
+                            if (saved) {
+                                Toast.makeText(context, "CSV exported to Downloads", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Failed to export CSV", Toast.LENGTH_SHORT).show()
+                            }
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Failed to export CSV", Toast.LENGTH_SHORT).show()
                         }
-                        Toast.makeText(context, "CSV exported to Downloads", Toast.LENGTH_SHORT).show()
-                    } catch (_: Exception) {
-                        Toast.makeText(context, "Failed to export CSV", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
 
             val onPdfExport = {
-                coroutineScope.launch {
-                    val payables = payableRepository.getAllPayablesList()
-                    
-                    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                    val filename = "payables_report_$timestamp.pdf"
-                    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val file = File(downloadsDir, filename)
+                runExportWithStoragePermission {
+                    coroutineScope.launch {
+                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                        val filename = "payables_report_$timestamp.pdf"
 
-                    try {
-                        val pdfDocument = PdfDocument()
-                        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create() // A4 size
-                        var page = pdfDocument.startPage(pageInfo)
-                        var canvas = page.canvas
-                        
-                        val titlePaint = Paint().apply {
-                            textSize = 24f
-                            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                        }
-                        val headerPaint = Paint().apply {
-                            textSize = 14f
-                            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                        }
-                        val bodyPaint = Paint().apply {
-                            textSize = 10f
-                        }
-                        
-                        var yPosition = 50f
-                        
-                        // Title
-                        canvas.drawText("Payables Export", 50f, yPosition, titlePaint)
-                        yPosition += 20f
-                        canvas.drawText(SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(Date()), 50f, yPosition, bodyPaint)
-                        yPosition += 40f
-                        
-                        // Group payables by status
-                        val activePayables = payables.filter { !it.isPaused && !it.isFinished }
-                        val pausedPayables = payables.filter { it.isPaused }
-                        val finishedPayables = payables.filter { it.isFinished }
-                        
-                        // Active section
-                        if (activePayables.isNotEmpty()) {
-                            canvas.drawText("Active (${activePayables.size})", 50f, yPosition, headerPaint)
-                            yPosition += 20f
-                            activePayables.forEach { payable ->
-                                if (yPosition > 800) {
+                        try {
+                            val saved = withContext(Dispatchers.IO) {
+                                val payables = payableRepository.getAllPayablesList()
+                                val pdfDocument = PdfDocument()
+                                try {
+                                    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+                                    var page = pdfDocument.startPage(pageInfo)
+                                    var canvas = page.canvas
+
+                                    val titlePaint = Paint().apply {
+                                        textSize = 24f
+                                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                                    }
+                                    val headerPaint = Paint().apply {
+                                        textSize = 14f
+                                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                                    }
+                                    val bodyPaint = Paint().apply {
+                                        textSize = 10f
+                                    }
+
+                                    var yPosition = 50f
+
+                                    fun ensureSpace(needed: Float = 20f) {
+                                        if (yPosition + needed > 800f) {
+                                            pdfDocument.finishPage(page)
+                                            page = pdfDocument.startPage(pageInfo)
+                                            canvas = page.canvas
+                                            yPosition = 50f
+                                        }
+                                    }
+
+                                    fun drawSection(sectionTitle: String, items: List<com.app.payables.data.Payable>) {
+                                        if (items.isEmpty()) return
+                                        ensureSpace(35f)
+                                        canvas.drawText("$sectionTitle (${items.size})", 50f, yPosition, headerPaint)
+                                        yPosition += 20f
+                                        items.forEach { payable ->
+                                            formatPayableForPdf(payable).lines().forEach { line ->
+                                                ensureSpace(15f)
+                                                canvas.drawText(line, 50f, yPosition, bodyPaint)
+                                                yPosition += 14f
+                                            }
+                                            yPosition += 6f
+                                        }
+                                        yPosition += 14f
+                                    }
+
+                                    canvas.drawText("Payables Export", 50f, yPosition, titlePaint)
+                                    yPosition += 20f
+                                    canvas.drawText(SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(Date()), 50f, yPosition, bodyPaint)
+                                    yPosition += 40f
+
+                                    drawSection("Active", payables.filter { !it.isPaused && !it.isFinished })
+                                    drawSection("Paused", payables.filter { it.isPaused })
+                                    drawSection("Finished", payables.filter { it.isFinished })
+
+                                    ensureSpace(30f)
+                                    yPosition += 10f
+                                    canvas.drawText("Total: ${payables.size} payables", 50f, yPosition, headerPaint)
+
                                     pdfDocument.finishPage(page)
-                                    page = pdfDocument.startPage(pageInfo)
-                                    canvas = page.canvas
-                                    yPosition = 50f
+
+                                    saveToDownloads(context, filename, "application/pdf") { output ->
+                                        pdfDocument.writeTo(output)
+                                    }
+                                } finally {
+                                    pdfDocument.close()
                                 }
-                                val text = formatPayableForPdf(payable)
-                                canvas.drawText(text, 50f, yPosition, bodyPaint)
-                                yPosition += 15f
                             }
-                            yPosition += 20f
-                        }
-                        
-                        // Paused section
-                        if (pausedPayables.isNotEmpty()) {
-                            if (yPosition > 800) {
-                                pdfDocument.finishPage(page)
-                                page = pdfDocument.startPage(pageInfo)
-                                canvas = page.canvas
-                                yPosition = 50f
+
+                            if (saved) {
+                                Toast.makeText(context, "PDF exported to Downloads", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Failed to export PDF", Toast.LENGTH_SHORT).show()
                             }
-                            canvas.drawText("Paused (${pausedPayables.size})", 50f, yPosition, headerPaint)
-                            yPosition += 20f
-                            pausedPayables.forEach { payable ->
-                                if (yPosition > 800) {
-                                    pdfDocument.finishPage(page)
-                                    page = pdfDocument.startPage(pageInfo)
-                                    canvas = page.canvas
-                                    yPosition = 50f
-                                }
-                                val text = formatPayableForPdf(payable)
-                                canvas.drawText(text, 50f, yPosition, bodyPaint)
-                                yPosition += 15f
-                            }
-                            yPosition += 20f
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Failed to export PDF: ${e.message}", Toast.LENGTH_SHORT).show()
                         }
-                        
-                        // Finished section
-                        if (finishedPayables.isNotEmpty()) {
-                            if (yPosition > 800) {
-                                pdfDocument.finishPage(page)
-                                page = pdfDocument.startPage(pageInfo)
-                                canvas = page.canvas
-                                yPosition = 50f
-                            }
-                            canvas.drawText("Finished (${finishedPayables.size})", 50f, yPosition, headerPaint)
-                            yPosition += 20f
-                            finishedPayables.forEach { payable ->
-                                if (yPosition > 800) {
-                                    pdfDocument.finishPage(page)
-                                    page = pdfDocument.startPage(pageInfo)
-                                    canvas = page.canvas
-                                    yPosition = 50f
-                                }
-                                val text = formatPayableForPdf(payable)
-                                canvas.drawText(text, 50f, yPosition, bodyPaint)
-                                yPosition += 15f
-                            }
-                        }
-                        
-                        // Footer
-                        if (yPosition > 800) {
-                            pdfDocument.finishPage(page)
-                            page = pdfDocument.startPage(pageInfo)
-                            canvas = page.canvas
-                            yPosition = 50f
-                        }
-                        yPosition += 20f
-                        canvas.drawText("Total: ${payables.size} payables", 50f, yPosition, headerPaint)
-                        
-                        pdfDocument.finishPage(page)
-                        
-                        FileOutputStream(file).use {
-                            pdfDocument.writeTo(it)
-                        }
-                        pdfDocument.close()
-                        
-                        Toast.makeText(context, "PDF exported to Downloads", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Failed to export PDF: ${e.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -710,6 +709,47 @@ private fun ExportOptionCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * Writes an exported file into the public Downloads folder using MediaStore on Android 10+
+ * (Scoped Storage) or direct file output on Android 8–9.
+ */
+private fun saveToDownloads(
+    context: Context,
+    filename: String,
+    mimeType: String,
+    writer: (OutputStream) -> Unit
+): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, filename)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+        try {
+            resolver.openOutputStream(uri)?.use(writer) ?: run {
+                resolver.delete(uri, null, null)
+                return false
+            }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            true
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!downloadsDir.exists()) downloadsDir.mkdirs()
+        val file = File(downloadsDir, filename)
+        FileOutputStream(file).use(writer)
+        true
     }
 }
 

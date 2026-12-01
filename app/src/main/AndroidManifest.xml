@@ -81,11 +81,6 @@
         </receiver>
 
         <service
-            android:name=".widget.PayableWidgetService"
-            android:exported="true"
-            android:permission="android.permission.BIND_REMOTEVIEWS" />
-
-        <service
             android:name=".widget.PayableWidgetListService"
             android:exported="true"
             android:permission="android.permission.BIND_REMOTEVIEWS" />

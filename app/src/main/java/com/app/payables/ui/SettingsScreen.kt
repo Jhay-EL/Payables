@@ -146,25 +146,12 @@ fun SettingsScreen(
                     )
                     SettingsCard(
                         title = "Widget",
-                        subtitle = "Coming soon",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)) { Icon(Icons.Filled.GridView, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) } },
-                        trailing = {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = "Soon",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        },
+                        subtitle = "Customize home screen widgets",
+                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)) { Icon(Icons.Filled.GridView, null, tint = MaterialTheme.colorScheme.primary) } },
+                        trailing = {},
                         isFirst = false,
                         isLast = true,
-                        titleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        onClick = { /* disabled */ }
+                        onClick = onOpenWidget
                     )
             }
             }

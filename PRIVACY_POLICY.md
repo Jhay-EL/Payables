@@ -19,8 +19,7 @@ Payables ("we", "our", or "the app") is a subscription and bill tracking applica
 - **Custom icons and categories** you create
 
 ### Where We Store It
-- **All data is stored locally on your device** using encrypted storage
-- Data is protected using **AES-256-GCM encryption** via Android's EncryptedSharedPreferences
+- **All data is stored locally on your device** in a private app-sandboxed SQLite database (via Room), with preferences and custom API keys protected using **AES-256-GCM encryption** via Android's `EncryptedSharedPreferences`
 - We do **NOT** have access to your data
 
 ### What We Don't Collect
@@ -84,7 +83,7 @@ You have full control over your data:
 - **Local Storage**: Data stored only on your device
 - **No Analytics**: We don't use tracking or analytics SDKs
 - **No Ads**: No advertising networks or data brokers
-- **Open Source**: [View our source code](https://github.com/Jhay-EL/Payables) to verify our practices
+- **Source-Available Transparency**: [View our source code](https://github.com/Jhay-EL/Payables) to verify our practices
 
 ---
 
@@ -109,9 +108,9 @@ If you have questions about this Privacy Policy:
 
 ---
 
-## Open Source
+## License & Source Transparency
 
-Payables is open source under the MIT License. You can review, audit, and verify exactly how your data is handled by visiting our [GitHub repository](https://github.com/Jhay-EL/Payables).
+Payables is distributed under a **Personal Use Only** license (see `LICENSE` in the repository for terms). You can inspect and audit the source code in our [GitHub repository](https://github.com/Jhay-EL/Payables) to verify how your data is handled.
 
 ---
 
