@@ -42,12 +42,13 @@ object InputValidator {
     }
 
     fun validateUrl(url: String): ValidationResult {
-        if (url.isBlank()) {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) {
             return ValidationResult(successful = true) // Optional field
         }
         // Basic web URL regex or use Patterns.WEB_URL if available/reliable
         // Using Patterns.WEB_URL which is standard Android
-        if (!Patterns.WEB_URL.matcher(url).matches()) {
+        if (!Patterns.WEB_URL.matcher(trimmed).matches()) {
             return ValidationResult(
                 successful = false,
                 errorMessage = "Invalid URL format"

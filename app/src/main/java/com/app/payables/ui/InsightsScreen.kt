@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
@@ -31,12 +31,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
+import com.app.payables.data.ExchangeRate
 import com.app.payables.theme.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.Animatable
@@ -47,7 +47,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
-import com.app.payables.theme.AppTheme
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Lightbulb
@@ -61,7 +60,6 @@ import com.app.payables.data.SpendingTimeframe
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.ui.window.PopupProperties
 import androidx.activity.compose.BackHandler
 import com.app.payables.util.SettingsManager
 
@@ -124,38 +122,26 @@ fun InsightsScreen(
 
     // Fetch exchange rates
     val exchangeRates by currencyExchangeRepository.getAllRates().collectAsState(initial = emptyList())
-    val exchangeRatesMap: Map<String, Double> by remember(exchangeRates) { 
-        derivedStateOf { exchangeRates.associate { it.currencyCode to it.rate } } 
+    val exchangeRatesByCode: Map<String, ExchangeRate> by remember(exchangeRates) {
+        derivedStateOf { exchangeRates.associateBy { it.currencyCode } }
     }
 
-    val avgCost by remember(avgCostTimeframe, exchangeRatesMap) {
-        payableRepository.getAverageCostConverted(avgCostTimeframe, mainCurrency, exchangeRatesMap)
+    val avgCost by remember(avgCostTimeframe, mainCurrency, exchangeRatesByCode) {
+        payableRepository.getAverageCostConverted(avgCostTimeframe, mainCurrency, exchangeRatesByCode)
     }.collectAsState(initial = 0.0)
-    
-    val spendingPerCategory by remember(spendingTimeframe, exchangeRatesMap) {
-        payableRepository.getSpendingPerCategoryConverted(spendingTimeframe, mainCurrency, exchangeRatesMap)
+
+    val spendingPerCategory by remember(spendingTimeframe, mainCurrency, exchangeRatesByCode) {
+        payableRepository.getSpendingPerCategoryConverted(spendingTimeframe, mainCurrency, exchangeRatesByCode)
     }.collectAsState(initial = null)
     val categories by categoryRepository.getAllCategories().collectAsState(initial = emptyList())
-    
+
     // Get raw payables and enrich with converted amounts
     val rawActivePayables by payableRepository.getActivePayables().collectAsState(initial = emptyList())
 
-    val activePayables: List<PayableItemData> by remember(rawActivePayables, exchangeRatesMap) {
+    val activePayables: List<PayableItemData> by remember(rawActivePayables, mainCurrency, exchangeRatesByCode) {
         derivedStateOf {
             rawActivePayables.map { entity ->
-                val payable = entity.toPayableItemData()
-                if (payable.currency != mainCurrency && exchangeRatesMap.isNotEmpty()) {
-                    val fromRate = exchangeRatesMap[payable.currency] ?: 1.0
-                    val toRate = exchangeRatesMap[mainCurrency] ?: 1.0
-                    val originalAmount = payable.price.toDoubleOrNull() ?: 0.0
-                    val convertedAmount = originalAmount * (toRate / fromRate)
-                    payable.copy(convertedPrice = convertedAmount, mainCurrency = mainCurrency)
-                } else if (payable.currency == mainCurrency) {
-                    // Clear any stale conversion saved under an older main currency
-                    payable.copy(convertedPrice = null, mainCurrency = mainCurrency, exchangeRate = null)
-                } else {
-                    payable
-                }
+                entity.toEnrichedPayableItemData(mainCurrency, exchangeRatesByCode)
             }
         }
     }
@@ -239,54 +225,36 @@ fun InsightsScreenContent(
     mainCurrency: String = "EUR"
 ) {
     val dims = LocalAppDimensions.current
-
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fade = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fade)
-    val topBarColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val listState = rememberLazyListState()
+    val isScrolledPastTitle by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 }
+    }
+    val titleState = rememberCollapsingTitleState(isScrolledPastTitle = isScrolledPastTitle)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Insights",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text("Insights", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarColor,
-                    scrolledContainerColor = topBarColor
-                )
+                onBack = onBack,
             )
         }
     ) { paddingValues ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = dims.spacing.md)
         ) {
             item {
-                Box(Modifier.windowYReporter { y ->
-                    if (titleInitialY == null) titleInitialY = y; titleWindowY = y
-                })
-
-                Column(Modifier.fadeUpTransform(fade)) {
-                    Text(
-                        text = "Insights",
-                        style = LocalDashboardTheme.current.titleTextStyle,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fade),
-                        modifier = Modifier.padding(
-                            top = dims.titleDimensions.payablesTitleTopPadding,
-                            bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                        )
-                    )
-                }
+                AppHeroTitle(
+                    text = "Insights",
+                    state = titleState,
+                )
             }
 
             item {
@@ -298,20 +266,14 @@ fun InsightsScreenContent(
             }
 
             item {
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = dims.spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(dims.spacing.sm)
-                ) {
-                    SpendingTimeframe.entries.forEach { timeframe ->
-                        FilterChip(
-                            selected = avgCostTimeframe == timeframe,
-                            onClick = { onAvgCostTimeframeSelected(timeframe) },
-                            label = { Text(timeframe.name) }
-                        )
-                    }
-                }
+                AppConnectedButtonGroup(
+                    options = SpendingTimeframe.entries,
+                    selectedOption = avgCostTimeframe,
+                    onOptionSelected = onAvgCostTimeframeSelected,
+                    label = { it.name },
+                    showCheckmarkOnSelected = false,
+                    modifier = Modifier.padding(top = dims.spacing.md),
+                )
             }
 
             item {
@@ -429,10 +391,9 @@ private fun TopFiveCard(
             .fillMaxWidth()
             .padding(top = dims.spacing.section)
     ) {
-        Text(
+        AppSectionHeader(
             text = "Top 5 Most Expensive",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(bottom = dims.spacing.md)
+            bottomPadding = dims.spacing.md,
         )
 
         when {
@@ -444,15 +405,15 @@ private fun TopFiveCard(
                         .padding(dims.spacing.card),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    AppLoadingIndicator()
                 }
             }
             topFivePayables.isEmpty() -> {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(dims.spacing.md),
+                    shape = MaterialTheme.shapes.largeIncreased,
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        containerColor = LocalDashboardTheme.current.cardContainerColor
                     )
                 ) {
                     Box(
@@ -524,9 +485,9 @@ private fun EnhancedTopFiveItem(
                 this.translationY = slideY.value
             },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = LocalDashboardTheme.current.cardContainerColor
         ),
-        shape = RoundedCornerShape(dims.spacing.md)
+        shape = MaterialTheme.shapes.largeIncreased
     ) {
         Row(
             modifier = Modifier
@@ -570,7 +531,7 @@ private fun EnhancedTopFiveItem(
             val currencySymbol = getCurrencySymbol(mainCurrency)
             Text(
                 text = String.format(Locale.US, "%s%.2f", currencySymbol, displayAmount),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -600,27 +561,25 @@ private fun SpendingBreakdownCard(
         ) {
             Text(
                 text = "Spending Breakdown",
-                style = MaterialTheme.typography.headlineSmall,
+                style = LocalDashboardTheme.current.sectionHeaderTextStyle,
             )
             Box {
-                IconButton(onClick = { showMenu = true }) {
+                IconButton(
+                    onClick = { showMenu = true },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     Icon(Icons.Default.MoreVert, contentDescription = "More options")
                 }
-                DropdownMenu(
+                AppOverflowMenu(
                     expanded = showMenu,
-                    onDismissRequest = { 
+                    onDismissRequest = {
                         android.util.Log.d("InsightsDropdown", "onDismissRequest called")
-                        showMenu = false 
-                    },
-                    properties = PopupProperties(
-                        focusable = true,
-                        dismissOnBackPress = true,
-                        dismissOnClickOutside = true
-                    )
+                        showMenu = false
+                    }
                 ) {
                     SpendingTimeframe.entries.forEach { timeframeOption ->
-                        DropdownMenuItem(
-                            text = { Text(timeframeOption.name) },
+                        AppOverflowMenuItem(
+                            text = timeframeOption.name,
                             onClick = {
                                 onTimeframeSelected(timeframeOption)
                                 showMenu = false
@@ -633,9 +592,9 @@ private fun SpendingBreakdownCard(
         Spacer(modifier = Modifier.height(dims.spacing.md))
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(dims.spacing.md),
+            shape = MaterialTheme.shapes.largeIncreased,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                containerColor = LocalDashboardTheme.current.cardContainerColor
             )
         ) {
             when {
@@ -647,7 +606,7 @@ private fun SpendingBreakdownCard(
                             .padding(dims.spacing.card),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator()
+                        AppLoadingIndicator()
                     }
                 }
                 spendingPerCategory.isEmpty() -> {
@@ -695,7 +654,7 @@ private fun SpendingBreakdownCard(
                                                 .size(12.dp)
                                                 .background(
                                                     category.color,
-                                                    shape = RoundedCornerShape(4.dp)
+                                                    shape = MaterialTheme.shapes.extraSmall
                                                 )
                                         )
                                         Spacer(modifier = Modifier.width(dims.spacing.sm))
@@ -822,14 +781,12 @@ private fun SummaryCard(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall
+            style = LocalDashboardTheme.current.sectionHeaderTextStyle
         )
         Spacer(modifier = Modifier.height(dims.spacing.xs))
         Text(
             text = String.format(Locale.US, "%s%.2f", currencySymbol, amount),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Medium
-            ),
+            style = MaterialTheme.typography.displayMediumEmphasized.withTabularNumbers(),
             color = MaterialTheme.colorScheme.primary
         )
     }
@@ -865,17 +822,16 @@ private fun SpendingForecastCard(
             .fillMaxWidth()
             .padding(top = dims.spacing.section)
     ) {
-        Text(
+        AppSectionHeader(
             text = "Spending Forecast",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(bottom = dims.spacing.md)
+            bottomPadding = dims.spacing.md,
         )
-        
+
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(dims.spacing.md),
+            shape = MaterialTheme.shapes.largeIncreased,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                containerColor = LocalDashboardTheme.current.cardContainerColor
             )
         ) {
             Column(
@@ -996,8 +952,8 @@ private fun ForecastBar(
                 .weight(1f)
                 .height(24.dp)
                 .background(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                    shape = RoundedCornerShape(12.dp)
+                    color = LocalDashboardTheme.current.cardContainerColor,
+                    shape = MaterialTheme.shapes.medium
                 )
         ) {
             Box(
@@ -1011,7 +967,7 @@ private fun ForecastBar(
                                 color
                             )
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     )
             )
         }
@@ -1034,7 +990,7 @@ private fun ForecastPeriodItem(
         Box(
             modifier = Modifier
                 .size(12.dp)
-                .background(color, RoundedCornerShape(4.dp))
+                .background(color, MaterialTheme.shapes.extraSmall)
         )
         Spacer(modifier = Modifier.width(8.dp))
         
@@ -1061,7 +1017,7 @@ private fun ForecastPeriodItem(
         
         Text(
             text = String.format(Locale.US, "%s%.2f", currencySymbol, amount),
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+            style = MaterialTheme.typography.bodyMediumEmphasized.withTabularNumbers()
         )
     }
 }

@@ -54,10 +54,14 @@ data class Payable(
     // Convert to UI PayableItemData
     fun toPayableItemData(): PayableItemData {
         val billingDate = LocalDate.ofEpochDay(billingDateMillis / MILLIS_PER_DAY)
-        val dueDate = calculateNextDueDate(billingDate, billingCycle, isRecurring)
-        val endDateFormatted = endDateMillis?.let {
-            LocalDate.ofEpochDay(it / MILLIS_PER_DAY).format(dateFormatter)
-        }
+        val endDateLocal = endDateMillis?.let { LocalDate.ofEpochDay(it / MILLIS_PER_DAY) }
+        val dueDate = resolveDisplayDueDate(
+            billingDate = billingDate,
+            cycle = billingCycle,
+            isRecurring = isRecurring,
+            endDate = endDateLocal
+        )
+        val endDateFormatted = endDateLocal?.format(dateFormatter)
         
         return PayableItemData(
             id = id, // Include the payable ID
@@ -89,10 +93,50 @@ data class Payable(
             mainCurrency = savedMainCurrency,
             exchangeRate = savedExchangeRate,
             brandColors = brandColors,
-            endDateMillis = endDateMillis
+            endDateMillis = endDateMillis,
+            rawDescription = description,
+            iconName = iconName
         )
     }
+
+    /**
+     * Converts this entity to [PayableItemData] enriched with live exchange rates for [mainCurrency],
+     * clearing stale conversions if cached rates are unavailable for a different base currency.
+     */
+    fun toEnrichedPayableItemData(
+        mainCurrency: String,
+        ratesByCode: Map<String, ExchangeRate>
+    ): PayableItemData {
+        val base = toPayableItemData()
+        if (currency == mainCurrency) {
+            return base.copy(convertedPrice = null, mainCurrency = mainCurrency, exchangeRate = null)
+        }
+        val originalAmount = amount.toDoubleOrNull() ?: 0.0
+        val live = resolveCurrencyConversion(originalAmount, currency, mainCurrency, ratesByCode)
+        return when {
+            live != null -> base.copy(
+                convertedPrice = live.convertedPrice,
+                mainCurrency = mainCurrency,
+                exchangeRate = live.displayRate
+            )
+            savedMainCurrency == mainCurrency && savedConvertedPrice != null -> base.copy(
+                convertedPrice = savedConvertedPrice,
+                mainCurrency = mainCurrency,
+                exchangeRate = savedExchangeRate
+            )
+            else -> base.copy(
+                convertedPrice = null,
+                mainCurrency = mainCurrency,
+                exchangeRate = null
+            )
+        }
+    }
     
+    data class CurrencyConversion(
+        val convertedPrice: Double,
+        val displayRate: Double
+    )
+
     companion object {
         const val MILLIS_PER_DAY = 86_400_000L
         private val dateFormatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
@@ -156,11 +200,11 @@ data class Payable(
             )
         }
 
-        internal fun advanceDueDateByCycle(date: LocalDate, cycle: String): LocalDate = when (cycle) {
-            "Weekly" -> date.plusWeeks(1)
-            "Monthly" -> date.plusMonths(1)
-            "Quarterly" -> date.plusMonths(3)
-            "Yearly" -> date.plusYears(1)
+        internal fun advanceDueDateByCycle(date: LocalDate, cycle: String): LocalDate = when (cycle.lowercase()) {
+            "weekly" -> date.plusWeeks(1)
+            "monthly" -> date.plusMonths(1)
+            "quarterly" -> date.plusMonths(3)
+            "yearly" -> date.plusYears(1)
             else -> date.plusMonths(1)
         }
 
@@ -182,10 +226,75 @@ data class Payable(
 
             return nextDue
         }
-        
+
+        /**
+         * Resolves the due/billing date for UI display without advancing one-time payables
+         * or advancing recurring payables past [endDate].
+         */
+        internal fun resolveDisplayDueDate(
+            billingDate: LocalDate,
+            cycle: String,
+            isRecurring: Boolean = true,
+            endDate: LocalDate? = null,
+            today: LocalDate = LocalDate.now()
+        ): LocalDate {
+            if (!isRecurring) return billingDate
+            if (endDate != null && !endDate.isAfter(billingDate)) return billingDate
+
+            var current = billingDate
+            while (current.isBefore(today)) {
+                val candidate = advanceDueDateByCycle(current, cycle)
+                if (endDate != null && candidate.isAfter(endDate)) {
+                    return current
+                }
+                current = candidate
+            }
+            return current
+        }
+
+        /**
+         * Converts [amount] from [fromCurrency] to [mainCurrency] using [ratesByCode],
+         * supporting both direct rates and cross-rates when cached rates use another base currency.
+         */
+        internal fun resolveCurrencyConversion(
+            amount: Double,
+            fromCurrency: String,
+            mainCurrency: String,
+            ratesByCode: Map<String, ExchangeRate>
+        ): CurrencyConversion? {
+            if (fromCurrency == mainCurrency) return null
+
+            val fromEntry = ratesByCode[fromCurrency]
+            val toEntry = ratesByCode[mainCurrency]
+
+            if (fromEntry != null && fromEntry.rate > 0.0) {
+                if (fromEntry.baseCurrency == mainCurrency) {
+                    return CurrencyConversion(
+                        convertedPrice = amount / fromEntry.rate,
+                        displayRate = 1.0 / fromEntry.rate
+                    )
+                }
+                if (toEntry != null && toEntry.baseCurrency == fromEntry.baseCurrency && toEntry.rate > 0.0) {
+                    val displayRate = toEntry.rate / fromEntry.rate
+                    return CurrencyConversion(
+                        convertedPrice = amount * displayRate,
+                        displayRate = displayRate
+                    )
+                }
+            }
+
+            if (toEntry != null && toEntry.baseCurrency == fromCurrency && toEntry.rate > 0.0) {
+                return CurrencyConversion(
+                    convertedPrice = amount * toEntry.rate,
+                    displayRate = toEntry.rate
+                )
+            }
+
+            return null
+        }
+
         // Format due date for display
-        private fun formatDueDate(dueDate: LocalDate): String {
-            val today = LocalDate.now()
+        internal fun formatDueDate(dueDate: LocalDate, today: LocalDate = LocalDate.now()): String {
             val tomorrow = today.plusDays(1)
             val daysDifference = java.time.temporal.ChronoUnit.DAYS.between(today, dueDate)
             val weeksDifference = java.time.temporal.ChronoUnit.WEEKS.between(today, dueDate)

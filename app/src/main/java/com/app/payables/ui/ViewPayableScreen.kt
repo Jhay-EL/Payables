@@ -5,13 +5,10 @@ package com.app.payables.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -24,20 +21,20 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.data.CustomPaymentMethodRepository
+import com.app.payables.data.Payable
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import android.content.Intent
 import com.app.payables.theme.*
 import androidx.compose.material.icons.filled.Payment
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import androidx.activity.compose.BackHandler
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,11 +59,7 @@ fun ViewPayableScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     
     // Fade-to-top-bar setup
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fade = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fade)
-    val topBarColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     val customPaymentMethods by customPaymentMethodRepository?.getAllCustomPaymentMethods()
@@ -77,69 +70,39 @@ fun ViewPayableScreen(
         customPaymentMethods.find { it.name == payable.paymentMethod }
     }
 
-    val systemUiController = rememberSystemUiController()
-    val useDarkIcons = !isSystemInDarkTheme()
-
-    SideEffect {
-        systemUiController.setSystemBarsColor(
-            color = Color.Transparent,
-            darkIcons = useDarkIcons,
-            isNavigationBarContrastEnforced = false
-        )
-    }
-
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = payable.name,
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { 
-                    Text(
-                        payable.name, 
-                        modifier = Modifier.graphicsLayer(alpha = topBarAlpha)
-                    ) 
-                },
-                navigationIcon = { 
-                    IconButton(onClick = onBack) { 
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") 
-                    } 
-                },
+                onBack = onBack,
                 actions = {
                     IconButton(
-                        onClick = { showTopBarMenu = !showTopBarMenu }
+                        onClick = { showTopBarMenu = !showTopBarMenu },
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Default.MoreVert, contentDescription = "More options")
                     }
-                    
-                    DropdownMenu(
+
+                    AppOverflowMenu(
                         expanded = showTopBarMenu,
-                        onDismissRequest = { 
+                        onDismissRequest = {
                             android.util.Log.d("ViewPayableDropdown", "onDismissRequest called")
-                            showTopBarMenu = false 
-                        },
-                        offset = DpOffset(x = (-16).dp, y = 0.dp),
-                        modifier = Modifier.width(150.dp),
-                        properties = PopupProperties(
-                            focusable = true,
-                            dismissOnBackPress = true,
-                            dismissOnClickOutside = true
-                        )
+                            showTopBarMenu = false
+                        }
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit", style = MaterialTheme.typography.bodyLarge) },
+                        AppOverflowMenuItem(
+                            text = "Edit",
                             onClick = {
                                 showTopBarMenu = false
                                 onEdit()
                             }
                         )
                         if (!payable.isFinished) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (payable.isPaused) "Unpause" else "Pause",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                },
+                            AppOverflowMenuItem(
+                                text = if (payable.isPaused) "Unpause" else "Pause",
                                 onClick = {
                                     showTopBarMenu = false
                                     if (payable.isPaused) onUnpause() else onPause()
@@ -147,32 +110,23 @@ fun ViewPayableScreen(
                             )
                         }
                         if (!payable.isPaused) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (payable.isFinished) "Unfinish" else "Finish",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                },
+                            AppOverflowMenuItem(
+                                text = if (payable.isFinished) "Unfinish" else "Finish",
                                 onClick = {
                                     showTopBarMenu = false
                                     if (payable.isFinished) onUnfinish() else onFinish()
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("Delete", style = MaterialTheme.typography.bodyLarge) },
+                        AppOverflowMenuItem(
+                            text = "Delete",
                             onClick = {
                                 showTopBarMenu = false
                                 showDeleteDialog = true
                             }
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarColor,
-                    scrolledContainerColor = topBarColor
-                )
+                }
             )
         }
     ) { paddingValues ->
@@ -190,22 +144,18 @@ fun ViewPayableScreen(
                     modifier = Modifier.padding(horizontal = dims.spacing.md)
                 ) {
                     // Y reporter for fade effect
-                    Box(Modifier.windowYReporter { y -> 
-                        if (titleInitialY == null) titleInitialY = y; titleWindowY = y 
-                    })
-                    
-                    // Content without fade transform to prevent diagonal animation
+                    Box(Modifier.windowYReporter(titleState.onWindowYChanged))
+
+                    // Content with fade-up transform
                     Column {
                         Spacer(modifier = Modifier.height(dims.spacing.md))
-                        
+
                         // Icon and Title Section
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .graphicsLayer(
-                                    alpha = 1f - fade,
-                                    translationY = 12f * fade
-                                ),
+                                .fadeUpTransform(progress = titleState.fadeProgress)
+                                .graphicsLayer { alpha = 1f - titleState.fadeProgress },
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             // Service Icon (no container)
@@ -225,7 +175,7 @@ fun ViewPayableScreen(
                                         }
                                     },
                                     modifier = Modifier
-                                        .height(60.dp)
+                                        .height(dims.iconSizes.heroBadgeContainer)
                                         .widthIn(min = 40.dp, max = 120.dp)
                                         .wrapContentWidth()
                                 )
@@ -234,7 +184,7 @@ fun ViewPayableScreen(
                                 Icon(
                                     imageVector = payable.icon,
                                     contentDescription = "${payable.name} icon",
-                                    modifier = Modifier.size(80.dp),
+                                    modifier = Modifier.size(dims.iconSizes.detailHeroIcon),
                                     tint = payable.backgroundColor
                                 )
                             }
@@ -244,7 +194,7 @@ fun ViewPayableScreen(
                             // Title
                             Text(
                                 text = payable.name,
-                                style = MaterialTheme.typography.headlineLarge,
+                                style = MaterialTheme.typography.headlineLargeEmphasized,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
@@ -268,16 +218,11 @@ fun ViewPayableScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = viewportHeight),
-                    shape = RoundedCornerShape(
-                        topStart = 40.dp,
-                        topEnd = 40.dp,
-                        bottomStart = 0.dp,
-                        bottomEnd = 0.dp
-                    ),
+                    shape = topSheetShape(dims.radii.sheetTop),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = dims.cardDimensions.elevation)
                 ) {
                     Column(
                         modifier = Modifier
@@ -417,12 +362,12 @@ fun ViewPayableScreen(
                                 .height(150.dp)
                                 .background(
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                    RoundedCornerShape(16.dp)
+                                    MaterialTheme.shapes.large
                                 )
                                 .border(
                                     width = 1.dp,
                                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                    shape = RoundedCornerShape(16.dp)
+                                    shape = MaterialTheme.shapes.large
                                 )
                                 .padding(dims.spacing.md),
                             contentAlignment = Alignment.TopStart
@@ -532,13 +477,17 @@ fun ViewPayableScreen(
                     onClick = {
                         showDeleteDialog = false
                         onDelete()
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    onClick = { showDeleteDialog = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Cancel")
                 }
             }
@@ -579,227 +528,174 @@ private fun PayableDetailRow(
     }
 }
 
-// Helper function to calculate subscription start date
-private fun calculateSubscribedSince(payable: PayableItemData): String {
-    // Parse the actual billing start date from payable data
-    val startDate = if (payable.billingStartDate.isNotBlank()) {
-        try {
-            LocalDate.parse(payable.billingStartDate, DateTimeFormatter.ofPattern("MMMM dd, yyyy"))
-        } catch (_: Exception) {
-            // Fallback to 6 months ago if parsing fails
-            LocalDate.now().minusMonths(6)
-        }
-    } else {
-        // Fallback to 6 months ago if no billing start date
-        LocalDate.now().minusMonths(6)
+private val viewPayableDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
+
+private fun parseDisplayDate(dateText: String?): LocalDate? {
+    if (dateText.isNullOrBlank()) return null
+    return try {
+        LocalDate.parse(dateText, viewPayableDateFormatter)
+    } catch (_: Exception) {
+        null
     }
-    val formatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-    return startDate.format(formatter)
+}
+
+private fun millisToLocalDate(millis: Long, zoneId: ZoneId): LocalDate =
+    Instant.ofEpochMilli(millis).atZone(zoneId).toLocalDate()
+
+private fun formatCurrencyAmount(currency: String, amount: Double): String = when (currency) {
+    "EUR" -> "€${String.format(java.util.Locale.US, "%.2f", amount)}"
+    "USD" -> "$${String.format(java.util.Locale.US, "%.2f", amount)}"
+    "GBP" -> "£${String.format(java.util.Locale.US, "%.2f", amount)}"
+    "JPY" -> "¥${String.format(java.util.Locale.US, "%.0f", amount)}"
+    else -> "$currency ${String.format(java.util.Locale.US, "%.2f", amount)}"
+}
+
+// Helper function to calculate subscription start date
+internal fun calculateSubscribedSince(
+    payable: PayableItemData,
+    today: LocalDate = LocalDate.now()
+): String {
+    val startDate = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
+    return startDate.format(viewPayableDateFormatter)
 }
 
 // Helper function to calculate total amount paid (in main currency if available)
-// If payable is currently paused, only counts cycles up to the pause date
-private fun calculateTotalPaid(payable: PayableItemData): String {
-    try {
-        // Parse the actual billing start date from payable data
-        val startDate = if (payable.billingStartDate.isNotBlank()) {
-            try {
-                LocalDate.parse(payable.billingStartDate, DateTimeFormatter.ofPattern("MMMM dd, yyyy"))
-            } catch (_: Exception) {
-                // Fallback to 6 months ago if parsing fails
-                LocalDate.now().minusMonths(6)
-            }
+// Counts only cycles on or before today, pause/finish timestamp, and planned endDate.
+internal fun calculateTotalPaid(
+    payable: PayableItemData,
+    today: LocalDate = LocalDate.now(),
+    zoneId: ZoneId = ZoneId.systemDefault()
+): String {
+    val useConverted = payable.convertedPrice != null &&
+        payable.mainCurrency != null &&
+        payable.currency != payable.mainCurrency
+    val displayCurrency = if (useConverted) payable.mainCurrency!! else payable.currency
+
+    return try {
+        val startDate = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
+        val plannedEndDate = parseDisplayDate(payable.endDate)
+
+        val statusCutoff = when {
+            payable.isPaused && payable.pausedAtMillis != null ->
+                millisToLocalDate(payable.pausedAtMillis, zoneId)
+            payable.isFinished && payable.finishedAtMillis != null ->
+                millisToLocalDate(payable.finishedAtMillis, zoneId)
+            else -> today
+        }
+        val cutoffDate = if (plannedEndDate != null && plannedEndDate.isBefore(statusCutoff)) {
+            plannedEndDate
         } else {
-            // Fallback to 6 months ago if no billing start date
-            LocalDate.now().minusMonths(6)
+            statusCutoff
         }
-        
-        // If currently paused or finished, use the respective timestamp as end date; otherwise use today
-        val endDate = when {
-            payable.isPaused && payable.pausedAtMillis != null -> 
-                LocalDate.ofEpochDay(payable.pausedAtMillis / 86_400_000L)
-            payable.isFinished && payable.finishedAtMillis != null -> 
-                LocalDate.ofEpochDay(payable.finishedAtMillis / 86_400_000L)
-            else -> LocalDate.now()
-        }
-        
-        // Calculate the number of billing cycles elapsed based on actual billing cycle
-        // Add 1 because the first payment is made on the start date
-        val billingCycleLower = payable.billingCycle.lowercase()
-        val cyclesElapsed = 1 + when (billingCycleLower) {
-            "weekly" -> ChronoUnit.WEEKS.between(startDate, endDate)
-            "monthly" -> ChronoUnit.MONTHS.between(startDate, endDate)
-            "quarterly" -> ChronoUnit.MONTHS.between(startDate, endDate) / 3
-            "yearly" -> ChronoUnit.YEARS.between(startDate, endDate)
-            else -> {
-                // Debug: Log unexpected billing cycle
-                println("DEBUG: Unexpected billing cycle: '${payable.billingCycle}' -> '$billingCycleLower'")
-                ChronoUnit.MONTHS.between(startDate, endDate) // Default to monthly
+
+        val cyclesElapsed = when {
+            startDate.isAfter(cutoffDate) -> 0L
+            !payable.isRecurring -> 1L
+            else -> 1L + when (payable.billingCycle.lowercase()) {
+                "weekly" -> ChronoUnit.WEEKS.between(startDate, cutoffDate)
+                "monthly" -> ChronoUnit.MONTHS.between(startDate, cutoffDate)
+                "quarterly" -> ChronoUnit.MONTHS.between(startDate, cutoffDate) / 3
+                "yearly" -> ChronoUnit.YEARS.between(startDate, cutoffDate)
+                else -> ChronoUnit.MONTHS.between(startDate, cutoffDate)
             }
         }
-        
-        // Get the amount per billing cycle - use converted amount if available (for main currency display)
-        val amountPerCycle = if (payable.convertedPrice != null && payable.mainCurrency != null && payable.currency != payable.mainCurrency) {
-            payable.convertedPrice
+
+        val amountPerCycle = if (useConverted) {
+            payable.convertedPrice!!
         } else {
             payable.price.toDoubleOrNull() ?: 0.0
         }
-        
-        // Determine which currency to display
-        val displayCurrency = if (payable.convertedPrice != null && payable.mainCurrency != null && payable.currency != payable.mainCurrency) {
-            payable.mainCurrency
-        } else {
-            payable.currency
-        }
-        
-        // Calculate total paid based on actual billing cycles
-        val totalPaid = amountPerCycle * cyclesElapsed
-        
-        // Format the total with currency symbol
-        return when (displayCurrency) {
-            "EUR" -> "€${String.format(java.util.Locale.US, "%.2f", totalPaid)}"
-            "USD" -> "$${String.format(java.util.Locale.US, "%.2f", totalPaid)}"
-            "GBP" -> "£${String.format(java.util.Locale.US, "%.2f", totalPaid)}"
-            "JPY" -> "¥${String.format(java.util.Locale.US, "%.0f", totalPaid)}"
-            else -> "$displayCurrency ${String.format(java.util.Locale.US, "%.2f", totalPaid)}"
-        }
+
+        formatCurrencyAmount(displayCurrency, amountPerCycle * cyclesElapsed)
     } catch (_: Exception) {
-        val displayCurrency = payable.mainCurrency ?: payable.currency
-        return "$displayCurrency 0.00"
+        formatCurrencyAmount(displayCurrency, 0.0)
     }
 }
 
-private data class PaymentHistoryItem(
+internal data class PaymentHistoryItem(
     val date: String,
     val status: String,
     val isUpcoming: Boolean
 )
 
-// Helper function to calculate all payment dates from subscription start to present (or pause date)
-// If payable is currently paused, only shows payment dates up to the pause date
-// If payable has an end date, shows projected dates up to the end date
-private fun calculatePaymentDates(payable: PayableItemData): List<PaymentHistoryItem> {
-    try {
-        // Parse the actual billing start date from payable data
-        val subscriptionStart = if (payable.billingStartDate.isNotBlank()) {
-            try {
-                LocalDate.parse(payable.billingStartDate, DateTimeFormatter.ofPattern("MMMM dd, yyyy"))
-            } catch (_: Exception) {
-                // Fallback to 6 months ago if parsing fails
-                LocalDate.now().minusMonths(6)
-            }
-        } else {
-            // Fallback to 6 months ago if no billing start date
-            LocalDate.now().minusMonths(6)
+// Helper function to calculate payment dates from subscription start up to pause/finish/endDate/today
+internal fun calculatePaymentDates(
+    payable: PayableItemData,
+    today: LocalDate = LocalDate.now(),
+    zoneId: ZoneId = ZoneId.systemDefault()
+): List<PaymentHistoryItem> {
+    return try {
+        val subscriptionStart = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
+        val plannedEndDate = parseDisplayDate(payable.endDate)
+
+        val eventCutoff = when {
+            payable.isPaused && payable.pausedAtMillis != null ->
+                millisToLocalDate(payable.pausedAtMillis, zoneId)
+            payable.isFinished && payable.finishedAtMillis != null ->
+                millisToLocalDate(payable.finishedAtMillis, zoneId)
+            else -> null
         }
-        
-        // Check for planned end date
-        val plannedEndDate = if (!payable.endDate.isNullOrBlank()) {
-            try {
-                LocalDate.parse(payable.endDate, DateTimeFormatter.ofPattern("MMMM dd, yyyy"))
-            } catch (_: Exception) {
-                null
+
+        if (!payable.isRecurring) {
+            if (eventCutoff != null && subscriptionStart.isAfter(eventCutoff)) {
+                return emptyList()
             }
-        } else {
-            null
+            val isUpcoming = subscriptionStart.isAfter(today)
+            return listOf(
+                PaymentHistoryItem(
+                    date = subscriptionStart.format(viewPayableDateFormatter),
+                    status = if (isUpcoming) "Scheduled" else "Paid",
+                    isUpcoming = isUpcoming
+                )
+            )
         }
-        
-        // Determine end date:
-        // 1. If paused/finished -> stop at that event date
-        // 2. If active and has end date -> stop at end date (can be future)
-        // 3. Otherwise -> stop at today (history only)
+
         val endDate = when {
-            payable.isPaused && payable.pausedAtMillis != null -> 
-                LocalDate.ofEpochDay(payable.pausedAtMillis / 86_400_000L)
-            payable.isFinished && payable.finishedAtMillis != null -> 
-                LocalDate.ofEpochDay(payable.finishedAtMillis / 86_400_000L)
+            eventCutoff != null ->
+                if (plannedEndDate != null && plannedEndDate.isBefore(eventCutoff)) plannedEndDate else eventCutoff
             plannedEndDate != null -> plannedEndDate
-            else -> LocalDate.now()
+            else -> today
         }
-        
+
         val paymentItems = mutableListOf<PaymentHistoryItem>()
-        val formatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-        val today = LocalDate.now()
-        
         var currentDate = subscriptionStart
-        
-        // Generate payment dates based on billing cycle, up to the end date
-        while (currentDate <= endDate) {
+
+        while (!currentDate.isAfter(endDate)) {
             val isUpcoming = currentDate.isAfter(today)
-            val status = if (isUpcoming) "Scheduled" else "Paid"
-            
-            paymentItems.add(PaymentHistoryItem(
-                date = currentDate.format(formatter),
-                status = status,
-                isUpcoming = isUpcoming
-            ))
-            
-            // Calculate next payment date based on actual billing cycle
-            val billingCycleLower = payable.billingCycle.lowercase()
-            currentDate = when (billingCycleLower) {
-                "weekly" -> currentDate.plusWeeks(1)
-                "monthly" -> currentDate.plusMonths(1)
-                "quarterly" -> currentDate.plusMonths(3)
-                "yearly" -> currentDate.plusYears(1)
-                else -> {
-                    // Debug: Log unexpected billing cycle
-                    println("DEBUG: Unexpected billing cycle in payment dates: '${payable.billingCycle}' -> '$billingCycleLower'")
-                    currentDate.plusMonths(1) // Default to monthly
-                }
-            }
+            paymentItems.add(
+                PaymentHistoryItem(
+                    date = currentDate.format(viewPayableDateFormatter),
+                    status = if (isUpcoming) "Scheduled" else "Paid",
+                    isUpcoming = isUpcoming
+                )
+            )
+            currentDate = Payable.advanceDueDateByCycle(currentDate, payable.billingCycle)
         }
-        
-        // Return items in reverse chronological order (most recent/future first)
-        return paymentItems.reversed()
+
+        paymentItems.reversed()
     } catch (_: Exception) {
-        // Return empty list if there's an error
-        return emptyList()
+        emptyList()
     }
 }
 
-// Helper function to format next billing date as absolute date (MMMM dd, yyyy)
-private fun formatNextBillingDate(payable: PayableItemData): String {
-    try {
-        // Parse the billing start date if available
-        val billingStartDate = if (payable.billingStartDate.isNotBlank()) {
-            try {
-                LocalDate.parse(payable.billingStartDate, DateTimeFormatter.ofPattern("MMMM dd, yyyy"))
-            } catch (_: Exception) {
-                // Fallback to current date if parsing fails
-                LocalDate.now()
-            }
-        } else {
-            // Fallback to current date if no billing start date
-            LocalDate.now()
-        }
-        
-        // Calculate the next billing date based on billing cycle
-        val today = LocalDate.now()
-        var nextBillingDate = billingStartDate
-        
-        // If billing start date is in the past, calculate the next occurrence
-        while (nextBillingDate <= today) {
-            val billingCycleLower = payable.billingCycle.lowercase()
-            nextBillingDate = when (billingCycleLower) {
-                "weekly" -> nextBillingDate.plusWeeks(1)
-                "monthly" -> nextBillingDate.plusMonths(1)
-                "quarterly" -> nextBillingDate.plusMonths(3)
-                "yearly" -> nextBillingDate.plusYears(1)
-                else -> {
-                    // Debug: Log unexpected billing cycle
-                    println("DEBUG: Unexpected billing cycle in next billing date: '${payable.billingCycle}' -> '$billingCycleLower'")
-                    nextBillingDate.plusMonths(1) // Default to monthly
-                }
-            }
-        }
-        
-        // Format as MMMM dd, yyyy
-        val formatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-        return nextBillingDate.format(formatter)
-        
+// Helper function to format next billing date as absolute date (MMMM dd, yyyy), matching PayableScreen
+internal fun formatNextBillingDate(
+    payable: PayableItemData,
+    today: LocalDate = LocalDate.now()
+): String {
+    return try {
+        val billingStartDate = parseDisplayDate(payable.billingStartDate) ?: today
+        val endDate = parseDisplayDate(payable.endDate)
+        val nextBillingDate = Payable.resolveDisplayDueDate(
+            billingDate = billingStartDate,
+            cycle = payable.billingCycle,
+            isRecurring = payable.isRecurring,
+            endDate = endDate,
+            today = today
+        )
+        nextBillingDate.format(viewPayableDateFormatter)
     } catch (_: Exception) {
-        // Fallback to current relative format if calculation fails
-        return payable.dueDate
+        payable.dueDate
     }
 }
 

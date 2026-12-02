@@ -5,9 +5,10 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,13 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.window.PopupProperties
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.theme.*
-import kotlin.math.pow
 import androidx.activity.compose.BackHandler
 
 @Suppress("AssignedValueIsNeverRead")
@@ -113,42 +110,36 @@ fun PayableScreen(
                 title = { 
                     Text(
                         text = screenTitle,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 },
                 navigationIcon = { 
-                    IconButton(onClick = onBack) { 
+                    IconButton(
+                        onClick = onBack,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) { 
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") 
                     } 
                 },
                 actions = {
                     Box {
-                        IconButton(onClick = { showTopBarMenu = true }) {
+                        IconButton(
+                            onClick = { showTopBarMenu = true },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More options")
                         }
-                        DropdownMenu(
+                        AppOverflowMenu(
                             expanded = showTopBarMenu,
-                            onDismissRequest = { 
+                            onDismissRequest = {
                                 android.util.Log.d("PayableScreenDropdown", "onDismissRequest called")
-                                showTopBarMenu = false 
-                            },
-                            offset = DpOffset(x = (-16).dp, y = 0.dp),
-                            modifier = Modifier.width(150.dp),
-                            properties = PopupProperties(
-                                focusable = true,
-                                dismissOnBackPress = true,
-                                dismissOnClickOutside = true
-                            )
+                                showTopBarMenu = false
+                            }
                         ) {
-                            DropdownMenuItem(
-                                text = { 
-                                    Text(
-                                        "Search",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                },
-                                onClick = { 
+                            AppOverflowMenuItem(
+                                text = "Search",
+                                onClick = {
                                     showTopBarMenu = false
                                     showSearch = !showSearch
                                     if (!showSearch) {
@@ -156,38 +147,23 @@ fun PayableScreen(
                                     }
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { 
-                                    Text(
-                                        "Add Payable",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                },
-                                onClick = { 
+                            AppOverflowMenuItem(
+                                text = "Add Payable",
+                                onClick = {
                                     showTopBarMenu = false
                                     onNavigateToAddPayable()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { 
-                                    Text(
-                                        "Filter",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                },
-                                onClick = { 
+                            AppOverflowMenuItem(
+                                text = "Filter",
+                                onClick = {
                                     showTopBarMenu = false
                                     showFilterSheet = true
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { 
-                                    Text(
-                                        "Sort",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                },
-                                onClick = { 
+                            AppOverflowMenuItem(
+                                text = "Sort",
+                                onClick = {
                                     showTopBarMenu = false
                                     showSortSheet = true
                                 }
@@ -213,24 +189,8 @@ fun PayableScreen(
             // Search Bar - appears under top bar with enhanced smooth animation
             AnimatedVisibility(
                 visible = showSearch,
-                enter = expandVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.8f,
-                        stiffness = 400f
-                    ),
-                    expandFrom = Alignment.Top
-                ) + fadeIn(
-                    animationSpec = tween(200, easing = EaseOutCubic)
-                ),
-                exit = shrinkVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.9f,
-                        stiffness = 500f
-                    ),
-                    shrinkTowards = Alignment.Top
-                ) + fadeOut(
-                    animationSpec = tween(150, easing = EaseInCubic)
-                )
+                enter = AppTransitions.inlinePanelExpandEnter(),
+                exit = AppTransitions.inlinePanelShrinkExit()
             ) {
                 Column {
                     SearchBar(
@@ -263,10 +223,7 @@ fun PayableScreen(
                         "JPY" -> "¥$displayAmount"
                         else -> "$mainCurrency $displayAmount"
                     },
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 48.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
+                    style = MaterialTheme.typography.heroAmountText,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -340,6 +297,7 @@ fun PayableScreen(
                         Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
                         Button(
                             onClick = onNavigateToAddPayable,
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier
                                 .padding(top = LocalAppDimensions.current.spacing.sm)
                                 .height(48.dp)
@@ -353,7 +311,7 @@ fun PayableScreen(
                             Spacer(modifier = Modifier.width(LocalAppDimensions.current.spacing.sm))
                             Text(
                                 "Add Payable",
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLargeEmphasized
                             )
                         }
                     }
@@ -418,7 +376,7 @@ fun PayableScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FilterOptionsSheet(
     onDismiss: () -> Unit,
@@ -430,6 +388,8 @@ private fun FilterOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = topSheetShape(LocalAppDimensions.current.radii.sheetTop),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -439,33 +399,58 @@ private fun FilterOptionsSheet(
                 .padding(bottom = LocalAppDimensions.current.spacing.lg)
         ) {
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
-            Text(
-                "Filter by",
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Filter by",
+                    style = MaterialTheme.typography.headlineSmallEmphasized
+                )
+                if (filterState.selectedBillingCycle != null || filterState.paymentMethods.containsValue(true)) {
+                    TextButton(
+                        onClick = { onFilterStateChange(FilterState()) },
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text("Clear")
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
             Text(
                 "Billing Cycle",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
+            val billingCycles = listOf("Weekly", "Monthly", "Quarterly", "Yearly")
             Column {
-                listOf("Weekly", "Monthly", "Quarterly", "Yearly").forEach { cycle ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onFilterStateChange(filterState.copy(selectedBillingCycle = cycle)) }
-                            .padding(vertical = LocalAppDimensions.current.spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = (filterState.selectedBillingCycle == cycle),
-                            onClick = { onFilterStateChange(filterState.copy(selectedBillingCycle = cycle)) }
+                billingCycles.forEachIndexed { index, cycle ->
+                    val isSelected = filterState.selectedBillingCycle == cycle
+                    val toggleCycle = {
+                        onFilterStateChange(
+                            filterState.copy(selectedBillingCycle = if (isSelected) null else cycle)
                         )
+                    }
+                    AppSegmentedListItem(
+                        selected = isSelected,
+                        onClick = toggleCycle,
+                        isFirst = index == 0,
+                        isLast = index == billingCycles.lastIndex,
+                        leadingContent = {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null
+                            )
+                        },
+                    ) {
                         Text(
                             text = cycle,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(start = LocalAppDimensions.current.spacing.md)
+                            style = if (isSelected) {
+                                MaterialTheme.typography.bodyLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.bodyLarge
+                            },
                         )
                     }
                 }
@@ -473,24 +458,27 @@ private fun FilterOptionsSheet(
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
             Text(
                 "Payment Method",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMediumEmphasized
             )
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.sm),
             ) {
                 paymentMethods.forEach { method ->
                     val selected = filterState.paymentMethods[method] ?: false
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
+                    ToggleButton(
+                        checked = selected,
+                        onCheckedChange = {
                             val updatedMethods = filterState.paymentMethods.toMutableMap()
                             updatedMethods[method] = !selected
                             onFilterStateChange(filterState.copy(paymentMethods = updatedMethods))
                         },
-                        label = { Text(method) }
-                    )
+                        colors = FilledTonalToggleButtonDefaults.colors(),
+                    ) {
+                        Text(method)
+                    }
                 }
             }
         }
@@ -510,6 +498,8 @@ private fun SortOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = topSheetShape(LocalAppDimensions.current.radii.sheetTop),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -520,30 +510,35 @@ private fun SortOptionsSheet(
         ) {
             Text(
                 "Sort by",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmallEmphasized
             )
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.md))
             Column {
-                SortOption.entries.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectOption(option) }
-                            .padding(vertical = LocalAppDimensions.current.spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically
+                SortOption.entries.forEachIndexed { index, option ->
+                    val isSelected = selectedOption == option
+                    AppSegmentedListItem(
+                        selected = isSelected,
+                        onClick = { onSelectOption(option) },
+                        isFirst = index == 0,
+                        isLast = index == SortOption.entries.lastIndex,
+                        leadingContent = {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null
+                            )
+                        },
                     ) {
-                        RadioButton(
-                            selected = (selectedOption == option),
-                            onClick = { onSelectOption(option) }
-                        )
                         Text(
                             text = when (option) {
                                 SortOption.DueDate -> "Due Date"
                                 SortOption.DateAdded -> "Date Added"
                                 else -> option.name
                             },
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(start = LocalAppDimensions.current.spacing.md)
+                            style = if (isSelected) {
+                                MaterialTheme.typography.bodyLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.bodyLarge
+                            },
                         )
                     }
                 }
@@ -551,22 +546,16 @@ private fun SortOptionsSheet(
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
             Text(
                 "Direction",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmallEmphasized
             )
             Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.md))
-            SingleChoiceSegmentedButtonRow(
+            AppConnectedButtonGroup(
+                options = SortDirection.entries,
+                selectedOption = selectedDirection,
+                onOptionSelected = onSelectDirection,
+                label = { it.name },
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                SortDirection.entries.forEachIndexed { index, direction ->
-                    SegmentedButton(
-                        selected = selectedDirection == direction,
-                        onClick = { onSelectDirection(direction) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = SortDirection.entries.size)
-                    ) {
-                        Text(direction.name)
-                    }
-                }
-            }
+            )
         }
     }
 }
@@ -594,41 +583,33 @@ private fun PayableCard(
     val interactionSource = remember { MutableInteractionSource() }
     
     // Calculate text colors based on background brightness
-    val isBackgroundBright = isColorBright(backgroundColor)
-    val textColor = if (isBackgroundBright) Color.Black else Color.White
-    val secondaryTextColor = if (isBackgroundBright) Color.Black.copy(alpha = 0.7f) else
-        Color.White.copy(alpha = 0.7f)
-    val iconTint = if (isBackgroundBright) Color.Black else Color.White
-    
-    // Stacked card corner radius logic
-    val cornerRadius = when {
-        isFirst && isLast -> RoundedCornerShape(dashboardTheme.groupTopCornerRadius)
-        isFirst -> RoundedCornerShape(
-            topStart = dashboardTheme.groupTopCornerRadius,
-            topEnd = dashboardTheme.groupTopCornerRadius,
-            bottomStart = dashboardTheme.groupInnerCornerRadius,
-            bottomEnd = dashboardTheme.groupInnerCornerRadius
-        )
-        isLast -> RoundedCornerShape(
-            topStart = dashboardTheme.groupInnerCornerRadius,
-            topEnd = dashboardTheme.groupInnerCornerRadius,
-            bottomStart = dashboardTheme.groupBottomCornerRadius,
-            bottomEnd = dashboardTheme.groupBottomCornerRadius
-        )
-        else -> RoundedCornerShape(dashboardTheme.groupInnerCornerRadius)
-    }
-    
+    val contrast = contrastColorsFor(backgroundColor)
+    val textColor = contrast.primary
+    val secondaryTextColor = contrast.secondary
+    val iconTint = contrast.iconTint
+
+    // Expressive stacked card corner radius morphing on press
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val cardShape = rememberExpressiveGroupedCardShape(
+        isFirst = isFirst,
+        isLast = isLast,
+        isPressed = isPressed,
+        topOuterRadius = dashboardTheme.groupTopCornerRadius,
+        bottomOuterRadius = dashboardTheme.groupBottomCornerRadius,
+        innerRadius = dashboardTheme.groupInnerCornerRadius,
+    )
+
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = if (isLast) 0.dp else 2.dp)
+            .padding(bottom = if (isLast) 0.dp else dims.cardDimensions.stackedGap)
             .pressableCard(interactionSource = interactionSource),
-        shape = cornerRadius,
+        shape = cardShape,
         colors = CardDefaults.cardColors(
             containerColor = backgroundColor
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = dims.cardDimensions.elevation),
         interactionSource = interactionSource
     ) {
         Row(
@@ -657,7 +638,7 @@ private fun PayableCard(
                                 imageModel = currentModel.replace("/icon", "/logo")
                             }
                         },
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(dims.iconSizes.serviceIcon)
                     )
                 } else {
                     // Default Material Icon
@@ -665,7 +646,7 @@ private fun PayableCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(dims.iconSizes.serviceIcon)
                     )
                 }
 
@@ -722,14 +703,12 @@ private fun PayableCard(
                         else -> convertedCurrency
                     }
                     Surface(
-                        shape = RoundedCornerShape(dims.spacing.md),
+                        shape = MaterialTheme.shapes.large,
                         color = textColor.copy(alpha = 0.16f)
                     ) {
                         Text(
                             text = "$mainSymbol${String.format(java.util.Locale.US, "%.2f", convertedAmount)}",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
+                            style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
                             color = textColor,
                             modifier = Modifier.padding(
                                 horizontal = dims.spacing.md, 
@@ -779,14 +758,12 @@ private fun PayableCard(
                 } else {
                     // No conversion - show original currency in container
                     Surface(
-                        shape = RoundedCornerShape(dims.spacing.md),
+                        shape = MaterialTheme.shapes.large,
                         color = textColor.copy(alpha = 0.16f)
                     ) {
                         Text(
                             text = amountLabel,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
+                            style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
                             color = textColor,
                             modifier = Modifier.padding(
                                 horizontal = dims.spacing.md, 
@@ -800,24 +777,6 @@ private fun PayableCard(
     }
 }
 
-// Helper function to determine if a color is bright or dark (from AddPayableScreen)
-private fun isColorBright(color: Color): Boolean {
-    fun linearize(component: Float): Float {
-        return if (component <= 0.04045f) {
-            component / 12.92f
-        } else {
-            (((component + 0.055f) / 1.055f).toDouble().pow(2.4)).toFloat()
-        }
-    }
-    
-    val r = linearize(color.red)
-    val g = linearize(color.green)
-    val b = linearize(color.blue)
-    
-    val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
-    return luminance > 0.5f
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchBar(
@@ -825,8 +784,6 @@ private fun SearchBar(
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    val dims = LocalAppDimensions.current
-    
     // Add subtle scale animation when search bar appears
     val scale by animateFloatAsState(
         targetValue = 1f,
@@ -861,7 +818,10 @@ private fun SearchBar(
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     Icon(
                         Icons.Default.Clear,
                         contentDescription = "Clear search",
@@ -869,7 +829,10 @@ private fun SearchBar(
                     )
                 }
             } else {
-                IconButton(onClick = onClose) {
+                IconButton(
+                    onClick = onClose,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close search",
@@ -879,10 +842,12 @@ private fun SearchBar(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(dims.spacing.md),
+        shape = CircleShape,
         colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+            unfocusedBorderColor = Color.Transparent
         )
     )
 }
@@ -922,7 +887,10 @@ data class PayableItemData(
     // End date millis for precise calculation
     val endDateMillis: Long? = null,
     // Brand colors from BrandFetch API (comma-separated hex values)
-    val brandColors: String? = null
+    val brandColors: String? = null,
+    // Raw un-fallback description & icon name so editing preserves original values
+    val rawDescription: String? = null,
+    val iconName: String = "Payment"
 )
 
 enum class SortOption {

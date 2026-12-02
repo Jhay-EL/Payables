@@ -164,7 +164,7 @@ class PayableRepository(
         savedConvertedPrice: Double? = null,
         brandColors: String? = null,
         categoryRepository: CategoryRepository? = null
-    ) {
+    ): Payable {
         val payable = Payable.create(
             id = id,
             title = title,
@@ -204,10 +204,11 @@ class PayableRepository(
             val currentCount = getPayablesCountByCategory(category)
             repo.updateCategoryCount(category, currentCount.toString())
         }
+        return payable
     }
 
     // Insert a new payable (object version)
-    suspend fun insertPayable(payable: Payable) {
+    suspend fun insertPayable(payable: Payable): Payable {
         payableDao.insertPayable(payable)
         
         // Schedule notification if payable is active
@@ -220,19 +221,21 @@ class PayableRepository(
         
         // Trigger widget update
         triggerWidgetUpdate()
+        return payable
     }
     
     // Update an existing payable
-    suspend fun updatePayable(payable: Payable) {
-        payableDao.updatePayable(payable.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun updatePayable(payable: Payable): Payable {
+        val persisted = payable.copy(updatedAt = System.currentTimeMillis())
+        payableDao.updatePayable(persisted)
 
         // Cancel old alarm and clear previous cycle notification state
-        alarmScheduler?.cancelAlarm(payable.id)
-        context?.let { SettingsManager(it).clearNotifiedState(payable.id) }
+        alarmScheduler?.cancelAlarm(persisted.id)
+        context?.let { SettingsManager(it).clearNotifiedState(persisted.id) }
 
         // Reschedule if payable is active
-        if (!payable.isPaused && !payable.isFinished) {
-            scheduleNotificationForPayable(payable)
+        if (!persisted.isPaused && !persisted.isFinished) {
+            scheduleNotificationForPayable(persisted)
         }
 
         // Trigger cloud backup if enabled
@@ -240,6 +243,29 @@ class PayableRepository(
 
         // Trigger widget update to show updated data
         triggerWidgetUpdate()
+        return persisted
+    }
+
+    /**
+     * Updates cached currency conversion columns for [id] without disrupting alarms or timestamps
+     * unnecessarily beyond triggering UI/widget sync.
+     */
+    suspend fun updatePayableConversion(
+        id: String,
+        mainCurrency: String,
+        exchangeRate: Double,
+        convertedPrice: Double
+    ): Payable? {
+        val existing = payableDao.getPayableById(id) ?: return null
+        val updated = existing.copy(
+            savedMainCurrency = mainCurrency,
+            savedExchangeRate = exchangeRate,
+            savedConvertedPrice = convertedPrice,
+            updatedAt = System.currentTimeMillis()
+        )
+        payableDao.updatePayable(updated)
+        triggerWidgetUpdate()
+        return updated
     }
 
     // Delete a payable by ID
@@ -312,86 +338,82 @@ class PayableRepository(
     }
     
     // Pause a payable by ID
-    suspend fun pausePayable(id: String) {
-        val payable = payableDao.getPayableById(id)
-        payable?.let { p ->
-            // Cancel any scheduled alarms when pausing
-            alarmScheduler?.cancelAlarm(id)
-            
-            val pausedPayable = p.copy(
-                isPaused = true,
-                pausedAtMillis = System.currentTimeMillis(), // Track when paused
-                updatedAt = System.currentTimeMillis()
-            )
-            payableDao.updatePayable(pausedPayable)
-            triggerCloudBackupIfNeeded()
-            triggerWidgetUpdate()
-        }
+    suspend fun pausePayable(id: String): Payable? {
+        val payable = payableDao.getPayableById(id) ?: return null
+        // Cancel any scheduled alarms when pausing
+        alarmScheduler?.cancelAlarm(id)
+
+        val pausedPayable = payable.copy(
+            isPaused = true,
+            pausedAtMillis = System.currentTimeMillis(), // Track when paused
+            updatedAt = System.currentTimeMillis()
+        )
+        payableDao.updatePayable(pausedPayable)
+        triggerCloudBackupIfNeeded()
+        triggerWidgetUpdate()
+        return pausedPayable
     }
 
     // Unpause a payable by ID
     // When unpausing, the billing cycle restarts from today to exclude paused periods from payment history
-    suspend fun unpausePayable(id: String) {
-        val payable = payableDao.getPayableById(id)
-        payable?.let { p ->
-            val unpausedPayable = p.copy(
-                isPaused = false,
-                pausedAtMillis = null,
-                billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
-                updatedAt = System.currentTimeMillis()
-            )
-            payableDao.updatePayable(unpausedPayable)
-            context?.let { SettingsManager(it).clearNotifiedState(id) }
+    suspend fun unpausePayable(id: String): Payable? {
+        val payable = payableDao.getPayableById(id) ?: return null
+        val unpausedPayable = payable.copy(
+            isPaused = false,
+            pausedAtMillis = null,
+            billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
+            updatedAt = System.currentTimeMillis()
+        )
+        payableDao.updatePayable(unpausedPayable)
+        context?.let { SettingsManager(it).clearNotifiedState(id) }
 
-            // Reschedule notification alarm
-            scheduleNotificationForPayable(unpausedPayable)
+        // Reschedule notification alarm
+        scheduleNotificationForPayable(unpausedPayable)
 
-            // Trigger cloud backup & widget update
-            triggerCloudBackupIfNeeded()
-            triggerWidgetUpdate()
-        }
+        // Trigger cloud backup & widget update
+        triggerCloudBackupIfNeeded()
+        triggerWidgetUpdate()
+        return unpausedPayable
     }
 
     // Mark a payable as finished
-    suspend fun finishPayable(id: String) {
-        val payable = payableDao.getPayableById(id)
-        payable?.let { p ->
-            // Cancel alarms
-            alarmScheduler?.cancelAlarm(id)
+    suspend fun finishPayable(id: String): Payable? {
+        val payable = payableDao.getPayableById(id) ?: return null
+        // Cancel alarms
+        alarmScheduler?.cancelAlarm(id)
 
-            val finishedPayable = p.copy(
-                isFinished = true,
-                finishedAtMillis = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis()
-            )
-            payableDao.updatePayable(finishedPayable)
+        val finishedPayable = payable.copy(
+            isFinished = true,
+            finishedAtMillis = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        payableDao.updatePayable(finishedPayable)
 
-            // Trigger cloud backup & widget update
-            triggerCloudBackupIfNeeded()
-            triggerWidgetUpdate()
-        }
+        // Trigger cloud backup & widget update
+        triggerCloudBackupIfNeeded()
+        triggerWidgetUpdate()
+        return finishedPayable
     }
 
     // Re-activate a finished payable
-    suspend fun unfinishPayable(id: String) {
-        val payable = payableDao.getPayableById(id)
-        payable?.let { p ->
-            val unfinishedPayable = p.copy(
-                isFinished = false,
-                finishedAtMillis = null,
-                billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
-                updatedAt = System.currentTimeMillis()
-            )
-            payableDao.updatePayable(unfinishedPayable)
-            context?.let { SettingsManager(it).clearNotifiedState(id) }
+    suspend fun unfinishPayable(id: String): Payable? {
+        val payable = payableDao.getPayableById(id) ?: return null
+        val unfinishedPayable = payable.copy(
+            isFinished = false,
+            finishedAtMillis = null,
+            billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
+            updatedAt = System.currentTimeMillis()
+        )
+        payableDao.updatePayable(unfinishedPayable)
+        context?.let { SettingsManager(it).clearNotifiedState(id) }
 
-            // Reschedule alarm
-            scheduleNotificationForPayable(unfinishedPayable)
+        // Reschedule alarm
+        scheduleNotificationForPayable(unfinishedPayable)
 
-            // Trigger cloud backup & widget update
-            triggerCloudBackupIfNeeded()
-            triggerWidgetUpdate()
-        }
+        // Trigger cloud backup & widget update
+        triggerCloudBackupIfNeeded()
+        triggerWidgetUpdate()
+        return unfinishedPayable
     }
 
     // Get payables count by category (useful for updating category counts)
@@ -413,21 +435,9 @@ class PayableRepository(
 
     fun getAverageCost(timeframe: SpendingTimeframe): Flow<Double> {
         return getActivePayables().map { payables ->
-            payables.sumOf {
-                val amountValue = it.amount.toDoubleOrNull() ?: 0.0
-                val dailyAmount = when (it.billingCycle) {
-                    "Weekly" -> amountValue / 7
-                    "Monthly" -> amountValue / 30.4375
-                    "Quarterly" -> amountValue / 91.3125
-                    "Yearly" -> amountValue / 365.25
-                    else -> amountValue
-                }
-                when (timeframe) {
-                    SpendingTimeframe.Daily -> dailyAmount
-                    SpendingTimeframe.Weekly -> dailyAmount * 7
-                    SpendingTimeframe.Monthly -> dailyAmount * 30.4375
-                    SpendingTimeframe.Yearly -> dailyAmount * 365.25
-                }
+            payables.sumOf { payable ->
+                val amountValue = payable.amount.toDoubleOrNull() ?: 0.0
+                scaleAmountForTimeframe(amountValue, payable.billingCycle, timeframe)
             }
         }
     }
@@ -435,22 +445,10 @@ class PayableRepository(
     fun getSpendingPerCategory(timeframe: SpendingTimeframe): Flow<Map<String, Double>> {
         return getActivePayables().map { payables ->
             payables.groupBy { it.category }
-                .mapValues { (_, payables) ->
-                    payables.sumOf {
-                        val amountValue = it.amount.toDoubleOrNull() ?: 0.0
-                        val dailyAmount = when (it.billingCycle) {
-                            "Weekly" -> amountValue / 7
-                            "Monthly" -> amountValue / 30.4375
-                            "Quarterly" -> amountValue / 91.3125
-                            "Yearly" -> amountValue / 365.25
-                            else -> amountValue
-                        }
-                        when (timeframe) {
-                            SpendingTimeframe.Daily -> dailyAmount
-                            SpendingTimeframe.Weekly -> dailyAmount * 7
-                            SpendingTimeframe.Monthly -> dailyAmount * 30.4375
-                            SpendingTimeframe.Yearly -> dailyAmount * 365.25
-                        }
+                .mapValues { (_, categoryPayables) ->
+                    categoryPayables.sumOf { payable ->
+                        val amountValue = payable.amount.toDoubleOrNull() ?: 0.0
+                        scaleAmountForTimeframe(amountValue, payable.billingCycle, timeframe)
                     }
                 }
         }
@@ -459,31 +457,12 @@ class PayableRepository(
     fun getAverageCostConverted(
         timeframe: SpendingTimeframe,
         mainCurrency: String,
-        exchangeRates: Map<String, Double>
+        exchangeRatesByCode: Map<String, ExchangeRate>
     ): Flow<Double> {
         return getActivePayables().map { payables ->
             payables.sumOf { payable ->
-                val originalAmountValue = payable.amount.toDoubleOrNull() ?: 0.0
-                val amountValue = if (payable.currency != mainCurrency && exchangeRates.isNotEmpty()) {
-                    val fromRate = exchangeRates[payable.currency] ?: 1.0
-                    val toRate = exchangeRates[mainCurrency] ?: 1.0
-                    originalAmountValue * (toRate / fromRate)
-                } else {
-                    originalAmountValue
-                }
-                val dailyAmount = when (payable.billingCycle) {
-                    "Weekly" -> amountValue / 7
-                    "Monthly" -> amountValue / 30.4375
-                    "Quarterly" -> amountValue / 91.3125
-                    "Yearly" -> amountValue / 365.25
-                    else -> amountValue
-                }
-                when (timeframe) {
-                    SpendingTimeframe.Daily -> dailyAmount
-                    SpendingTimeframe.Weekly -> dailyAmount * 7
-                    SpendingTimeframe.Monthly -> dailyAmount * 30.4375
-                    SpendingTimeframe.Yearly -> dailyAmount * 365.25
-                }
+                val convertedAmount = convertPayableAmount(payable, mainCurrency, exchangeRatesByCode)
+                scaleAmountForTimeframe(convertedAmount, payable.billingCycle, timeframe)
             }
         }
     }
@@ -491,35 +470,58 @@ class PayableRepository(
     fun getSpendingPerCategoryConverted(
         timeframe: SpendingTimeframe,
         mainCurrency: String,
-        exchangeRates: Map<String, Double>
+        exchangeRatesByCode: Map<String, ExchangeRate>
     ): Flow<Map<String, Double>> {
         return getActivePayables().map { payables ->
             payables.groupBy { it.category }
-                .mapValues { (_, payables) ->
-                    payables.sumOf { payable ->
-                        val originalAmountValue = payable.amount.toDoubleOrNull() ?: 0.0
-                        val amountValue = if (payable.currency != mainCurrency && exchangeRates.isNotEmpty()) {
-                            val fromRate = exchangeRates[payable.currency] ?: 1.0
-                            val toRate = exchangeRates[mainCurrency] ?: 1.0
-                            originalAmountValue * (toRate / fromRate)
-                        } else {
-                            originalAmountValue
-                        }
-                        val dailyAmount = when (payable.billingCycle) {
-                            "Weekly" -> amountValue / 7
-                            "Monthly" -> amountValue / 30.4375
-                            "Quarterly" -> amountValue / 91.3125
-                            "Yearly" -> amountValue / 365.25
-                            else -> amountValue
-                        }
-                        when (timeframe) {
-                            SpendingTimeframe.Daily -> dailyAmount
-                            SpendingTimeframe.Weekly -> dailyAmount * 7
-                            SpendingTimeframe.Monthly -> dailyAmount * 30.4375
-                            SpendingTimeframe.Yearly -> dailyAmount * 365.25
-                        }
+                .mapValues { (_, categoryPayables) ->
+                    categoryPayables.sumOf { payable ->
+                        val convertedAmount = convertPayableAmount(payable, mainCurrency, exchangeRatesByCode)
+                        scaleAmountForTimeframe(convertedAmount, payable.billingCycle, timeframe)
                     }
                 }
+        }
+    }
+
+    private fun convertPayableAmount(
+        payable: Payable,
+        mainCurrency: String,
+        exchangeRatesByCode: Map<String, ExchangeRate>
+    ): Double {
+        val originalAmount = payable.amount.toDoubleOrNull() ?: 0.0
+        if (payable.currency == mainCurrency) return originalAmount
+
+        val live = Payable.resolveCurrencyConversion(
+            amount = originalAmount,
+            fromCurrency = payable.currency,
+            mainCurrency = mainCurrency,
+            ratesByCode = exchangeRatesByCode
+        )
+        return when {
+            live != null -> live.convertedPrice
+            payable.savedMainCurrency == mainCurrency && payable.savedConvertedPrice != null ->
+                payable.savedConvertedPrice
+            else -> originalAmount
+        }
+    }
+
+    private fun scaleAmountForTimeframe(
+        amountValue: Double,
+        billingCycle: String,
+        timeframe: SpendingTimeframe
+    ): Double {
+        val dailyAmount = when (billingCycle) {
+            "Weekly" -> amountValue / 7
+            "Monthly" -> amountValue / 30.4375
+            "Quarterly" -> amountValue / 91.3125
+            "Yearly" -> amountValue / 365.25
+            else -> amountValue
+        }
+        return when (timeframe) {
+            SpendingTimeframe.Daily -> dailyAmount
+            SpendingTimeframe.Weekly -> dailyAmount * 7
+            SpendingTimeframe.Monthly -> dailyAmount * 30.4375
+            SpendingTimeframe.Yearly -> dailyAmount * 365.25
         }
     }
 }
