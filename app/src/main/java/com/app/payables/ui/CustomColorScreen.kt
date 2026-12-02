@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.*
@@ -27,7 +26,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.surfaceColorAtElevation
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
@@ -43,7 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import coil.compose.AsyncImage
 import android.net.Uri
-import com.app.payables.util.isColorBright
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,7 +48,7 @@ fun CustomColorScreen(
     onBack: () -> Unit = {},
     onPick: (Color) -> Unit = {},
     brandColors: List<Color> = emptyList(),
-    initialColor: Color = Color(0xFF3B82F6),
+    initialColor: Color = brandPrimary,
     previewTitle: String = "New Payable",
     previewSubtitle: String = "No description",
     previewAmount: String = "$ 0.00",
@@ -60,11 +57,7 @@ fun CustomColorScreen(
     showPreview: Boolean = true
 ) {
     val dims = LocalAppDimensions.current
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fade = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fade)
-    val topBarColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     // Initialize HSV state from initialColor
@@ -74,10 +67,10 @@ fun CustomColorScreen(
         hsv
     }
     
-    var hue by remember { mutableFloatStateOf(initialHsv[0]) } // 0..360
-    var sat by remember { mutableFloatStateOf(initialHsv[1]) }  // 0..1
-    var value by remember { mutableFloatStateOf(initialHsv[2]) } // 0..1
-    var hex by remember { mutableStateOf(TextFieldValue(colorToHexNoAlpha(initialColor))) }
+    var hue by remember(initialColor) { mutableFloatStateOf(initialHsv[0]) } // 0..360
+    var sat by remember(initialColor) { mutableFloatStateOf(initialHsv[1]) }  // 0..1
+    var value by remember(initialColor) { mutableFloatStateOf(initialHsv[2]) } // 0..1
+    var hex by remember(initialColor) { mutableStateOf(TextFieldValue(colorToHexNoAlpha(initialColor))) }
 
     val color = remember(hue, sat, value) { Color.hsv(hue, sat, value) }
 
@@ -92,21 +85,19 @@ fun CustomColorScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Custom Color",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text("Custom Color", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                },
+                onBack = onBack,
                 actions = {
-                    TextButton(onClick = onBack) {
+                    TextButton(
+                        onClick = onBack,
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
                         Text("Save")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarColor,
-                    scrolledContainerColor = topBarColor
-                )
+                }
             )
         }
     ) { paddingValues ->
@@ -117,22 +108,10 @@ fun CustomColorScreen(
                 .padding(horizontal = dims.spacing.md)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Y reporter
-            Box(Modifier.windowYReporter { y -> if (titleInitialY == null) titleInitialY = y; titleWindowY = y })
-
-            // Title
-            Column(Modifier.fadeUpTransform(fade)) {
-                Text(
-                    text = "Custom Color",
-                    style = LocalDashboardTheme.current.titleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fade),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-
-            }
+            AppHeroTitle(
+                text = "Custom Color",
+                state = titleState,
+            )
 
             Spacer(Modifier.height(24.dp))
 
@@ -192,8 +171,8 @@ fun CustomColorScreen(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .background(color, RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .background(color, MaterialTheme.shapes.small)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), MaterialTheme.shapes.small)
                 )
                 OutlinedTextField(
                     value = hex,
@@ -209,6 +188,7 @@ fun CustomColorScreen(
                         }
                     },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("#RRGGBB or #AARRGGBB") }
                 )
@@ -252,18 +232,7 @@ fun CustomColorScreen(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(8.dp))
-            val presetColors = listOf(
-                Color(0xFF2196F3), // Blue
-                Color(0xFFF44336), // Red
-                Color(0xFF4CAF50), // Green
-                Color(0xFFFFEB3B), // Yellow
-                Color(0xFF9C27B0), // Purple
-                Color(0xFFFF9800), // Orange
-                Color(0xFF00BCD4), // Cyan
-                Color(0xFFE91E63), // Pink
-                Color(0xFFFFFFFF), // White
-                Color(0xFF000000)  // Black
-            )
+            val presetColors = DefaultColorPickerPresets
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -435,15 +404,16 @@ private fun HeaderCard(
     backgroundColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp)
 ) {
     // Calculate if the background is bright or dark to determine text color
-    val isBackgroundBright = isColorBright(backgroundColor)
-    val textColor = if (isBackgroundBright) Color.Black else Color.White
-    val secondaryTextColor = if (isBackgroundBright) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.7f)
-    val iconTint = if (isBackgroundBright) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.7f)
+    val contrast = contrastColorsFor(backgroundColor)
+    val textColor = contrast.primary
+    val secondaryTextColor = contrast.secondary
+    val iconTint = contrast.secondary
     val dims = LocalAppDimensions.current
+    val dashboardTheme = LocalDashboardTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(dashboardTheme.groupTopCornerRadius),
         colors = CardDefaults.cardColors(
             containerColor = backgroundColor
         )
@@ -467,17 +437,15 @@ private fun HeaderCard(
                             }
                         },
                         modifier = Modifier
-                            .height(60.dp)
+                            .height(dims.iconSizes.heroBadgeContainer)
                             .widthIn(min = 40.dp, max = 120.dp)
                             .wrapContentWidth()
                     )
                 } else {
                     // Default icon with background container
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
+                    AppIconBadge(
+                        backgroundColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                        size = dims.iconSizes.heroBadgeContainer,
                     ) {
                         Icon(Icons.Filled.Dashboard, contentDescription = null)
                     }
@@ -486,7 +454,7 @@ private fun HeaderCard(
                 // Main content column with title, subtitle, and badge
                 Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
                     // Title and subtitle in a column
-                    Text(title, style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.Bold, color = textColor)
+                    Text(title, style = MaterialTheme.typography.titleLargeEmphasized, color = textColor)
 
                     Spacer(Modifier.height(4.dp))
 
@@ -505,9 +473,9 @@ private fun HeaderCard(
                 // Amount label on the right
                 Box(
                     modifier = Modifier
-                        .background(textColor.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                        .background(textColor.copy(alpha = 0.16f), MaterialTheme.shapes.medium)
                         .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) { Text(amountLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = textColor) }
+                ) { Text(amountLabel, style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(), color = textColor) }
             }
         }
     }

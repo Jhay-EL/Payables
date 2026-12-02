@@ -11,18 +11,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -49,11 +47,8 @@ fun CustomPaymentScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     // Fade-to-top-bar setup
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fade = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fade)
-    val topBarColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     // Determine if we're editing or creating
     val isEditing = editingPaymentMethod != null
@@ -70,7 +65,7 @@ fun CustomPaymentScreen(
         mutableStateOf(editingPaymentMethod?.iconName ?: "CreditCard")
     }
     var selectedColor by remember(editingPaymentMethod) {
-        mutableStateOf(editingPaymentMethod?.let { Color(it.colorValue.toULong()) } ?: Color(0xFF2196F3))
+        mutableStateOf(editingPaymentMethod?.let { Color(it.colorValue.toULong()) } ?: brandPrimary)
     }
 
     // Available icons for payment methods
@@ -140,26 +135,22 @@ fun CustomPaymentScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text(screenTitle, modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onCancel) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            AppCollapsingTopBar(
+                title = screenTitle,
+                topBarAlpha = titleState.topBarAlpha,
+                scrollBehavior = scrollBehavior,
+                onBack = onCancel,
                 actions = {
                     TextButton(
                         onClick = { saveCustomPaymentMethod() },
+                        shapes = ButtonDefaults.shapes(),
                         enabled = canSave
                     ) {
                         Text("Save")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarColor,
-                    scrolledContainerColor = topBarColor
-                )
+                }
             )
         }
     ) { paddingValues ->
@@ -170,30 +161,15 @@ fun CustomPaymentScreen(
                 .padding(horizontal = dims.spacing.md)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Y reporter for fade effect
-            Box(Modifier.windowYReporter { y ->
-                if (titleInitialY == null) titleInitialY = y; titleWindowY = y
-            })
-
-            // Title with fade transform
-            Column(Modifier.fadeUpTransform(fade)) {
-                Text(
-                    text = screenTitle,
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fade),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-            }
+            AppHeroTitle(
+                text = screenTitle,
+                state = titleState,
+            )
 
             // Card Details Section Header
-            Text(
+            AppSectionHeader(
                 text = "Card Details",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = dims.spacing.card)
+                bottomPadding = dims.spacing.card,
             )
 
             // Payment Method Name
@@ -204,7 +180,8 @@ fun CustomPaymentScreen(
                 label = { Text("Payment Method Name") },
                 placeholder = { Text("e.g., My Chase Card") },
                 leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
-                singleLine = true
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
             )
 
             Spacer(Modifier.height(dims.spacing.md))
@@ -222,17 +199,16 @@ fun CustomPaymentScreen(
                 placeholder = { Text("1234") },
                 leadingIcon = { Icon(Icons.Filled.Tag, contentDescription = null) },
                 singleLine = true,
+                shape = MaterialTheme.shapes.large,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
 
             Spacer(Modifier.height(dims.spacing.section))
 
             // Choose Icon Section Header
-            Text(
+            AppSectionHeader(
                 text = "Choose Icon",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = dims.spacing.card)
+                bottomPadding = dims.spacing.card,
             )
 
             Text(
@@ -249,15 +225,15 @@ fun CustomPaymentScreen(
                         row.forEach { (iconName, iconVector) ->
                             val isSelected = selectedIcon == iconName
                             val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                            val backgroundColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+                            val backgroundColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else LocalDashboardTheme.current.cardContainerColor
 
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(dims.radii.md))
+                                    .clip(RoundedCornerShape(dims.radii.sm))
                                     .background(backgroundColor)
-                                    .border(2.dp, borderColor, RoundedCornerShape(dims.radii.md))
+                                    .border(2.dp, borderColor, RoundedCornerShape(dims.radii.sm))
                                     .clickable { selectedIcon = iconName }
                                     .padding(dims.spacing.sm),
                                 contentAlignment = Alignment.Center
@@ -281,19 +257,18 @@ fun CustomPaymentScreen(
 
             if (isEditing) {
                 Spacer(Modifier.height(dims.spacing.section))
-                TextButton(
+                Button(
                     onClick = { showDeleteDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(dims.radii.md)
-                        )
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         "Delete",
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.labelLargeEmphasized,
                     )
                 }
             }
@@ -319,13 +294,17 @@ fun CustomPaymentScreen(
                                 onDelete()
                             }
                         }
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    onClick = { showDeleteDialog = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Cancel")
                 }
             }
@@ -353,7 +332,7 @@ private fun CustomPaymentScreenEditPreview() {
                 name = "My Chase Card",
                 lastFourDigits = "1234",
                 iconName = "CreditCard",
-                colorValue = Color(0xFF3B82F6).value.toLong()
+                colorValue = brandPrimary.value.toLong()
             )
         )
     }

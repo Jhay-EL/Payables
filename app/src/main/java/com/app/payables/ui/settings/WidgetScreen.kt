@@ -100,11 +100,7 @@ fun WidgetScreen(
     }
 
     val dims = LocalAppDimensions.current
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fadeProgress = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fadeProgress, appearAfterFraction = 0.9f)
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     val defaultBgColor = MaterialTheme.colorScheme.primaryContainer
@@ -262,26 +258,20 @@ fun WidgetScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Widget Settings",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text(text = "Widget Settings", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+                onBack = onBack,
                 actions = {
                     TextButton(
                         onClick = { resetToDefaults() },
+                        shapes = ButtonDefaults.shapes(),
                         enabled = hasAnyCustomization
                     ) {
                         Text("Reset")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarContainerColor,
-                    scrolledContainerColor = topBarContainerColor
-                )
             )
         }
     ) { paddingValues ->
@@ -300,21 +290,10 @@ fun WidgetScreen(
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Position reporter
-            Box(Modifier.windowYReporter { y -> if (titleInitialY == null) titleInitialY = y; titleWindowY = y })
-
-            // Title
-            Column(Modifier.fadeUpTransform(progress = fadeProgress)) {
-                Text(
-                    text = "Widget Settings",
-                    style = LocalDashboardTheme.current.titleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fadeProgress),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-            }
+            AppHeroTitle(
+                text = "Widget Settings",
+                state = titleState,
+            )
 
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AnimatedContent(
@@ -364,24 +343,20 @@ fun WidgetScreen(
 
             Spacer(Modifier.height(dims.spacing.md))
 
-            // Widget size segmented buttons
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = widgetSize == WidgetSize.FourByTwo,
-                    onClick = { widgetSize = WidgetSize.FourByTwo },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
-                ) { Text("4×2") }
-                SegmentedButton(
-                    selected = widgetSize == WidgetSize.TwoByTwo,
-                    onClick = { widgetSize = WidgetSize.TwoByTwo },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
-                ) { Text("2×2") }
-                SegmentedButton(
-                    selected = widgetSize == WidgetSize.TwoByOne,
-                    onClick = { widgetSize = WidgetSize.TwoByOne },
-                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
-                ) { Text("2×1") }
-            }
+            // Widget size connected button group
+            AppConnectedButtonGroup(
+                options = listOf(WidgetSize.FourByTwo, WidgetSize.TwoByTwo, WidgetSize.TwoByOne),
+                selectedOption = widgetSize,
+                onOptionSelected = { widgetSize = it },
+                label = { size ->
+                    when (size) {
+                        WidgetSize.FourByTwo -> "4×2"
+                        WidgetSize.TwoByTwo -> "2×2"
+                        WidgetSize.TwoByOne -> "2×1"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(Modifier.height(dims.spacing.section))
 
@@ -452,9 +427,12 @@ fun WidgetScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = {
-                            imagePicker.launch(arrayOf("image/*"))
-                        }) { Text(if (customBackground != null) "Change image" else "Choose image") }
+                        Button(
+                            onClick = {
+                                imagePicker.launch(arrayOf("image/*"))
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                        ) { Text(if (customBackground != null) "Change image" else "Choose image") }
                         if (customBackground != null) {
                             Button(
                                 onClick = {
@@ -463,6 +441,7 @@ fun WidgetScreen(
                                     settingsManager.setWidgetBackgroundImageUri(null)
                                     scheduleWidgetUpdate()
                                 },
+                                shapes = ButtonDefaults.shapes(),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
@@ -609,12 +588,7 @@ fun WidgetScreen(
 
 @Composable
 private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-    )
+    AppSectionHeader(text = text)
 }
 
 
@@ -626,24 +600,9 @@ private fun CustomizationCard(
     isLast: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val corners = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-    Card(
-        onClick = {},
-        enabled = false,
-        modifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = 2.dp),
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+    AppGroupedStaticCard(
+        isFirst = isFirst,
+        isLast = isLast,
     ) {
         Column(modifier = Modifier.padding(LocalAppDimensions.current.spacing.card)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -660,6 +619,7 @@ private fun ColorSwatchesRow(
     onSelect: (Color) -> Unit,
     onOpenCustom: (() -> Unit)? = null
 ) {
+    val dims = LocalAppDimensions.current
     val selectedArgb = composeColorToStoredArgb(selected)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         options.forEach { option ->
@@ -670,9 +630,9 @@ private fun ColorSwatchesRow(
             }
             Box(
                 modifier = Modifier
-                .size(36.dp)
-                .background(option, RoundedCornerShape(18.dp))
-                .border(width = 2.dp, color = border, shape = RoundedCornerShape(18.dp))
+                .size(dims.cardDimensions.swatchSize)
+                .background(option, RoundedCornerShape(dims.radii.swatch))
+                .border(width = 2.dp, color = border, shape = RoundedCornerShape(dims.radii.swatch))
                 .clickable { onSelect(option) },
             )
         }
@@ -680,12 +640,12 @@ private fun ColorSwatchesRow(
             // Custom color button
             Box(
                 modifier = Modifier
-                .size(36.dp)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                .size(dims.cardDimensions.swatchSize)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(dims.radii.swatch))
                 .border(
                     width = 2.dp,
                     color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(dims.radii.swatch)
                 )
                 .clickable { onOpenCustom() },
                 contentAlignment = Alignment.Center
@@ -707,26 +667,11 @@ private fun OptionToggleCard(
     isLast: Boolean
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val corners = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-    Card(
+    AppGroupedCard(
         onClick = { onCheckedChange(!checked) },
-        modifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = 2.dp)
-        .pressableCard(interactionSource = interaction),
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+        isFirst = isFirst,
+        isLast = isLast,
+        interactionSource = interaction,
     ) {
         Row(
             modifier = Modifier
@@ -749,7 +694,7 @@ private fun OptionToggleCard(
                     )
                 }
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            AppSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }
@@ -771,7 +716,7 @@ private fun WidgetLivePreview(
     exchangeRatesMap: Map<String, ExchangeRate> = emptyMap(),
     categoryColorsMap: Map<String, Color> = emptyMap()
 ) {
-    val innerShape = RoundedCornerShape(24.dp)
+    val innerShape = RoundedCornerShape(LocalAppDimensions.current.radii.groupOuter)
     val today = LocalDate.now()
 
     Box(
@@ -1023,10 +968,7 @@ private fun deleteWidgetBackgroundFiles(filesDir: File, excludeName: String? = n
 @Preview(showBackground = true, heightDp = 1500)
 @Composable
 private fun WidgetScreenPreview() {
-    // Use MaterialTheme directly instead of AppTheme to avoid preview-incompatible dependencies
-    MaterialTheme(
-        colorScheme = darkColorScheme()
-    ) {
+    AppTheme(darkTheme = true, useDynamicColor = false) {
         // Preview with mock data - can't use real PayablesApplication in preview
         val mockPayables = listOf(
             com.app.payables.data.Payable.create(

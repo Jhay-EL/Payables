@@ -36,17 +36,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
 import com.app.payables.data.BackupData
-import com.app.payables.theme.AppTheme
-import com.app.payables.theme.LocalAppDimensions
-import com.app.payables.theme.LocalDashboardTheme
-import com.app.payables.theme.computeTopBarAlphaFromContentFade
-import com.app.payables.theme.fadeUpTransform
-import com.app.payables.theme.pressableCard
-import com.app.payables.theme.rememberFadeToTopBarProgress
-import com.app.payables.theme.windowYReporter
+import com.app.payables.theme.*
 import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.IconBackupHelper
 import com.app.payables.util.SettingsManager
@@ -83,11 +77,7 @@ fun BackupScreen(
     val settingsManager = remember { SettingsManager(context) }
     val googleDriveManager = remember { GoogleDriveManager(context) }
 
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fadeProgress = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fadeProgress, appearAfterFraction = 0.9f)
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     // Google Sign-In state
@@ -121,18 +111,11 @@ fun BackupScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Backup",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text(text = "Backup", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarContainerColor,
-                    scrolledContainerColor = topBarContainerColor
-                )
+                onBack = onBack,
             )
         }
     ) { paddingValues ->
@@ -140,7 +123,7 @@ fun BackupScreen(
         val contentPadding = PaddingValues(
             start = dims.spacing.md,
             end = dims.spacing.md,
-            top = dims.spacing.md,
+            top = dims.spacing.default,
             bottom = bottomInset + dims.spacing.navBarContentBottomMargin
         )
 
@@ -151,26 +134,10 @@ fun BackupScreen(
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Invisible anchor to track Y during scroll
-            Box(modifier = Modifier.windowYReporter { currentY ->
-                if (titleInitialY == null) titleInitialY = currentY
-                titleWindowY = currentY
-            })
-
-            // Large screen title with fade/scale transform
-            Column(
-                modifier = Modifier.fadeUpTransform(progress = fadeProgress)
-            ) {
-                Text(
-                    text = "Backup",
-                    style = LocalDashboardTheme.current.titleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fadeProgress),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-            }
+            AppHeroTitle(
+                text = "Backup",
+                state = titleState,
+            )
 
             // Description
             Text(
@@ -181,23 +148,12 @@ fun BackupScreen(
             )
 
             // ===== Google Drive Section =====
-            Text(
-                text = "Google Drive",
-                style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = dims.spacing.cardToHeader)
-            )
+            AppSectionHeader(text = "Google Drive")
 
             // Google Account Status Card
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 2.dp),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            AppGroupedStaticCard(
+                isFirst = true,
+                isLast = false,
             ) {
                 Row(
                     modifier = Modifier
@@ -205,11 +161,8 @@ fun BackupScreen(
                         .padding(dims.spacing.card),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
+                    AppIconBadge(
+                        backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
                     ) {
                         Icon(
                             Icons.Filled.Cloud,
@@ -245,7 +198,8 @@ fun BackupScreen(
                                     signedInEmail = null
                                     Toast.makeText(context, "Signed out", Toast.LENGTH_SHORT).show()
                                 }
-                            }
+                            },
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Text("Sign out")
                         }
@@ -253,7 +207,8 @@ fun BackupScreen(
                         Button(
                             onClick = {
                                 signInLauncher.launch(googleDriveManager.getSignInIntent())
-                            }
+                            },
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Text("Sign in")
                         }
@@ -302,18 +257,18 @@ fun BackupScreen(
                 }
             }
 
+            val platformLocale = LocalLocale.current.platformLocale
             ExportOptionCard(
                 title = "Backup to Google Drive",
                 subtitle = if (lastBackupTime > 0) {
-                    "Last backup: ${SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()).format(Date(lastBackupTime))}"
+                    "Last backup: ${SimpleDateFormat("MMM dd, yyyy HH:mm", platformLocale).format(Date(lastBackupTime))}"
                 } else {
                     "No backups yet"
                 },
                 icon = {
                     if (isBackingUp) {
-                        CircularProgressIndicator(
+                        AppLoadingIndicator(
                             modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp
                         )
                     } else {
                         Icon(Icons.Filled.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -326,15 +281,9 @@ fun BackupScreen(
             )
 
             // Backup Frequency Card
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 2.dp),
-                shape = RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            AppGroupedStaticCard(
+                isFirst = false,
+                isLast = true,
             ) {
                 Row(
                     modifier = Modifier
@@ -361,6 +310,7 @@ fun BackupScreen(
                     Box {
                         TextButton(
                             onClick = { if (isSignedIn) frequencyDropdownExpanded = true },
+                            shapes = ButtonDefaults.shapes(),
                             enabled = isSignedIn
                         ) {
                             Text(
@@ -376,7 +326,9 @@ fun BackupScreen(
 
                         DropdownMenu(
                             expanded = frequencyDropdownExpanded,
-                            onDismissRequest = { frequencyDropdownExpanded = false }
+                            onDismissRequest = { frequencyDropdownExpanded = false },
+                            shape = MaterialTheme.shapes.large,
+                            containerColor = LocalDashboardTheme.current.menuContainerColor,
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Never") },
@@ -637,12 +589,7 @@ fun BackupScreen(
 
 @Composable
 private fun SectionHeader() {
-    Text(
-        text = "Local export",
-        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-    )
+    AppSectionHeader(text = "Local export")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -657,25 +604,12 @@ private fun ExportOptionCard(
     enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val corners = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-
-    Card(
+    AppGroupedCard(
         onClick = onClick,
+        isFirst = isFirst,
+        isLast = isLast,
         enabled = enabled,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interaction),
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+        interactionSource = interaction,
     ) {
         Row(
             modifier = Modifier
@@ -684,11 +618,8 @@ private fun ExportOptionCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Leading icon badge
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
             ) { icon() }
 
             Column(

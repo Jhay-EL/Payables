@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -54,11 +53,7 @@ fun NotificationScreen(
     onBack: () -> Unit = {}
 ) {
     val dims = LocalAppDimensions.current
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fadeProgress = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fadeProgress, appearAfterFraction = 0.9f)
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     var showTimePicker by remember { mutableStateOf(false) }
     var showPermissionSettingsDialog by remember { mutableStateOf(false) }
@@ -207,20 +202,26 @@ fun NotificationScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showPermissionSettingsDialog = false
-                    pendingEnableAfterSettings = true
-                    if (!isChannelEnabled && hasPostPermission && areSystemNotificationsEnabled) {
-                        openNotificationChannelSettings(context)
-                    } else {
-                        openAppNotificationSettings(context)
-                    }
-                }) {
+                TextButton(
+                    onClick = {
+                        showPermissionSettingsDialog = false
+                        pendingEnableAfterSettings = true
+                        if (!isChannelEnabled && hasPostPermission && areSystemNotificationsEnabled) {
+                            openNotificationChannelSettings(context)
+                        } else {
+                            openAppNotificationSettings(context)
+                        }
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Open Settings")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPermissionSettingsDialog = false }) {
+                TextButton(
+                    onClick = { showPermissionSettingsDialog = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Cancel")
                 }
             }
@@ -255,18 +256,11 @@ fun NotificationScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Notifications",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text(text = "Notifications", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarContainerColor,
-                    scrolledContainerColor = topBarContainerColor
-                )
+                onBack = onBack,
             )
         }
     ) { paddingValues ->
@@ -279,26 +273,10 @@ fun NotificationScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = dims.spacing.md)
         ) {
-            // Invisible anchor to track Y during scroll
-            Box(modifier = Modifier.windowYReporter { currentY ->
-                if (titleInitialY == null) titleInitialY = currentY
-                titleWindowY = currentY
-            })
-
-            // Large screen title with fade/scale transform
-            Column(
-                modifier = Modifier.fadeUpTransform(progress = fadeProgress)
-            ) {
-                Text(
-                    text = "Notifications",
-                    style = LocalDashboardTheme.current.titleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fadeProgress),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-            }
+            AppHeroTitle(
+                text = "Notifications",
+                state = titleState,
+            )
 
             // Description
             Text(
@@ -448,15 +426,11 @@ private fun SystemNotificationWarningCard(
     onAction: () -> Unit
 ) {
     val dims = LocalAppDimensions.current
-    val dashboardTheme = LocalDashboardTheme.current
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(dashboardTheme.groupTopCornerRadius),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    AppGroupedStaticCard(
+        isFirst = true,
+        isLast = true,
+        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = WARNING_CONTAINER_ALPHA),
     ) {
         Column(
             modifier = Modifier
@@ -488,7 +462,10 @@ private fun SystemNotificationWarningCard(
                     .padding(top = dims.spacing.xs),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onAction) {
+                TextButton(
+                    onClick = onAction,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text(actionLabel)
                 }
             }
@@ -498,12 +475,7 @@ private fun SystemNotificationWarningCard(
 
 @Composable
 private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-    )
+    AppSectionHeader(text = text)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -515,27 +487,15 @@ private fun NotificationSettingsGroup(
     onToggleLockscreen: (Boolean) -> Unit
 ) {
     val dims = LocalAppDimensions.current
-    val dashboardTheme = LocalDashboardTheme.current
     val pushInteraction = remember { MutableInteractionSource() }
     val lockscreenInteraction = remember { MutableInteractionSource() }
 
     // Top card - Push Notifications
-    Card(
+    AppGroupedCard(
         onClick = { onTogglePush(!pushEnabled) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressableCard(interactionSource = pushInteraction),
-        shape = RoundedCornerShape(
-            topStart = dashboardTheme.groupTopCornerRadius,
-            topEnd = dashboardTheme.groupTopCornerRadius,
-            bottomStart = dashboardTheme.groupInnerCornerRadius,
-            bottomEnd = dashboardTheme.groupInnerCornerRadius
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = pushInteraction
+        isFirst = true,
+        isLast = false,
+        interactionSource = pushInteraction,
     ) {
         Row(
             modifier = Modifier
@@ -543,11 +503,8 @@ private fun NotificationSettingsGroup(
                 .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
             ) {
                 Icon(Icons.Filled.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
@@ -568,37 +525,23 @@ private fun NotificationSettingsGroup(
                 )
             }
 
-            Switch(
+            AppSwitch(
                 checked = pushEnabled,
                 onCheckedChange = onTogglePush
             )
         }
     }
 
-    Spacer(modifier = Modifier.height(2.dp))
-
     // Bottom card - Show on lockscreen (disabled when push notifications are off)
     val lockscreenCardAlpha = if (pushEnabled) 1f else 0.5f
 
-    Card(
+    AppGroupedCard(
         onClick = { if (pushEnabled) onToggleLockscreen(!showOnLockscreen) },
+        isFirst = false,
+        isLast = true,
         enabled = pushEnabled,
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressableCard(interactionSource = lockscreenInteraction)
-            .graphicsLayer(alpha = lockscreenCardAlpha),
-        shape = RoundedCornerShape(
-            topStart = dashboardTheme.groupInnerCornerRadius,
-            topEnd = dashboardTheme.groupInnerCornerRadius,
-            bottomStart = dashboardTheme.groupBottomCornerRadius,
-            bottomEnd = dashboardTheme.groupBottomCornerRadius
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = lockscreenInteraction
+        modifier = Modifier.graphicsLayer { alpha = lockscreenCardAlpha },
+        interactionSource = lockscreenInteraction,
     ) {
         Row(
             modifier = Modifier
@@ -606,14 +549,8 @@ private fun NotificationSettingsGroup(
                 .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
-                        RoundedCornerShape(16.dp)
-                    ),
-                contentAlignment = Alignment.Center
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = ICON_BADGE_ALPHA),
             ) {
                 Icon(
                     Icons.Filled.LockOpen,
@@ -643,7 +580,7 @@ private fun NotificationSettingsGroup(
                 )
             }
 
-            Switch(
+            AppSwitch(
                 checked = showOnLockscreen,
                 onCheckedChange = { if (pushEnabled) onToggleLockscreen(it) },
                 enabled = pushEnabled
@@ -661,30 +598,15 @@ private fun AlertTimeCard(
 ) {
     val dims = LocalAppDimensions.current
     val interaction = remember { MutableInteractionSource() }
-    val dashboardTheme = LocalDashboardTheme.current
-    val shape = RoundedCornerShape(
-        topStart = dashboardTheme.groupTopCornerRadius,
-        topEnd = dashboardTheme.groupTopCornerRadius,
-        bottomStart = dashboardTheme.groupInnerCornerRadius,
-        bottomEnd = dashboardTheme.groupInnerCornerRadius
-    )
     val cardAlpha = if (enabled) 1f else 0.5f
 
-    Card(
+    AppGroupedCard(
         onClick = onClick,
+        isFirst = true,
+        isLast = false,
         enabled = enabled,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interaction)
-            .graphicsLayer(alpha = cardAlpha),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+        interactionSource = interaction,
     ) {
         Row(
             modifier = Modifier
@@ -692,11 +614,8 @@ private fun AlertTimeCard(
                 .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = ICON_BADGE_ALPHA),
             ) {
                 Icon(Icons.Filled.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
             }
@@ -756,29 +675,15 @@ private fun ReminderPreferenceCard(
 
     val dims = LocalAppDimensions.current
     val interaction = remember { MutableInteractionSource() }
-    val dashboardTheme = LocalDashboardTheme.current
-    val shape = RoundedCornerShape(
-        topStart = dashboardTheme.groupInnerCornerRadius,
-        topEnd = dashboardTheme.groupInnerCornerRadius,
-        bottomStart = dashboardTheme.groupBottomCornerRadius,
-        bottomEnd = dashboardTheme.groupBottomCornerRadius
-    )
     val cardAlpha = if (enabled) 1f else 0.5f
 
-    Card(
+    AppGroupedCard(
         onClick = { if (enabled) expanded = true },
+        isFirst = false,
+        isLast = true,
         enabled = enabled,
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressableCard(interactionSource = interaction)
-            .graphicsLayer(alpha = cardAlpha),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+        interactionSource = interaction,
     ) {
         Row(
             modifier = Modifier
@@ -786,11 +691,8 @@ private fun ReminderPreferenceCard(
                 .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
             ) {
                 Icon(Icons.Filled.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
@@ -827,7 +729,9 @@ private fun ReminderPreferenceCard(
                 }
                 DropdownMenu(
                     expanded = expanded,
-                    onDismissRequest = { expanded = false }
+                    onDismissRequest = { expanded = false },
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = LocalDashboardTheme.current.menuContainerColor,
                 ) {
                     options.forEach { (text, days) ->
                         DropdownMenuItem(
@@ -856,41 +760,28 @@ private fun TimePickerDialog(
     onConfirm: () -> Unit,
     timePickerState: TimePickerState
 ) {
-    Dialog(onDismissRequest = onCancel) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            tonalElevation = 6.dp,
-            modifier = Modifier
-                .width(IntrinsicSize.Min)
-                .height(IntrinsicSize.Min)
-                .background(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.surface
-                ),
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 20.dp),
-                    text = "Select Time",
-                    style = MaterialTheme.typography.labelLarge
-                )
-                TimePicker(state = timePickerState)
-                Row(
-                    modifier = Modifier
-                        .height(40.dp)
-                        .fillMaxWidth()
-                ) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = onCancel) { Text("Cancel") }
-                    TextButton(onClick = onConfirm) { Text("OK") }
-                }
-            }
-        }
+    androidx.compose.material3.TimePickerDialog(
+        onDismissRequest = onCancel,
+        title = {
+            Text(
+                text = "Select Time",
+                style = MaterialTheme.typography.labelLargeEmphasized,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text("OK") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onCancel,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text("Cancel") }
+        },
+    ) {
+        TimePicker(state = timePickerState)
     }
 }
 

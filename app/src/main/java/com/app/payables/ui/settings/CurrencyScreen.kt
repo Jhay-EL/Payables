@@ -3,16 +3,12 @@
 package com.app.payables.ui.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -21,14 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
 import com.app.payables.data.Currency
 import com.app.payables.data.CurrencyList
@@ -37,7 +30,6 @@ import com.app.payables.util.SettingsManager
 import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.filled.Check
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,11 +37,7 @@ fun CurrencyScreen(
     onBack: () -> Unit = {}
 ) {
     val dims = LocalAppDimensions.current
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fadeProgress = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fadeProgress, appearAfterFraction = 0.9f)
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     val context = LocalContext.current
@@ -62,16 +50,11 @@ fun CurrencyScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Currency",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text(text = "Currency", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarContainerColor,
-                    scrolledContainerColor = topBarContainerColor
-                )
+                onBack = onBack,
             )
         }
     ) { paddingValues ->
@@ -79,7 +62,7 @@ fun CurrencyScreen(
         val contentPadding = PaddingValues(
             start = dims.spacing.md,
             end = dims.spacing.md,
-            top = dims.spacing.md,
+            top = dims.spacing.default,
         )
         val listBottomPadding = bottomInset + dims.spacing.navBarContentBottomMargin
 
@@ -89,21 +72,10 @@ fun CurrencyScreen(
                 .padding(paddingValues)
                 .padding(contentPadding)
         ) {
-            // Invisible anchor
-            Box(Modifier.windowYReporter { y -> if (titleInitialY == null) titleInitialY = y; titleWindowY = y })
-
-            // Title
-            Column(Modifier.fadeUpTransform(fadeProgress)) {
-                Text(
-                    text = "Currency",
-                    style = LocalDashboardTheme.current.titleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fadeProgress),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-            }
+            AppHeroTitle(
+                text = "Currency",
+                state = titleState,
+            )
 
             // Description
             Text(
@@ -116,7 +88,7 @@ fun CurrencyScreen(
             // Search field / Header
             AnimatedContent(
                 targetState = isSearchActive,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = { AppTransitions.contentFade() },
                 label = "SearchToggle"
             ) { searchActive ->
                 if (searchActive) {
@@ -128,12 +100,16 @@ fun CurrencyScreen(
                             .fillMaxWidth()
                             .focusRequester(focusRequester),
                         singleLine = true,
+                        shape = CircleShape,
                         label = { Text("Search currency") },
                         trailingIcon = {
-                            IconButton(onClick = {
-                                isSearchActive = false
-                                search = TextFieldValue("")
-                            }) {
+                            IconButton(
+                                onClick = {
+                                    isSearchActive = false
+                                    search = TextFieldValue("")
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
                                 Icon(Icons.Default.Close, contentDescription = "Clear search")
                             }
                         }
@@ -147,12 +123,15 @@ fun CurrencyScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = LocalAppDimensions.current.spacing.cardToHeader),
+                            .padding(bottom = dims.spacing.cardToHeader),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         SectionHeader()
-                        IconButton(onClick = { isSearchActive = true }) {
+                        IconButton(
+                            onClick = { isSearchActive = true },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
                             Icon(Icons.Default.Search, contentDescription = "Search")
                         }
                     }
@@ -192,10 +171,9 @@ fun CurrencyScreen(
 
 @Composable
 private fun SectionHeader() {
-    Text(
+    AppSectionHeader(
         text = "All currencies",
-        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-        color = MaterialTheme.colorScheme.onSurface
+        bottomPadding = 0.dp,
     )
 }
 
@@ -207,82 +185,51 @@ private fun CurrencyRow(
     isFirst: Boolean,
     isLast: Boolean,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val dims = LocalAppDimensions.current
-    
-    val dashboardTheme = LocalDashboardTheme.current
-    val shape = when {
-        isFirst && isLast -> RoundedCornerShape(
-            topStart = dashboardTheme.groupTopCornerRadius,
-            topEnd = dashboardTheme.groupTopCornerRadius,
-            bottomStart = dashboardTheme.groupBottomCornerRadius,
-            bottomEnd = dashboardTheme.groupBottomCornerRadius
-        )
-        isFirst -> RoundedCornerShape(
-            topStart = dashboardTheme.groupTopCornerRadius,
-            topEnd = dashboardTheme.groupTopCornerRadius,
-            bottomStart = dashboardTheme.groupInnerCornerRadius,
-            bottomEnd = dashboardTheme.groupInnerCornerRadius
-        )
-        isLast -> RoundedCornerShape(
-            topStart = dashboardTheme.groupInnerCornerRadius,
-            topEnd = dashboardTheme.groupInnerCornerRadius,
-            bottomStart = dashboardTheme.groupBottomCornerRadius,
-            bottomEnd = dashboardTheme.groupBottomCornerRadius
-        )
-        else -> RoundedCornerShape(dashboardTheme.groupInnerCornerRadius)
-    }
-
-    Card(
+    AppSegmentedListItem(
+        selected = isSelected,
         onClick = onSelect,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interaction),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(dims.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Badge
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+        isFirst = isFirst,
+        isLast = isLast,
+        leadingContent = {
+            AppIconBadge(
+                backgroundColor = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                },
             ) {
                 Text(
                     text = currency.symbol,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
                 )
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp)
-            ) {
-                Text(text = currency.code, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(text = currency.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            }
-
-            if (isSelected) {
+        },
+        supportingContent = {
+            Text(
+                text = currency.name,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        trailingContent = if (isSelected) {
+            {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "Selected currency",
-                    tint = MaterialTheme.colorScheme.primary
                 )
             }
-        }
+        } else {
+            null
+        },
+    ) {
+        Text(
+            text = currency.code,
+            style = if (isSelected) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
+        )
     }
 }
 
@@ -293,6 +240,3 @@ private fun CurrencyScreenPreview() {
         CurrencyScreen()
     }
 }
-
-
-

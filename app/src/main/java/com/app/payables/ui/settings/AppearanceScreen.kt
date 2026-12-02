@@ -10,10 +10,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Brightness3
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
@@ -28,15 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.app.payables.theme.AppTheme
-import com.app.payables.theme.LocalAppDimensions
-import com.app.payables.theme.LocalDashboardTheme
-import com.app.payables.theme.computeTopBarAlphaFromContentFade
-import com.app.payables.theme.fadeUpTransform
-import com.app.payables.theme.isDynamicColorSupported
-import com.app.payables.theme.pressableCard
-import com.app.payables.theme.rememberFadeToTopBarProgress
-import com.app.payables.theme.windowYReporter
+import com.app.payables.theme.*
 
 enum class AppThemeChoice { Light, Dark, System }
 
@@ -50,11 +40,7 @@ fun AppearanceScreen(
     onToggleDynamicColor: (Boolean) -> Unit = {}
 ) {
     val dims = LocalAppDimensions.current
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fadeProgress = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fadeProgress, appearAfterFraction = 0.9f)
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val dynamicColorSupported = isDynamicColorSupported()
 
@@ -63,18 +49,11 @@ fun AppearanceScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Appearance",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text(text = "Appearance", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarContainerColor,
-                    scrolledContainerColor = topBarContainerColor
-                )
+                onBack = onBack,
             )
         }
     ) { paddingValues ->
@@ -87,28 +66,10 @@ fun AppearanceScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = dims.spacing.md)
         ) {
-            Spacer(modifier = Modifier.height(dims.spacing.md))
-
-            // Invisible anchor to track Y during scroll
-            Box(modifier = Modifier.windowYReporter { currentY ->
-                if (titleInitialY == null) titleInitialY = currentY
-                titleWindowY = currentY
-            })
-
-            // Hero title
-            Column(
-                modifier = Modifier.fadeUpTransform(progress = fadeProgress)
-            ) {
-                Text(
-                    text = "Appearance",
-                    style = LocalDashboardTheme.current.titleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fadeProgress),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-            }
+            AppHeroTitle(
+                text = "Appearance",
+                state = titleState,
+            )
 
             // Description
             Text(
@@ -123,9 +84,9 @@ fun AppearanceScreen(
             val useDarkTheme = when (selectedTheme) {
                 AppThemeChoice.Light -> false
                 AppThemeChoice.Dark -> true
-                AppThemeChoice.System -> isSystemInDarkTheme()
+                AppThemeChoice.System -> LocalIsDarkTheme.current
             }
-            val iconBackgroundColor = if (useDarkTheme) Color(0xFF1C1C1E) else Color.White
+            val iconBackgroundColor = optionBadgeBackgroundColor(MaterialTheme.colorScheme, useDarkTheme)
 
             ThemeOptionCard(
                 title = "Light Mode",
@@ -180,12 +141,7 @@ fun AppearanceScreen(
 
 @Composable
 private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-    )
+    AppSectionHeader(text = text)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,7 +153,6 @@ private fun DynamicColorCard(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val dims = LocalAppDimensions.current
-    val dashboardTheme = LocalDashboardTheme.current
     val interaction = remember { MutableInteractionSource() }
     val cardAlpha = if (supported) 1f else 0.5f
 
@@ -206,20 +161,13 @@ private fun DynamicColorCard(
     val tertiarySwatch by animateColorAsState(MaterialTheme.colorScheme.tertiary, label = "swatchTertiary")
     val containerSwatch by animateColorAsState(MaterialTheme.colorScheme.primaryContainer, label = "swatchContainer")
 
-    Card(
+    AppGroupedCard(
         onClick = { if (supported) onCheckedChange(!checked) },
+        isFirst = true,
+        isLast = true,
         enabled = supported,
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressableCard(interactionSource = interaction)
-            .graphicsLayer(alpha = cardAlpha),
-        shape = RoundedCornerShape(dashboardTheme.groupTopCornerRadius),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+        interactionSource = interaction,
     ) {
         Column(
             modifier = Modifier
@@ -230,12 +178,7 @@ private fun DynamicColorCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(iconBackgroundColor, RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
+                AppIconBadge(backgroundColor = iconBackgroundColor) {
                     Icon(
                         imageVector = Icons.Filled.Palette,
                         contentDescription = null,
@@ -265,7 +208,7 @@ private fun DynamicColorCard(
                     )
                 }
 
-                Switch(
+                AppSwitch(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = supported
@@ -305,7 +248,6 @@ private fun DynamicColorCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ThemeOptionCard(
     title: String,
@@ -317,56 +259,32 @@ private fun ThemeOptionCard(
     isFirst: Boolean,
     isLast: Boolean
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val corners = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-
-    Card(
+    AppSegmentedListItem(
+        selected = selected,
         onClick = onSelect,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interaction),
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+        isFirst = isFirst,
+        isLast = isLast,
+        leadingContent = {
+            AppIconBadge(backgroundColor = iconBackgroundColor) { icon() }
+        },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        trailingContent = {
+            RadioButton(selected = selected, onClick = null)
+        },
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Leading badge
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(iconBackgroundColor, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) { icon() }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp)
-            ) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            RadioButton(selected = selected, onClick = onSelect)
-        }
+        Text(
+            text = title,
+            style = if (selected) {
+                MaterialTheme.typography.titleMediumEmphasized
+            } else {
+                MaterialTheme.typography.titleMedium
+            },
+        )
     }
 }
 

@@ -10,20 +10,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.input.TextFieldValue
@@ -41,12 +37,7 @@ fun AddCategoryScreen(
     titleText: String = if (initialCategory == null) "Add Category" else "Edit Category"
 ) {
     val dims = LocalAppDimensions.current
-
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fade = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fade)
-    val topBarColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     var name by remember(initialCategory) { mutableStateOf(TextFieldValue(initialCategory?.name ?: "")) }
@@ -71,15 +62,7 @@ fun AddCategoryScreen(
     }
 
     var colorOptions by remember {
-        mutableStateOf(
-            listOf(
-                Color(0xFF3B82F6), // Blue
-                Color(0xFF10B981), // Emerald
-                Color(0xFFF59E0B), // Amber
-                Color(0xFFEF4444), // Red
-                Color(0xFF8B5CF6)  // Purple
-            )
-        )
+        mutableStateOf(DefaultCategoryPalette)
     }
 
     // Handle back button when custom color picker or dialog is open, or check for changes
@@ -117,29 +100,25 @@ fun AddCategoryScreen(
             Scaffold(
                 modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                 topBar = {
-                    TopAppBar(
+                    AppCollapsingTopBar(
+                        title = titleText,
+                        topBarAlpha = titleState.topBarAlpha,
                         scrollBehavior = scrollBehavior,
-                        title = { Text(titleText, modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                        navigationIcon = {
-                            IconButton(onClick = {
-                                if (hasChanges) {
-                                    showSaveWarning = true
-                                } else {
-                                    onBack()
-                                }
-                            }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        onBack = {
+                            if (hasChanges) {
+                                showSaveWarning = true
+                            } else {
+                                onBack()
+                            }
                         },
                         actions = {
                             val canSave = name.text.isNotBlank()
                             TextButton(
                                 enabled = canSave,
-                                onClick = { performSave() }
+                                onClick = { performSave() },
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text("Save") }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = topBarColor,
-                            scrolledContainerColor = topBarColor
-                        )
+                        }
                     )
                 }
             ) { paddingValues ->
@@ -150,21 +129,10 @@ fun AddCategoryScreen(
                         .padding(horizontal = dims.spacing.md)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    // Y reporter for title fade
-                    Box(Modifier.windowYReporter { y -> if (titleInitialY == null) titleInitialY = y; titleWindowY = y })
-
-                    // Title
-                    Column(Modifier.fadeUpTransform(fade)) {
-                        Text(
-                            text = titleText,
-                            style = LocalDashboardTheme.current.titleTextStyle,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fade),
-                            modifier = Modifier.padding(
-                                top = dims.titleDimensions.payablesTitleTopPadding,
-                                bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                            )
-                        )
-                    }
+                    AppHeroTitle(
+                        text = titleText,
+                        state = titleState,
+                    )
 
                     // Category Preview
                     Text("Preview", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -178,13 +146,14 @@ fun AddCategoryScreen(
                     Spacer(Modifier.height(32.dp))
 
                     // Name input
-                    Text("Category name", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Category name", style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        shape = MaterialTheme.shapes.large,
                         placeholder = { Text("e.g. Entertainment") }
                     )
 
@@ -202,13 +171,8 @@ fun AddCategoryScreen(
                             showDefaultIcons = true
                         },
                         leading = {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .background(selectedColor.copy(alpha = 0.18f), RoundedCornerShape(16.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(selectedIcon, contentDescription = null, tint = selectedColor, modifier = Modifier.size(20.dp))
+                            AppIconBadge(backgroundColor = selectedColor.copy(alpha = 0.18f)) {
+                                Icon(selectedIcon, contentDescription = null, tint = selectedColor, modifier = Modifier.size(dims.iconSizes.sm))
                             }
                         }
                     )
@@ -240,12 +204,15 @@ fun AddCategoryScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.weight(1f))
-                            IconButton(onClick = {
-                                colorOptions = List(5) {
-                                    val hue = (0..360).random().toFloat()
-                                    Color.hsv(hue, 0.75f, 0.95f)
-                                }
-                            }) {
+                            IconButton(
+                                onClick = {
+                                    colorOptions = List(5) {
+                                        val hue = (0..360).random().toFloat()
+                                        Color.hsv(hue, 0.75f, 0.95f)
+                                    }
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
                                 Icon(Icons.Filled.Casino, contentDescription = "Shuffle colors")
                             }
                         }
@@ -261,7 +228,10 @@ fun AddCategoryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Button(onClick = { showCustomColor = true }) { Text("Choose color") }
+                            Button(
+                                onClick = { showCustomColor = true },
+                                shapes = ButtonDefaults.shapes(),
+                            ) { Text("Choose color") }
                         }
                     }
 
@@ -276,6 +246,8 @@ fun AddCategoryScreen(
                 ModalBottomSheet(
                     onDismissRequest = { showDefaultIcons = false },
                     sheetState = sheetState,
+                    shape = topSheetShape(LocalAppDimensions.current.radii.sheetTop),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     dragHandle = { BottomSheetDefaults.DragHandle() },
                 ) {
                     val dimsSheet = LocalAppDimensions.current
@@ -287,7 +259,7 @@ fun AddCategoryScreen(
                     ) {
                         Text(
                             text = "Default icons",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -378,18 +350,24 @@ fun AddCategoryScreen(
             title = { Text("Unsaved changes") },
             text = { Text("Do you want to save this changes?") },
             confirmButton = {
-                TextButton(onClick = {
-                    showSaveWarning = false
-                    performSave()
-                }) {
+                TextButton(
+                    onClick = {
+                        showSaveWarning = false
+                        performSave()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    showSaveWarning = false
-                    onBack()
-                }) {
+                TextButton(
+                    onClick = {
+                        showSaveWarning = false
+                        onBack()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Discard", color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -407,26 +385,10 @@ private fun ChoiceCard(
     isLast: Boolean,
     leading: @Composable (() -> Unit)? = null
 ) {
-    val corners = when {
-        isFirst && isLast -> RoundedCornerShape(24.dp)
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-    val interaction: MutableInteractionSource = remember { MutableInteractionSource() }
-    val cardModifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = 2.dp)
-        .pressableCard(interactionSource = interaction)
-    Card(
+    AppGroupedCard(
         onClick = onClick,
-        modifier = cardModifier,
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
+        isFirst = isFirst,
+        isLast = isLast,
     ) {
         Row(
             modifier = Modifier
@@ -467,23 +429,9 @@ private fun OptionCard(
     isLast: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val corners = when {
-        isFirst && isLast -> RoundedCornerShape(24.dp)
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-    Card(
-        onClick = {},
-        enabled = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp),
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    AppGroupedStaticCard(
+        isFirst = isFirst,
+        isLast = isLast,
     ) {
         Column(modifier = Modifier.padding(LocalAppDimensions.current.spacing.card)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -509,36 +457,24 @@ private fun CategoryPreviewCard(
     color: Color,
     icon: ImageVector
 ) {
-    val corners = RoundedCornerShape(24.dp)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    val dims = LocalAppDimensions.current
+    val dashboardTheme = LocalDashboardTheme.current
+    AppGroupedStaticCard(
+        isFirst = true,
+        isLast = true,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card),
+                .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Category icon
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(
-                        color.copy(alpha = 0.18f),
-                        RoundedCornerShape(16.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
+            AppIconBadge(backgroundColor = color.copy(alpha = 0.18f)) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(dims.iconSizes.sm),
                     tint = color
                 )
             }
@@ -560,7 +496,7 @@ private fun CategoryPreviewCard(
                 modifier = Modifier
                     .background(
                         color.copy(alpha = 0.18f),
-                        RoundedCornerShape(16.dp)
+                        RoundedCornerShape(dims.radii.badge)
                     )
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center

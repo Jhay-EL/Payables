@@ -2,37 +2,24 @@
 
 package com.app.payables.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.surfaceColorAtElevation
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextOverflow
 import com.app.payables.PayablesApplication
 import com.app.payables.data.ImportedIconsStore
-import com.app.payables.theme.AppTheme
-import com.app.payables.theme.LocalAppDimensions
-import com.app.payables.theme.LocalDashboardTheme
-import com.app.payables.theme.computeTopBarAlphaFromContentFade
-import com.app.payables.theme.fadeUpTransform
-import com.app.payables.theme.pressableCard
-import com.app.payables.theme.rememberFadeToTopBarProgress
-import com.app.payables.theme.windowYReporter
+import com.app.payables.theme.*
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,26 +40,17 @@ fun EraseDataScreen(
     var dialogText by remember { mutableStateOf("") }
     var onConfirm by remember { mutableStateOf({}) }
 
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fadeProgress = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fadeProgress, appearAfterFraction = 0.9f)
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val titleState = rememberCollapsingTitleState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = "Erase Data",
+                topBarAlpha = titleState.topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text(text = "Erase Data", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarContainerColor,
-                    scrolledContainerColor = topBarContainerColor
-                )
+                onBack = onBack,
             )
         }
     ) { paddingValues ->
@@ -80,7 +58,7 @@ fun EraseDataScreen(
         val contentPadding = PaddingValues(
             start = dims.spacing.md,
             end = dims.spacing.md,
-            top = 0.dp,
+            top = dims.spacing.default,
             bottom = bottomInset + dims.spacing.navBarContentBottomMargin
         )
 
@@ -91,21 +69,10 @@ fun EraseDataScreen(
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Position reporter
-            Box(modifier = Modifier.windowYReporter { y -> if (titleInitialY == null) titleInitialY = y; titleWindowY = y })
-
-            // Title
-            Column(Modifier.fadeUpTransform(progress = fadeProgress)) {
-                Text(
-                    text = "Erase Data",
-                    style = LocalDashboardTheme.current.titleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - fadeProgress),
-                    modifier = Modifier.padding(
-                        top = dims.titleDimensions.payablesTitleTopPadding,
-                        bottom = dims.titleDimensions.payablesTitleToOverviewSpacing
-                    )
-                )
-            }
+            AppHeroTitle(
+                text = "Erase Data",
+                state = titleState,
+            )
 
             Text(
                 text = "Select what to remove. This action cannot be undone.",
@@ -251,15 +218,21 @@ fun EraseDataScreen(
             title = { Text(text = dialogTitle) },
             text = { Text(text = dialogText) },
             confirmButton = {
-                TextButton(onClick = {
-                    onConfirm()
-                    showDialog = false
-                }) {
-                    Text("Confirm")
+                TextButton(
+                    onClick = {
+                        onConfirm()
+                        showDialog = false
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text("Confirm", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) {
+                TextButton(
+                    onClick = { showDialog = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Cancel")
                 }
             }
@@ -270,15 +243,9 @@ fun EraseDataScreen(
 // SectionHeader
 @Composable
 private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-    )
+    AppSectionHeader(text = text)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EraseOptionCard(
     title: String,
@@ -288,67 +255,43 @@ private fun EraseOptionCard(
     onClick: () -> Unit,
     emphasize: Boolean = false
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val corners = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-    val container = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
     val titleColor = if (emphasize) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    val badgeBg = MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
-    val badgeTint = MaterialTheme.colorScheme.error
+    val badgeBg = MaterialTheme.colorScheme.errorContainer
+    val badgeTint = MaterialTheme.colorScheme.onErrorContainer
 
-    Card(
+    AppSegmentedListItem(
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interaction),
-        shape = corners,
-        colors = CardDefaults.cardColors(
-            containerColor = container
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interaction
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card)
-                .heightIn(min = 84.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Leading badge
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(badgeBg, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Delete, contentDescription = null, tint = badgeTint) }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+        isFirst = isFirst,
+        isLast = isLast,
+        colors = if (emphasize) {
+            appSegmentedListItemColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
+                contentColor = titleColor,
+            )
+        } else {
+            appSegmentedListItemColors()
+        },
+        leadingContent = {
+            AppIconBadge(backgroundColor = badgeBg) {
+                Icon(Icons.Filled.Delete, contentDescription = null, tint = badgeTint)
             }
-        }
+        },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    ) {
+        Text(
+            text = title,
+            style = if (emphasize) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
+            color = titleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
