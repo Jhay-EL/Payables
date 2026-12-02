@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -53,4 +54,13 @@ interface ExchangeRateDao {
      */
     @Query("DELETE FROM exchange_rates")
     suspend fun deleteAll()
+
+    /**
+     * Atomically replace all cached exchange rates so observers never see an empty snapshot.
+     */
+    @Transaction
+    suspend fun replaceAll(rates: List<ExchangeRate>) {
+        deleteAll()
+        insertAll(rates)
+    }
 }

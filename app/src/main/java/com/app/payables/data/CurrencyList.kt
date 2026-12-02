@@ -7,6 +7,9 @@ data class Currency(
 )
 
 object CurrencyList {
+    /**
+     * All 33 ISO-4217 currencies supported by FreecurrencyAPI v1.
+     */
     val all: List<Currency> = listOf(
         Currency("USD", "United States Dollar", "$"),
         Currency("EUR", "Euro", "€"),
@@ -28,7 +31,6 @@ object CurrencyList {
         Currency("ZAR", "South African Rand", "R"),
         Currency("TRY", "Turkish Lira", "₺"),
         Currency("BRL", "Brazilian Real", "R$"),
-        Currency("TWD", "New Taiwan Dollar", "$"),
         Currency("DKK", "Danish Krone", "kr"),
         Currency("PLN", "Polish Zloty", "zł"),
         Currency("THB", "Thai Baht", "฿"),
@@ -36,29 +38,22 @@ object CurrencyList {
         Currency("HUF", "Hungarian Forint", "Ft"),
         Currency("CZK", "Czech Koruna", "Kč"),
         Currency("ILS", "Israeli New Shekel", "₪"),
-        Currency("AED", "United Arab Emirates Dirham", "د.إ"),
-        Currency("SAR", "Saudi Riyal", "﷼"),
         Currency("MYR", "Malaysian Ringgit", "RM"),
         Currency("PHP", "Philippine Peso", "₱"),
-        Currency("CLP", "Chilean Peso", "$"),
-        Currency("PKR", "Pakistani Rupee", "₨"),
-        Currency("EGP", "Egyptian Pound", "£"),
-        Currency("NGN", "Nigerian Naira", "₦"),
-        Currency("ARS", "Argentine Peso", "$"),
-        Currency("COP", "Colombian Peso", "$"),
-        Currency("PEN", "Peruvian Sol", "S/."),
-        Currency("BDT", "Bangladeshi Taka", "৳"),
-        Currency("UAH", "Ukrainian Hryvnia", "₴"),
-        Currency("KZT", "Kazakhstani Tenge", "₸"),
         Currency("RON", "Romanian Leu", "lei"),
         Currency("BGN", "Bulgarian Lev", "лв"),
         Currency("HRK", "Croatian Kuna", "kn"),
-        Currency("MAD", "Moroccan Dirham", "د.م."),
-        Currency("KES", "Kenyan Shilling", "KSh"),
-        Currency("GHS", "Ghanaian Cedi", "₵"),
-        Currency("DOP", "Dominican Peso", "RD$"),
-        Currency("RSD", "Serbian Dinar", "дин."),
+        Currency("ISK", "Icelandic Króna", "kr"),
     )
+
+    val supportedCodes: Set<String> = all.map { it.code }.toSet()
+
+    fun isSupported(code: String): Boolean = code.trim().uppercase() in supportedCodes
+
+    fun findByCode(code: String): Currency? {
+        val normalized = code.trim().uppercase()
+        return all.firstOrNull { it.code == normalized }
+    }
 
     fun search(query: String): List<Currency> {
         if (query.isBlank()) return all

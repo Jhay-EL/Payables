@@ -7,12 +7,12 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.app.payables.PayablesApplication
-import com.app.payables.util.SettingsManager
+import com.app.payables.data.CurrencyFetchResult
 import com.app.payables.widget.WidgetUtils
 
 /**
  * WorkManager worker for syncing exchange rates in the background.
- * 
+ *
  * This worker runs periodically (every 24 hours) to keep exchange rates fresh
  * while being battery-friendly by using WorkManager's scheduling.
  */
@@ -28,24 +28,33 @@ class ExchangeRateSyncWorker(
 
     override suspend fun doWork(): Result {
         Log.d(TAG, "Starting exchange rate sync")
-        
+
         return try {
             val application = applicationContext as PayablesApplication
             val repository = application.currencyExchangeRepository
-            val settingsManager = SettingsManager(applicationContext)
-            
+            val settingsManager = application.settingsManager
+
             val mainCurrency = settingsManager.getDefaultCurrency()
             Log.d(TAG, "Refreshing rates for main currency: $mainCurrency")
-            
-            val success = repository.refreshRates(mainCurrency)
-            
-            if (success) {
-                WidgetUtils.notifyAllWidgetsUpdated(applicationContext)
-                Log.d(TAG, "Exchange rate sync completed successfully")
-                Result.success()
-            } else {
-                Log.w(TAG, "Exchange rate sync failed, will retry")
-                Result.retry()
+
+            when (val result = repository.refreshRatesDetailed(mainCurrency)) {
+                is CurrencyFetchResult.Success -> {
+                    WidgetUtils.notifyAllWidgetsUpdated(applicationContext)
+                    Log.d(TAG, "Exchange rate sync completed successfully")
+                    Result.success()
+                }
+                is CurrencyFetchResult.MissingApiKey,
+                is CurrencyFetchResult.InvalidApiKey,
+                is CurrencyFetchResult.UnsupportedCurrency -> {
+                    Log.w(TAG, "Exchange rate sync stopped due to permanent configuration error: $result")
+                    Result.failure()
+                }
+                is CurrencyFetchResult.RateLimitExceeded,
+                is CurrencyFetchResult.NetworkError,
+                is CurrencyFetchResult.HttpError -> {
+                    Log.w(TAG, "Exchange rate sync failed transiently ($result), will retry")
+                    Result.retry()
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exchange rate sync error", e)

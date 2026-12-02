@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
+import com.app.payables.data.CurrencyList
 
 class SettingsManager(context: Context) {
     private val appContext = context.applicationContext ?: context
@@ -22,49 +23,49 @@ class SettingsManager(context: Context) {
             val masterKeyAlias = androidx.security.crypto.MasterKeys.getOrCreate(
                 androidx.security.crypto.MasterKeys.AES256_GCM_SPEC
             )
-            
+
             // Initialize EncryptedSharedPreferences (1.0.0 API)
             EncryptedSharedPreferences.create(
                 secureFileName,
                 masterKeyAlias,
-                context,
+                appContext,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
         } catch (e: Exception) {
             // Handle corrupted keystore or encrypted preferences
             android.util.Log.e("SettingsManager", "EncryptedSharedPreferences failed, recreating...", e)
-            
+
             // Delete corrupted encrypted preferences file
             try {
-                context.deleteSharedPreferences(secureFileName)
+                appContext.deleteSharedPreferences(secureFileName)
                 android.util.Log.i("SettingsManager", "Deleted corrupted preferences file")
             } catch (deleteException: Exception) {
                 android.util.Log.w("SettingsManager", "Could not delete corrupted file", deleteException)
             }
-            
+
             // Recreate with new master key
             try {
                 val masterKeyAlias = androidx.security.crypto.MasterKeys.getOrCreate(
                     androidx.security.crypto.MasterKeys.AES256_GCM_SPEC
                 )
-                
+
                 EncryptedSharedPreferences.create(
                     secureFileName,
                     masterKeyAlias,
-                    context,
+                    appContext,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 )
             } catch (retryException: Exception) {
                 // If still failing, fall back to regular SharedPreferences
                 android.util.Log.e("SettingsManager", "Failed to recreate encrypted prefs, using plaintext fallback", retryException)
-                context.getSharedPreferences("app_settings_fallback", Context.MODE_PRIVATE)
+                appContext.getSharedPreferences("app_settings_fallback", Context.MODE_PRIVATE)
             }
         }
-        
+
         // Migration Logic: Check for old plaintext prefs
-        val oldPrefs = context.getSharedPreferences(oldFileName, Context.MODE_PRIVATE)
+        val oldPrefs = appContext.getSharedPreferences(oldFileName, Context.MODE_PRIVATE)
         // Use safe call on .all as it can be null in some contexts (like Preview)
         val allOldPrefs = oldPrefs.all
         if (!allOldPrefs.isNullOrEmpty()) {
@@ -260,13 +261,17 @@ class SettingsManager(context: Context) {
     fun getDashboardHideUpcomingPayments(): Boolean = prefs.getBoolean(KEY_HIDE_UPCOMING_PAYMENTS, false)
 
     fun setDefaultCurrency(currencyCode: String) {
-        prefs.edit {
-            putString(KEY_DEFAULT_CURRENCY, currencyCode)
+        val normalized = currencyCode.trim().uppercase()
+        if (CurrencyList.isSupported(normalized)) {
+            prefs.edit {
+                putString(KEY_DEFAULT_CURRENCY, normalized)
+            }
         }
     }
 
     fun getDefaultCurrency(): String {
-        return prefs.getString(KEY_DEFAULT_CURRENCY, "EUR") ?: "EUR" // Default to EUR
+        val saved = prefs.getString(KEY_DEFAULT_CURRENCY, "EUR") ?: "EUR" // Default to EUR
+        return if (CurrencyList.isSupported(saved)) saved.trim().uppercase() else "EUR"
     }
 
     fun setNotificationTime(hour: Int, minute: Int) {
@@ -395,18 +400,30 @@ class SettingsManager(context: Context) {
 
     // Custom API Keys
     fun setCustomBrandfetchKey(key: String) {
-        prefs.edit { putString(KEY_CUSTOM_BRANDFETCH_KEY, key) }
+        val sanitized = key.replace(Regex("\\s+"), "")
+        prefs.edit {
+            if (sanitized.isEmpty()) remove(KEY_CUSTOM_BRANDFETCH_KEY)
+            else putString(KEY_CUSTOM_BRANDFETCH_KEY, sanitized)
+        }
     }
 
     fun getCustomBrandfetchKey(): String {
-        return prefs.getString(KEY_CUSTOM_BRANDFETCH_KEY, "") ?: ""
+        return (prefs.getString(KEY_CUSTOM_BRANDFETCH_KEY, "") ?: "").replace(Regex("\\s+"), "")
     }
 
+    fun hasCustomBrandfetchKey(): Boolean = getCustomBrandfetchKey().isNotEmpty()
+
     fun setCustomFreecurrencyKey(key: String) {
-        prefs.edit { putString(KEY_CUSTOM_FREECURRENCY_KEY, key) }
+        val sanitized = key.replace(Regex("\\s+"), "")
+        prefs.edit {
+            if (sanitized.isEmpty()) remove(KEY_CUSTOM_FREECURRENCY_KEY)
+            else putString(KEY_CUSTOM_FREECURRENCY_KEY, sanitized)
+        }
     }
 
     fun getCustomFreecurrencyKey(): String {
-        return prefs.getString(KEY_CUSTOM_FREECURRENCY_KEY, "") ?: ""
+        return (prefs.getString(KEY_CUSTOM_FREECURRENCY_KEY, "") ?: "").replace(Regex("\\s+"), "")
     }
+
+    fun hasCustomFreecurrencyKey(): Boolean = getCustomFreecurrencyKey().isNotEmpty()
 }
