@@ -9,72 +9,100 @@ import android.util.Log
 import com.app.payables.MainActivity
 import com.app.payables.data.Payable
 import com.app.payables.work.NotificationBroadcastReceiver
-import java.time.LocalDate
-import java.util.Calendar
 
 class AlarmScheduler(private val context: Context) {
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    
+
     companion object {
         private const val TAG = "AlarmScheduler"
+        private const val SHOW_INTENT_SALT = 0x5f3759df
     }
-    
+
     /**
-     * Schedule an alarm for a specific payable at the given time
+     * Returns true if exact alarms can be scheduled on this device/OS version.
+     */
+    fun canScheduleExactAlarms(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+    }
+
+    /**
+     * Schedule an alarm for a specific payable at the given time.
+     * Uses [AlarmManager.setAlarmClock] when exact alarms are allowed, and falls back to
+     * [AlarmManager.setAndAllowWhileIdle] otherwise so reminders are not dropped silently.
      * @return true if scheduled successfully, false otherwise
      */
     fun scheduleAlarm(payableId: String, timeInMillis: Long): Boolean {
         return try {
             if (timeInMillis <= System.currentTimeMillis()) {
                 Log.w(TAG, "Cannot schedule alarm in the past for payable: $payableId")
+                cancelAlarm(payableId)
                 return false
             }
-            
+
             val intent = Intent(context, NotificationBroadcastReceiver::class.java).apply {
                 putExtra("payable_id", payableId)
             }
-            
+
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
                 payableId.hashCode(),
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            
-            // Check if we can schedule exact alarms on Android 12+
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (!alarmManager.canScheduleExactAlarms()) {
-                    Log.e(TAG, "Cannot schedule exact alarms - permission not granted")
-                    return false
+
+            if (canScheduleExactAlarms()) {
+                val showIntentTarget = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra("PAYABLE_ID", payableId)
+                    putExtra("OPEN_PAYABLE", true)
                 }
+                val showIntent = PendingIntent.getActivity(
+                    context,
+                    payableId.hashCode() xor SHOW_INTENT_SALT,
+                    showIntentTarget,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val alarmInfo = AlarmManager.AlarmClockInfo(timeInMillis, showIntent)
+                alarmManager.setAlarmClock(alarmInfo, pendingIntent)
+                Log.d(TAG, "Scheduled exact alarm for payable $payableId at $timeInMillis")
+            } else {
+                Log.w(TAG, "Exact alarm permission not granted; scheduling inexact fallback for $payableId")
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeInMillis, pendingIntent)
+                Log.d(TAG, "Scheduled inexact fallback alarm for payable $payableId at $timeInMillis")
             }
-            
-            // Use setAlarmClock() to ensure the alarm fires even in Doze mode
-            // This is the only reliable way to wake the device and show notifications
-            // on the lock screen at the exact scheduled time
-            val showIntent = PendingIntent.getActivity(
-                context,
-                payableId.hashCode() + 1, // Unique request code for show intent
-                Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            
-            val alarmInfo = AlarmManager.AlarmClockInfo(timeInMillis, showIntent)
-            alarmManager.setAlarmClock(alarmInfo, pendingIntent)
-            
-            Log.d(TAG, "Scheduled alarm for payable $payableId at $timeInMillis")
+
             true
         } catch (e: SecurityException) {
-            Log.e(TAG, "Security exception scheduling alarm for $payableId", e)
-            false
+            Log.w(TAG, "Exact alarm blocked by OS for $payableId, trying inexact fallback", e)
+            scheduleInexactFallback(payableId, timeInMillis)
         } catch (e: Exception) {
             Log.e(TAG, "Error scheduling alarm for $payableId", e)
             false
         }
     }
-    
+
+    private fun scheduleInexactFallback(payableId: String, timeInMillis: Long): Boolean {
+        return try {
+            val intent = Intent(context, NotificationBroadcastReceiver::class.java).apply {
+                putExtra("payable_id", payableId)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                payableId.hashCode(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeInMillis, pendingIntent)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Fallback alarm scheduling failed for $payableId", e)
+            false
+        }
+    }
+
     /**
-     * Cancel an existing alarm for a payable
+     * Cancel an existing alarm for a payable if one is registered.
      */
     fun cancelAlarm(payableId: String) {
         try {
@@ -83,24 +111,24 @@ class AlarmScheduler(private val context: Context) {
                 context,
                 payableId.hashCode(),
                 intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
-            
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
-            
-            Log.d(TAG, "Cancelled alarm for payable: $payableId")
+
+            if (pendingIntent != null) {
+                alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
+                Log.d(TAG, "Cancelled alarm for payable: $payableId")
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error cancelling alarm for $payableId", e)
         }
     }
-    
+
     /**
-     * Reschedule the next alarm for a recurring payable.
+     * Reschedule the next alarm for a payable, cancelling any stale alarm if none applies.
      *
-     * @param advanceIfReminderPassed When true (e.g., immediately after an early reminder fires),
-     *                                advances to the following billing cycle if this cycle's
-     *                                reminder timestamp has already passed.
+     * @param advanceIfReminderPassed When true (e.g., immediately after a reminder fires),
+     *                                advances to the following billing cycle.
      */
     fun rescheduleNextAlarm(
         payable: Payable,
@@ -108,43 +136,40 @@ class AlarmScheduler(private val context: Context) {
         advanceIfReminderPassed: Boolean = false
     ): Boolean {
         return try {
-            val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
-            var nextDueDate = Payable.calculateNextDueDate(billingDate, payable.billingCycle, payable.isRecurring)
-
             val reminderPrefDays = settingsManager.getReminderPreference()
             val (hour, minute) = settingsManager.getNotificationTime()
+            val lastNotifiedDueEpochDay = settingsManager.getLastNotifiedDueEpochDay(payable.id)
 
-            fun buildAlarmTimeMillis(dueDate: LocalDate): Pair<LocalDate, Long> {
-                val reminderDate = dueDate.minusDays(reminderPrefDays.toLong())
-                val calendar = Calendar.getInstance().apply {
-                    set(Calendar.YEAR, reminderDate.year)
-                    set(Calendar.MONTH, reminderDate.monthValue - 1)
-                    set(Calendar.DAY_OF_MONTH, reminderDate.dayOfMonth)
-                    set(Calendar.HOUR_OF_DAY, hour)
-                    set(Calendar.MINUTE, minute)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
+            when (
+                val computation = NotificationScheduleCalculator.computeNextAlarm(
+                    payable = payable,
+                    reminderPrefDays = reminderPrefDays,
+                    hour = hour,
+                    minute = minute,
+                    nowMillis = System.currentTimeMillis(),
+                    lastNotifiedDueEpochDay = lastNotifiedDueEpochDay,
+                    forceAdvanceCurrentCycle = advanceIfReminderPassed
+                )
+            ) {
+                is ScheduleComputation.Schedule -> {
+                    val scheduled = scheduleAlarm(payable.id, computation.triggerAtMillis)
+                    if (scheduled) {
+                        Log.d(
+                            TAG,
+                            "Rescheduled alarm for ${payable.title} on ${computation.reminderDate} at $hour:$minute (due ${computation.targetDueDate})"
+                        )
+                    }
+                    scheduled
                 }
-                return reminderDate to calendar.timeInMillis
+                is ScheduleComputation.Skip -> {
+                    cancelAlarm(payable.id)
+                    Log.d(TAG, "Skipped alarm for ${payable.title}: ${computation.reason}")
+                    false
+                }
             }
-
-            var (reminderDate, alarmTimeMillis) = buildAlarmTimeMillis(nextDueDate)
-            if (advanceIfReminderPassed && payable.isRecurring && alarmTimeMillis <= System.currentTimeMillis()) {
-                nextDueDate = Payable.advanceDueDateByCycle(nextDueDate, payable.billingCycle)
-                val advanced = buildAlarmTimeMillis(nextDueDate)
-                reminderDate = advanced.first
-                alarmTimeMillis = advanced.second
-            }
-
-            val scheduled = scheduleAlarm(payable.id, alarmTimeMillis)
-            if (scheduled) {
-                Log.d(TAG, "Rescheduled next alarm for ${payable.title} on $reminderDate at $hour:$minute")
-            }
-            scheduled
         } catch (e: Exception) {
             Log.e(TAG, "Error rescheduling alarm for ${payable.id}", e)
             false
         }
     }
 }
-

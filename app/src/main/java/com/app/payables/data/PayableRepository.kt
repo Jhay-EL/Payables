@@ -83,34 +83,54 @@ class PayableRepository(
     
     /**
      * Schedule notification alarm for a payable
-     * Only schedules if notifications are enabled and the alarm time is in the future
+     * Only schedules if notifications are enabled, payable is active, and the alarm time is valid
      */
     fun scheduleNotificationForPayable(payable: Payable) {
         context?.let { ctx ->
             val settingsManager = SettingsManager(ctx)
-            
+
             android.util.Log.d("PayableRepository", "Attempting to schedule notification for: ${payable.title}")
             android.util.Log.d("PayableRepository", "Notifications enabled: ${settingsManager.isPushNotificationsEnabled()}")
-            
-            // Only schedule if push notifications are enabled
-            if (!settingsManager.isPushNotificationsEnabled()) {
-                android.util.Log.w("PayableRepository", "Notifications disabled - skipping ${payable.title}")
+
+            if (!settingsManager.isPushNotificationsEnabled() || payable.isPaused || payable.isFinished) {
+                android.util.Log.d("PayableRepository", "Skipping/cancelling alarm for ${payable.title}")
+                alarmScheduler?.cancelAlarm(payable.id)
                 return
             }
-            
+
             alarmScheduler?.rescheduleNextAlarm(payable, settingsManager)
         }
     }
-    
+
     /**
-     * Reschedule all notification alarms for active payables
+     * Cancel all scheduled notification alarms across all payables
+     */
+    suspend fun cancelAllAlarms() {
+        val allPayables = payableDao.getAllPayablesList()
+        android.util.Log.d("PayableRepository", "Cancelling alarms for ${allPayables.size} payables")
+        allPayables.forEach { payable ->
+            alarmScheduler?.cancelAlarm(payable.id)
+        }
+    }
+
+    /**
+     * Reschedule all notification alarms for active payables, or cancel all if notifications are disabled
      */
     suspend fun rescheduleAllAlarms() {
+        val ctx = context ?: return
+        val settingsManager = SettingsManager(ctx)
+
+        if (!settingsManager.isPushNotificationsEnabled()) {
+            android.util.Log.d("PayableRepository", "Push notifications disabled - cancelling all alarms")
+            cancelAllAlarms()
+            return
+        }
+
         val activePayables = payableDao.getActivePayablesList()
         android.util.Log.d("PayableRepository", "Rescheduling alarms for ${activePayables.size} active payables")
-        
+
         activePayables.forEach { payable ->
-            scheduleNotificationForPayable(payable)
+            alarmScheduler?.rescheduleNextAlarm(payable, settingsManager)
         }
         android.util.Log.d("PayableRepository", "Successfully rescheduled all alarms")
     }
@@ -205,38 +225,40 @@ class PayableRepository(
     // Update an existing payable
     suspend fun updatePayable(payable: Payable) {
         payableDao.updatePayable(payable.copy(updatedAt = System.currentTimeMillis()))
-        
-        // Cancel old alarm
+
+        // Cancel old alarm and clear previous cycle notification state
         alarmScheduler?.cancelAlarm(payable.id)
-        
+        context?.let { SettingsManager(it).clearNotifiedState(payable.id) }
+
         // Reschedule if payable is active
         if (!payable.isPaused && !payable.isFinished) {
             scheduleNotificationForPayable(payable)
         }
-        
+
         // Trigger cloud backup if enabled
         triggerCloudBackupIfNeeded()
-        
+
         // Trigger widget update to show updated data
         triggerWidgetUpdate()
     }
-    
+
     // Delete a payable by ID
     suspend fun deletePayable(id: String, categoryRepository: CategoryRepository? = null) {
         // Get the payable to find its category before deleting
         val payable = payableDao.getPayableById(id)
-        
-        // Cancel any scheduled alarms for this payable
+
+        // Cancel any scheduled alarms and clear notification state for this payable
         alarmScheduler?.cancelAlarm(id)
-        
+        context?.let { SettingsManager(it).clearNotifiedState(id) }
+
         payableDao.deletePayableById(id)
-        
+
         // Trigger cloud backup if enabled
         triggerCloudBackupIfNeeded()
-        
+
         // Trigger widget update to show next due payable
         triggerWidgetUpdate()
-        
+
         // Update category count if repository provided
         payable?.let { p ->
             categoryRepository?.let { repo ->
@@ -247,19 +269,31 @@ class PayableRepository(
     }
 
     suspend fun deleteActivePayables() {
-        payableDao.getActivePayablesList().forEach { alarmScheduler?.cancelAlarm(it.id) }
+        val settingsManager = context?.let { SettingsManager(it) }
+        payableDao.getActivePayablesList().forEach {
+            alarmScheduler?.cancelAlarm(it.id)
+            settingsManager?.clearNotifiedState(it.id)
+        }
         payableDao.deleteActivePayables()
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     suspend fun deleteFinishedPayables() {
-        payableDao.getAllPayablesList().filter { it.isFinished }.forEach { alarmScheduler?.cancelAlarm(it.id) }
+        val settingsManager = context?.let { SettingsManager(it) }
+        payableDao.getAllPayablesList().filter { it.isFinished }.forEach {
+            alarmScheduler?.cancelAlarm(it.id)
+            settingsManager?.clearNotifiedState(it.id)
+        }
         payableDao.deleteFinishedPayables()
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     suspend fun deletePausedPayables() {
-        payableDao.getAllPayablesList().filter { it.isPaused }.forEach { alarmScheduler?.cancelAlarm(it.id) }
+        val settingsManager = context?.let { SettingsManager(it) }
+        payableDao.getAllPayablesList().filter { it.isPaused }.forEach {
+            alarmScheduler?.cancelAlarm(it.id)
+            settingsManager?.clearNotifiedState(it.id)
+        }
         payableDao.deletePausedPayables()
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
@@ -271,6 +305,7 @@ class PayableRepository(
     }
     suspend fun deleteAllPayables() {
         payableDao.getAllPayablesList().forEach { alarmScheduler?.cancelAlarm(it.id) }
+        context?.let { SettingsManager(it).clearAllNotifiedStates() }
         payableDao.deleteAllPayables()
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
@@ -306,7 +341,8 @@ class PayableRepository(
                 updatedAt = System.currentTimeMillis()
             )
             payableDao.updatePayable(unpausedPayable)
-            
+            context?.let { SettingsManager(it).clearNotifiedState(id) }
+
             // Reschedule notification alarm
             scheduleNotificationForPayable(unpausedPayable)
 
@@ -322,7 +358,7 @@ class PayableRepository(
         payable?.let { p ->
             // Cancel alarms
             alarmScheduler?.cancelAlarm(id)
-            
+
             val finishedPayable = p.copy(
                 isFinished = true,
                 finishedAtMillis = System.currentTimeMillis(),
@@ -347,7 +383,8 @@ class PayableRepository(
                 updatedAt = System.currentTimeMillis()
             )
             payableDao.updatePayable(unfinishedPayable)
-            
+            context?.let { SettingsManager(it).clearNotifiedState(id) }
+
             // Reschedule alarm
             scheduleNotificationForPayable(unfinishedPayable)
 

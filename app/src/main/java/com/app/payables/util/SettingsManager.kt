@@ -8,6 +8,7 @@ import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 
 class SettingsManager(context: Context) {
+    private val appContext = context.applicationContext ?: context
     // Encrypted Preferences
     private val prefs: SharedPreferences
 
@@ -182,6 +183,7 @@ class SettingsManager(context: Context) {
         const val KEY_PERMISSIONS_REQUESTED = "permissions_requested"
         const val KEY_PUSH_NOTIFICATIONS_ENABLED = "push_notifications_enabled"
         const val KEY_SHOW_ON_LOCKSCREEN = "show_on_lockscreen"
+        private const val PREFS_NOTIFICATION_CYCLE_STATE = "notification_cycle_state"
         
         // Cloud backup settings
         const val KEY_CLOUD_BACKUP_ENABLED = "cloud_backup_enabled"
@@ -309,6 +311,45 @@ class SettingsManager(context: Context) {
 
     fun getShowOnLockscreen(): Boolean {
         return prefs.getBoolean(KEY_SHOW_ON_LOCKSCREEN, true) // Default to true
+    }
+
+    private fun notificationCyclePrefs(): SharedPreferences {
+        return appContext.getSharedPreferences(PREFS_NOTIFICATION_CYCLE_STATE, Context.MODE_PRIVATE)
+    }
+
+    /**
+     * Records the epoch-day of the cycle due date for which a reminder was already delivered.
+     */
+    fun markCycleNotified(payableId: String, dueEpochDay: Long) {
+        notificationCyclePrefs().edit {
+            putLong(payableId, dueEpochDay)
+        }
+    }
+
+    /**
+     * Returns the last notified due-date epoch-day for [payableId], or null if none recorded.
+     */
+    fun getLastNotifiedDueEpochDay(payableId: String): Long? {
+        val cyclePrefs = notificationCyclePrefs()
+        return if (cyclePrefs.contains(payableId)) cyclePrefs.getLong(payableId, Long.MIN_VALUE) else null
+    }
+
+    /**
+     * Clears stored notification cycle state for [payableId] (e.g. on edit, unpause, or delete).
+     */
+    fun clearNotifiedState(payableId: String) {
+        notificationCyclePrefs().edit {
+            remove(payableId)
+        }
+    }
+
+    /**
+     * Clears all stored notification cycle states (e.g. when deleting all payables).
+     */
+    fun clearAllNotifiedStates() {
+        notificationCyclePrefs().edit {
+            clear()
+        }
     }
 
     // Cloud Backup Settings

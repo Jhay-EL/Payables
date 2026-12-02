@@ -74,13 +74,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        // Always ensure notification channel exists on Android 8+
+        AppNotificationManager(this).createNotificationChannel()
+
         // Request permissions on first launch
         requestInitialPermissionsIfNeeded()
-        
+
         // Check if permissions already granted but toggle not set (e.g., after reinstall)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) 
-                == PackageManager.PERMISSION_GRANTED) {
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED
+            ) {
                 val settingsManager = SettingsManager(this)
                 if (!settingsManager.hasRequestedPermissions()) {
                     // Permission granted, but we haven't recorded it - fix the state
@@ -118,6 +122,21 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val backStack = remember { mutableStateListOf(AppRoute.Dashboard) }
+
+                    // Ensure deep links from notifications/widgets return to Dashboard even if user was on another route
+                    LaunchedEffect(deepLinkNonce) {
+                        if (deepLinkNonce > 0) {
+                            val currentIntent = activity.intent
+                            val hasDeepLink = currentIntent?.getBooleanExtra("OPEN_PAYABLE", false) == true ||
+                                currentIntent?.getStringExtra("PAYABLE_ID") != null ||
+                                currentIntent?.getStringExtra("widget_payable_id") != null ||
+                                currentIntent?.getBooleanExtra("widget_show_all_payables", false) == true
+                            if (hasDeepLink && backStack.size > 1) {
+                                backStack.clear()
+                                backStack.add(AppRoute.Dashboard)
+                            }
+                        }
+                    }
                     
                     // Get repository and coroutine scope for database operations
                     val repository = (applicationContext as PayablesApplication).categoryRepository
@@ -286,6 +305,8 @@ class MainActivity : ComponentActivity() {
                             val settingsManager = SettingsManager(activity)
                             if (isGranted) {
                                 onPermissionsGranted(settingsManager)
+                            } else {
+                                settingsManager.setPushNotificationsEnabled(false)
                             }
                             // After handling notification permission, check alarm permission
                             checkAlarmPermission()

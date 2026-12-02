@@ -168,11 +168,11 @@ data class Payable(
         internal fun calculateNextDueDate(
             billingDate: LocalDate,
             cycle: String,
-            isRecurring: Boolean = true
+            isRecurring: Boolean = true,
+            today: LocalDate = LocalDate.now()
         ): LocalDate {
             if (!isRecurring) return billingDate
 
-            val today = LocalDate.now()
             var nextDue = billingDate
 
             // Move to future dates based on cycle (only advance if BEFORE today, not ON today)
