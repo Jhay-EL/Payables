@@ -429,8 +429,6 @@ fun DashboardScreen(
             isForward = { initial, target -> 
                 routeDepthForEditScreen(target) > routeDepthForEditScreen(initial)
             },
-            durationMillis = 300,
-            fadeDurationMillis = 150,
             distanceFraction = 0.3f,
             clip = false
         ),

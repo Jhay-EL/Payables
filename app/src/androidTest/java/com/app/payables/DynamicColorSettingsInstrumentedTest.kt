@@ -2,6 +2,7 @@ package com.app.payables
 
 import android.content.Context
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.toArgb
@@ -9,11 +10,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.app.payables.theme.DarkColors
 import com.app.payables.theme.LightColors
+import com.app.payables.theme.expressiveCardContainerColor
 import com.app.payables.theme.resolveAppColorScheme
 import com.app.payables.util.SettingsManager
 import com.app.payables.widget.WidgetUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,19 +49,44 @@ class DynamicColorSettingsInstrumentedTest {
 
         assertColorSchemeEquals(
             expectedLightDynamic,
-            resolveAppColorScheme(context, darkTheme = false, useDynamicColor = true)
+            resolveAppColorScheme(context, darkTheme = false, useDynamicColor = true),
         )
         assertColorSchemeEquals(
             expectedDarkDynamic,
-            resolveAppColorScheme(context, darkTheme = true, useDynamicColor = true)
+            resolveAppColorScheme(context, darkTheme = true, useDynamicColor = true),
         )
         assertColorSchemeEquals(
             LightColors,
-            resolveAppColorScheme(context, darkTheme = false, useDynamicColor = false)
+            resolveAppColorScheme(context, darkTheme = false, useDynamicColor = false),
         )
         assertColorSchemeEquals(
             DarkColors,
-            resolveAppColorScheme(context, darkTheme = true, useDynamicColor = false)
+            resolveAppColorScheme(context, darkTheme = true, useDynamicColor = false),
+        )
+    }
+
+    @Test
+    fun resolvedColorSchemes_produceDistinctExpressiveSurfaceContainerTokens() {
+        val lightScheme = resolveAppColorScheme(context, darkTheme = false, useDynamicColor = false)
+        val darkScheme = resolveAppColorScheme(context, darkTheme = true, useDynamicColor = false)
+
+        val lightStandardCard = expressiveCardContainerColor(lightScheme, emphasized = false)
+        val lightHighCard = expressiveCardContainerColor(lightScheme, emphasized = true)
+        val darkStandardCard = expressiveCardContainerColor(darkScheme, emphasized = false)
+        val darkHighCard = expressiveCardContainerColor(darkScheme, emphasized = true)
+
+        assertEquals(LightColors.surfaceContainer, lightStandardCard)
+        assertEquals(LightColors.surfaceContainerHigh, lightHighCard)
+        assertEquals(DarkColors.surfaceContainer, darkStandardCard)
+        assertEquals(DarkColors.surfaceContainerHigh, darkHighCard)
+        assertNotEquals(lightStandardCard, darkStandardCard)
+        assertNotEquals(lightStandardCard, lightHighCard)
+
+        val expressiveMotion = MotionScheme.expressive()
+        val standardMotion = MotionScheme.standard()
+        assertNotEquals(
+            expressiveMotion.fastSpatialSpec<Float>(),
+            standardMotion.fastSpatialSpec<Float>(),
         )
     }
 
@@ -106,21 +134,21 @@ class DynamicColorSettingsInstrumentedTest {
             settings.setUseDynamicColor(false)
             assertEquals(
                 LightColors.primaryContainer.toArgb(),
-                WidgetUtils.getResolvedBackgroundColor(context, settings)
+                WidgetUtils.getResolvedBackgroundColor(context, settings),
             )
             assertEquals(
                 LightColors.onSurface.toArgb(),
-                WidgetUtils.getResolvedTextColor(context, settings)
+                WidgetUtils.getResolvedTextColor(context, settings),
             )
 
             settings.setUseDynamicColor(true)
             assertEquals(
                 dynamicLightColorScheme(context).primaryContainer.toArgb(),
-                WidgetUtils.getResolvedBackgroundColor(context, settings)
+                WidgetUtils.getResolvedBackgroundColor(context, settings),
             )
             assertEquals(
                 dynamicLightColorScheme(context).onSurface.toArgb(),
-                WidgetUtils.getResolvedTextColor(context, settings)
+                WidgetUtils.getResolvedTextColor(context, settings),
             )
         } finally {
             settings.setUseDynamicColor(originalDynamic)

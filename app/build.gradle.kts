@@ -22,14 +22,14 @@ fun localOrEnv(propKey: String, envKey: String): String =
 
 android {
     namespace = "com.app.payables"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.app.payables"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.5"
+        versionCode = 9
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -78,20 +78,17 @@ dependencies {
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.fragment)
 
-    // Jetpack Compose
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    // Jetpack Compose (Compose 1.12.1 BOM + Material 3 1.5.0 Expressive for Android 17 / API 37.0)
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.8.2")
+    implementation("androidx.compose.material3:material3:1.5.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
 
     // Material Icons
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
-
-    // Accompanist System UI Controller
-    implementation("com.google.accompanist:accompanist-systemuicontroller:0.32.0")
 
     // Room database
     implementation("androidx.room:room-runtime:2.7.0-beta01")
@@ -123,6 +120,8 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 
     // Jetpack Security
     implementation("androidx.security:security-crypto:1.0.0")

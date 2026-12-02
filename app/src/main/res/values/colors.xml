@@ -2,4 +2,8 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="brand_primary">#FF3B82F6</color>
+    <color name="brand_primary_dark">#FF7CB3FF</color>
+    <color name="surface_light">#FFFAFBFD</color>
+    <color name="surface_dark">#FF111318</color>
 </resources>

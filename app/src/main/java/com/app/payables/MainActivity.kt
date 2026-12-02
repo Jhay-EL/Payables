@@ -1,7 +1,7 @@
 @file:Suppress("AssignedValueIsNeverRead")
 
 package com.app.payables
-import com.app.payables.ui.settings.AboutScreen
+
 import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,12 +11,14 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
@@ -25,15 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateListOf
 import com.app.payables.theme.AppTheme
+import com.app.payables.theme.brandPrimary
 import com.app.payables.ui.DashboardScreen
 import com.app.payables.ui.AddCategoryScreen
 import com.app.payables.ui.SettingsScreen
+import com.app.payables.ui.settings.AboutScreen
 import com.app.payables.ui.settings.NotificationScreen
 import com.app.payables.ui.settings.AppearanceScreen
 import com.app.payables.ui.settings.AppThemeChoice
@@ -76,7 +78,7 @@ class MainActivity : ComponentActivity() {
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        enableEdgeToEdge()
 
         // Always ensure notification channel exists on Android 8+
         AppNotificationManager(this).createNotificationChannel()
@@ -186,11 +188,7 @@ class MainActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = currentRoute,
                         transitionSpec = AppTransitions.materialSharedAxisHorizontal(
-                            isForward = { initial, target -> routeDepth(target) > routeDepth(initial) },
-                            durationMillis = 300,  // Increased for more visible slide
-                            fadeDurationMillis = 150,  // Increased for smoother fade
-                            distanceFraction = 0.25f,  // Increased for more pronounced slide
-                            clip = true
+                            isForward = { initial, target -> routeDepth(target) > routeDepth(initial) }
                         ),
                         contentKey = { it.ordinal },
                         modifier = Modifier.fillMaxSize()
@@ -298,7 +296,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     initialColor = customColorInitialArgb?.let(::storedColorToComposeColor)
-                                        ?: Color(0xFF3B82F6),
+                                        ?: brandPrimary,
                                     showPreview = false
                                 )
                             AppRoute.AddCategory ->
@@ -355,16 +353,22 @@ class MainActivity : ComponentActivity() {
                         AlertDialog(
                             onDismissRequest = { showAlarmPermDialog = false },
                             confirmButton = {
-                                TextButton(onClick = { 
-                                    showAlarmPermDialog = false
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                        startActivity(intent)
-                                    }
-                                }) { Text("Open Settings") }
+                                TextButton(
+                                    onClick = {
+                                        showAlarmPermDialog = false
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                            startActivity(intent)
+                                        }
+                                    },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) { Text("Open Settings") }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showAlarmPermDialog = false }) { Text("Skip") }
+                                TextButton(
+                                    onClick = { showAlarmPermDialog = false },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) { Text("Skip") }
                             },
                             title = { Text("Alarm Permission Required") },
                             text = { Text("To send timely reminders, this app needs permission to set alarms. You'll be redirected to settings.") }
@@ -441,8 +445,6 @@ private fun routeDepth(route: AppRoute): Int = when (route) {
     AppRoute.Insights -> 1
 }
 
-@Suppress("unused")
 private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Widget, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights }
 
-@Suppress("unused")
 private enum class CustomColorTarget { Background, Text }

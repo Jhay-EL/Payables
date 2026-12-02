@@ -346,8 +346,6 @@ fun AddPayableScreen(
                     else -> true
                 }
             },
-            durationMillis = 260,
-            fadeDurationMillis = 140,
             distanceFraction = 0.22f,
             clip = true
         ),
@@ -1173,7 +1171,7 @@ private fun ExposedDropdownField(
             value = value,
             onValueChange = {},
             readOnly = true,
-            modifier = Modifier.menuAnchor().fillMaxWidth(),
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             leadingIcon = leadingIcon
@@ -1241,7 +1239,7 @@ private fun CurrencyDropdownField(
             value = selectedCurrency,
             onValueChange = {},
             readOnly = true,
-            modifier = Modifier.menuAnchor().fillMaxWidth(),
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
             label = { Text("Currency") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
         )
