@@ -2,35 +2,41 @@
 
 package com.app.payables.ui.settings
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Brightness3
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.app.payables.theme.AppTheme
 import com.app.payables.theme.LocalAppDimensions
 import com.app.payables.theme.LocalDashboardTheme
 import com.app.payables.theme.computeTopBarAlphaFromContentFade
 import com.app.payables.theme.fadeUpTransform
+import com.app.payables.theme.isDynamicColorSupported
 import com.app.payables.theme.pressableCard
 import com.app.payables.theme.rememberFadeToTopBarProgress
 import com.app.payables.theme.windowYReporter
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.surfaceColorAtElevation
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.tooling.preview.Preview
-import com.app.payables.theme.AppTheme
 
 enum class AppThemeChoice { Light, Dark, System }
 
@@ -39,7 +45,9 @@ enum class AppThemeChoice { Light, Dark, System }
 fun AppearanceScreen(
     onBack: () -> Unit = {},
     selectedTheme: AppThemeChoice = AppThemeChoice.System,
-    onSelectTheme: (AppThemeChoice) -> Unit = {}
+    onSelectTheme: (AppThemeChoice) -> Unit = {},
+    useDynamicColor: Boolean = true,
+    onToggleDynamicColor: (Boolean) -> Unit = {}
 ) {
     val dims = LocalAppDimensions.current
     var titleInitialY by remember { mutableStateOf<Int?>(null) }
@@ -48,6 +56,7 @@ fun AppearanceScreen(
     val topBarAlpha = computeTopBarAlphaFromContentFade(fadeProgress, appearAfterFraction = 0.9f)
     val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val dynamicColorSupported = isDynamicColorSupported()
 
     // Selection is controlled by caller
 
@@ -70,19 +79,16 @@ fun AppearanceScreen(
         }
     ) { paddingValues ->
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val contentPadding = PaddingValues(
-            start = dims.spacing.md,
-            end = dims.spacing.md,
-            top = dims.spacing.md,
-            bottom = bottomInset + dims.spacing.navBarContentBottomMargin
-        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(contentPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = dims.spacing.md)
         ) {
+            Spacer(modifier = Modifier.height(dims.spacing.md))
+
             // Invisible anchor to track Y during scroll
             Box(modifier = Modifier.windowYReporter { currentY ->
                 if (titleInitialY == null) titleInitialY = currentY
@@ -106,13 +112,13 @@ fun AppearanceScreen(
 
             // Description
             Text(
-                text = "Choose how the app looks. You can use Light, Dark, or follow System settings.",
+                text = "Choose how the app looks, including theme mode and Android system colors.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = dims.spacing.section)
             )
 
-            SectionHeader()
+            SectionHeader(text = "Theme")
 
             val useDarkTheme = when (selectedTheme) {
                 AppThemeChoice.Light -> false
@@ -151,18 +157,152 @@ fun AppearanceScreen(
                 isFirst = false,
                 isLast = true
             )
+
+            Spacer(modifier = Modifier.height(dims.spacing.section))
+
+            SectionHeader(text = "Color Palette")
+
+            DynamicColorCard(
+                supported = dynamicColorSupported,
+                checked = dynamicColorSupported && useDynamicColor,
+                iconBackgroundColor = iconBackgroundColor,
+                onCheckedChange = { enabled ->
+                    if (dynamicColorSupported) {
+                        onToggleDynamicColor(enabled)
+                    }
+                }
+            )
+
+            Spacer(modifier = Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
         }
     }
 }
 
 @Composable
-private fun SectionHeader() {
+private fun SectionHeader(text: String) {
     Text(
-        text = "Theme",
+        text = text,
         style = LocalDashboardTheme.current.sectionHeaderTextStyle,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DynamicColorCard(
+    supported: Boolean,
+    checked: Boolean,
+    iconBackgroundColor: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val dims = LocalAppDimensions.current
+    val dashboardTheme = LocalDashboardTheme.current
+    val interaction = remember { MutableInteractionSource() }
+    val cardAlpha = if (supported) 1f else 0.5f
+
+    val primarySwatch by animateColorAsState(MaterialTheme.colorScheme.primary, label = "swatchPrimary")
+    val secondarySwatch by animateColorAsState(MaterialTheme.colorScheme.secondary, label = "swatchSecondary")
+    val tertiarySwatch by animateColorAsState(MaterialTheme.colorScheme.tertiary, label = "swatchTertiary")
+    val containerSwatch by animateColorAsState(MaterialTheme.colorScheme.primaryContainer, label = "swatchContainer")
+
+    Card(
+        onClick = { if (supported) onCheckedChange(!checked) },
+        enabled = supported,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressableCard(interactionSource = interaction)
+            .graphicsLayer(alpha = cardAlpha),
+        shape = RoundedCornerShape(dashboardTheme.groupTopCornerRadius),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        interactionSource = interaction
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(dims.spacing.card)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(iconBackgroundColor, RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp, end = 12.dp)
+                ) {
+                    Text(
+                        text = "System Color Palette",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (supported) {
+                            "Use the Material color palette configured in Android settings"
+                        } else {
+                            "Requires Android 12 or higher"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    enabled = supported
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (checked) "Active: Android Material You" else "Active: Payables Default",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(primarySwatch, secondarySwatch, tertiarySwatch, containerSwatch).forEach { swatch ->
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    shape = CircleShape
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -235,6 +375,28 @@ private fun ThemeOptionCard(
 fun AppearanceScreenPreview() {
     AppTheme {
         AppearanceScreen()
+    }
+}
+
+@Preview(showBackground = true, heightDp = 1500, name = "Light - App Default")
+@Composable
+fun AppearanceScreenLightDefaultPreview() {
+    AppTheme(darkTheme = false, useDynamicColor = false) {
+        AppearanceScreen(
+            selectedTheme = AppThemeChoice.Light,
+            useDynamicColor = false
+        )
+    }
+}
+
+@Preview(showBackground = true, heightDp = 1500, name = "Dark - App Default")
+@Composable
+fun AppearanceScreenDarkDefaultPreview() {
+    AppTheme(darkTheme = true, useDynamicColor = false) {
+        AppearanceScreen(
+            selectedTheme = AppThemeChoice.Dark,
+            useDynamicColor = false
+        )
     }
 }
 

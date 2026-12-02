@@ -16,9 +16,11 @@ import android.net.Uri
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import com.app.payables.R
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
+import com.app.payables.theme.resolveAppColorScheme
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.storedColorToArgb
 import java.io.File
@@ -39,8 +41,6 @@ object WidgetUtils {
 
     private const val TAG = "WidgetUtils"
     private const val MAX_WIDGET_BG_DIM_PX = 480
-    private const val DARK_DEFAULT_BG_ARGB = 0xFF2B2930.toInt()
-    private const val DARK_DEFAULT_TEXT_ARGB = 0xFFE6E0E9.toInt()
     const val ACTION_WIDGET_UPDATE = "com.app.payables.ACTION_WIDGET_UPDATE"
 
     data class CropRect(val left: Int, val top: Int, val width: Int, val height: Int)
@@ -91,11 +91,11 @@ object WidgetUtils {
         if (settings.hasWidgetTextColor()) {
             return storedColorToArgb(settings.getWidgetTextColor())
         }
-        return if (isDarkThemeActive(context, settings)) {
-            DARK_DEFAULT_TEXT_ARGB
-        } else {
-            storedColorToArgb(settings.getWidgetTextColor())
-        }
+        return resolveAppColorScheme(
+            context = context,
+            darkTheme = isDarkThemeActive(context, settings),
+            useDynamicColor = settings.isDynamicColorEnabled()
+        ).onSurface.toArgb()
     }
 
     fun getResolvedBackgroundColor(settings: SettingsManager): Int {
@@ -106,11 +106,11 @@ object WidgetUtils {
         if (settings.hasWidgetBackgroundColor()) {
             return storedColorToArgb(settings.getWidgetBackgroundColor())
         }
-        return if (isDarkThemeActive(context, settings)) {
-            DARK_DEFAULT_BG_ARGB
-        } else {
-            storedColorToArgb(settings.getWidgetBackgroundColor())
-        }
+        return resolveAppColorScheme(
+            context = context,
+            darkTheme = isDarkThemeActive(context, settings),
+            useDynamicColor = settings.isDynamicColorEnabled()
+        ).primaryContainer.toArgb()
     }
 
     fun withAlpha(argbColor: Int, alpha: Int): Int {

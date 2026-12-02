@@ -212,6 +212,7 @@ class SettingsManager(context: Context) {
 
         // Appearance & Dashboard Settings
         const val KEY_APP_THEME = "app_theme"
+        const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
         const val KEY_HIDE_CATEGORIES = "dashboard_hide_categories"
         const val KEY_HIDE_PAUSED_FINISHED = "dashboard_hide_paused_finished"
         const val KEY_HIDE_INSIGHTS = "dashboard_hide_insights"
@@ -224,6 +225,14 @@ class SettingsManager(context: Context) {
 
     fun getAppTheme(): String {
         return prefs.getString(KEY_APP_THEME, "System") ?: "System"
+    }
+
+    fun setUseDynamicColor(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_USE_DYNAMIC_COLOR, enabled) }
+    }
+
+    fun isDynamicColorEnabled(): Boolean {
+        return prefs.getBoolean(KEY_USE_DYNAMIC_COLOR, true)
     }
 
     fun setDashboardHideCategories(hide: Boolean) {

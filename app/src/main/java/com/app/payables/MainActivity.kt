@@ -50,6 +50,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import com.app.payables.ui.InsightsScreen
 import com.app.payables.util.AppNotificationManager
@@ -110,13 +114,31 @@ class MainActivity : ComponentActivity() {
                     AppThemeChoice.entries.firstOrNull { it.name == saved } ?: AppThemeChoice.System
                 )
             }
+            var useDynamicColor by remember {
+                mutableStateOf(settingsManager.isDynamicColorEnabled())
+            }
+            var paletteRefreshNonce by remember { mutableIntStateOf(0) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        paletteRefreshNonce++
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
             val useDarkTheme = when (themeChoice) {
                 AppThemeChoice.Light -> false
                 AppThemeChoice.Dark -> true
                 AppThemeChoice.System -> isSystemInDarkTheme()
             }
 
-            AppTheme(darkTheme = useDarkTheme) {
+            AppTheme(
+                darkTheme = useDarkTheme,
+                useDynamicColor = useDynamicColor,
+                paletteRefreshKey = paletteRefreshNonce
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -230,6 +252,12 @@ class MainActivity : ComponentActivity() {
                                     onSelectTheme = { choice ->
                                         themeChoice = choice
                                         settingsManager.setAppTheme(choice.name)
+                                        WidgetUtils.notifyAllWidgetsUpdated(activity)
+                                    },
+                                    useDynamicColor = useDynamicColor,
+                                    onToggleDynamicColor = { enabled ->
+                                        useDynamicColor = enabled
+                                        settingsManager.setUseDynamicColor(enabled)
                                         WidgetUtils.notifyAllWidgetsUpdated(activity)
                                     }
                                 )

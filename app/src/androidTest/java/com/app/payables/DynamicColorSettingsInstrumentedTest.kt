@@ -1,0 +1,132 @@
+package com.app.payables
+
+import android.content.Context
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.graphics.toArgb
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.app.payables.theme.DarkColors
+import com.app.payables.theme.LightColors
+import com.app.payables.theme.resolveAppColorScheme
+import com.app.payables.util.SettingsManager
+import com.app.payables.widget.WidgetUtils
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DynamicColorSettingsInstrumentedTest {
+
+    private val context: Context
+        get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun settingsManager_persistsDynamicColorPreference() {
+        val settings = SettingsManager(context)
+        val original = settings.isDynamicColorEnabled()
+        try {
+            settings.setUseDynamicColor(false)
+            assertFalse(SettingsManager(context).isDynamicColorEnabled())
+
+            settings.setUseDynamicColor(true)
+            assertTrue(SettingsManager(context).isDynamicColorEnabled())
+        } finally {
+            settings.setUseDynamicColor(original)
+        }
+    }
+
+    @Test
+    fun resolveAppColorScheme_matchesSystemDynamicOrStaticFallback() {
+        val expectedLightDynamic = dynamicLightColorScheme(context)
+        val expectedDarkDynamic = dynamicDarkColorScheme(context)
+
+        assertColorSchemeEquals(
+            expectedLightDynamic,
+            resolveAppColorScheme(context, darkTheme = false, useDynamicColor = true)
+        )
+        assertColorSchemeEquals(
+            expectedDarkDynamic,
+            resolveAppColorScheme(context, darkTheme = true, useDynamicColor = true)
+        )
+        assertColorSchemeEquals(
+            LightColors,
+            resolveAppColorScheme(context, darkTheme = false, useDynamicColor = false)
+        )
+        assertColorSchemeEquals(
+            DarkColors,
+            resolveAppColorScheme(context, darkTheme = true, useDynamicColor = false)
+        )
+    }
+
+    private fun assertColorSchemeEquals(expected: ColorScheme, actual: ColorScheme) {
+        assertEquals(expected.primary, actual.primary)
+        assertEquals(expected.onPrimary, actual.onPrimary)
+        assertEquals(expected.primaryContainer, actual.primaryContainer)
+        assertEquals(expected.onPrimaryContainer, actual.onPrimaryContainer)
+        assertEquals(expected.inversePrimary, actual.inversePrimary)
+        assertEquals(expected.secondary, actual.secondary)
+        assertEquals(expected.onSecondary, actual.onSecondary)
+        assertEquals(expected.secondaryContainer, actual.secondaryContainer)
+        assertEquals(expected.onSecondaryContainer, actual.onSecondaryContainer)
+        assertEquals(expected.tertiary, actual.tertiary)
+        assertEquals(expected.onTertiary, actual.onTertiary)
+        assertEquals(expected.tertiaryContainer, actual.tertiaryContainer)
+        assertEquals(expected.onTertiaryContainer, actual.onTertiaryContainer)
+        assertEquals(expected.background, actual.background)
+        assertEquals(expected.onBackground, actual.onBackground)
+        assertEquals(expected.surface, actual.surface)
+        assertEquals(expected.onSurface, actual.onSurface)
+        assertEquals(expected.surfaceVariant, actual.surfaceVariant)
+        assertEquals(expected.onSurfaceVariant, actual.onSurfaceVariant)
+        assertEquals(expected.surfaceContainer, actual.surfaceContainer)
+        assertEquals(expected.surfaceContainerHigh, actual.surfaceContainerHigh)
+        assertEquals(expected.outline, actual.outline)
+        assertEquals(expected.error, actual.error)
+        assertEquals(expected.errorContainer, actual.errorContainer)
+    }
+
+    @Test
+    fun widgetUtils_tracksActiveColorSchemeWhenUncustomized() {
+        val settings = SettingsManager(context)
+        val originalDynamic = settings.isDynamicColorEnabled()
+        val originalTheme = settings.getAppTheme()
+        val hadBg = settings.hasWidgetBackgroundColor()
+        val originalBg = settings.getWidgetBackgroundColor()
+        val hadText = settings.hasWidgetTextColor()
+        val originalText = settings.getWidgetTextColor()
+
+        try {
+            settings.clearWidgetCustomization()
+            settings.setAppTheme("Light")
+
+            settings.setUseDynamicColor(false)
+            assertEquals(
+                LightColors.primaryContainer.toArgb(),
+                WidgetUtils.getResolvedBackgroundColor(context, settings)
+            )
+            assertEquals(
+                LightColors.onSurface.toArgb(),
+                WidgetUtils.getResolvedTextColor(context, settings)
+            )
+
+            settings.setUseDynamicColor(true)
+            assertEquals(
+                dynamicLightColorScheme(context).primaryContainer.toArgb(),
+                WidgetUtils.getResolvedBackgroundColor(context, settings)
+            )
+            assertEquals(
+                dynamicLightColorScheme(context).onSurface.toArgb(),
+                WidgetUtils.getResolvedTextColor(context, settings)
+            )
+        } finally {
+            settings.setUseDynamicColor(originalDynamic)
+            settings.setAppTheme(originalTheme)
+            if (hadBg) settings.setWidgetBackgroundColor(originalBg)
+            if (hadText) settings.setWidgetTextColor(originalText)
+        }
+    }
+}
