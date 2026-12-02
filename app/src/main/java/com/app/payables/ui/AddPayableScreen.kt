@@ -3,6 +3,7 @@
 package com.app.payables.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
@@ -12,15 +13,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -36,23 +35,24 @@ import com.app.payables.data.CurrencyList
 import com.app.payables.data.Currency
 import com.app.payables.data.CustomPaymentMethod
 import com.app.payables.data.CustomPaymentMethodRepository
+import com.app.payables.data.Payable
 import com.app.payables.theme.*
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.platform.LocalContext
-import com.app.payables.util.isColorBright
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.InputValidator
 import androidx.core.graphics.toColorInt
+import kotlin.math.roundToInt
 // Screen state for transitions
 private enum class AddPayableScreenState {
     Main, CustomIcons, CustomColor, CustomPaymentMethod
@@ -62,7 +62,7 @@ private enum class AddPayableScreenState {
 @Composable
 fun AddPayableScreen(
     onBack: () -> Unit = {},
-    onSave: () -> Unit = {},
+    onSave: (Payable?) -> Unit = {},
     payableRepository: com.app.payables.data.PayableRepository? = null,
     categoryRepository: com.app.payables.data.CategoryRepository? = null,
     customPaymentMethodRepository: CustomPaymentMethodRepository? = null,
@@ -70,27 +70,28 @@ fun AddPayableScreen(
 ) {
     val dims = LocalAppDimensions.current
 
-    val isDarkTheme = isSystemInDarkTheme()
-    val defaultHeaderColor = if (isDarkTheme) Color(0xFF26272e) else Color(0xFFf0eff7)
+    val isDarkTheme = LocalIsDarkTheme.current
+    val defaultHeaderColor = defaultPayableHeaderColor(isDarkTheme)
 
     val context = LocalContext.current
     val settingsManager = remember { SettingsManager(context) }
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fade = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fade)
-    val topBarColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val editKey = editingPayable?.id
+    val titleState = rememberCollapsingTitleState(key = editKey)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val mainScrollState = rememberScrollState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     // Form state
     val dateFormatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
     
     // Pre-populate form fields if editing an existing payable
-    var title by remember { mutableStateOf(TextFieldValue(editingPayable?.name ?: "")) }
-    var amount by remember { mutableStateOf(TextFieldValue(editingPayable?.price ?: "")) }
-    var description by remember { mutableStateOf(TextFieldValue(editingPayable?.planType ?: "")) }
-    var isRecurring by remember { mutableStateOf(editingPayable?.isRecurring ?: true) }
-    var billingDate by remember { 
+    var title by remember(editKey) { mutableStateOf(TextFieldValue(editingPayable?.name ?: "")) }
+    var amount by remember(editKey) { mutableStateOf(TextFieldValue(editingPayable?.price ?: "")) }
+    var description by remember(editKey) {
+        mutableStateOf(TextFieldValue(editingPayable?.let { it.rawDescription ?: it.planType } ?: ""))
+    }
+    var isRecurring by remember(editKey) { mutableStateOf(editingPayable?.isRecurring ?: true) }
+    var billingDate by remember(editKey) { 
         mutableStateOf(
             editingPayable?.let { payable ->
                 // Parse the billing start date from the existing payable
@@ -106,7 +107,7 @@ fun AddPayableScreen(
             } ?: LocalDate.now()
         ) 
     }
-    var endDate by remember { 
+    var endDate by remember(editKey) { 
         mutableStateOf(
             editingPayable?.endDate?.let {
                 try {
@@ -117,26 +118,26 @@ fun AddPayableScreen(
             }
         ) 
     }
-    var showBillingDatePicker by remember { mutableStateOf(false) }
-    var showEndDatePicker by remember { mutableStateOf(false) }
+    var showBillingDatePicker by remember(editKey) { mutableStateOf(false) }
+    var showEndDatePicker by remember(editKey) { mutableStateOf(false) }
     val cycles = listOf("Monthly", "Weekly", "Quarterly", "Yearly")
-    var cycleExpanded by remember { mutableStateOf(false) }
-    var selectedCycle by remember { mutableStateOf(editingPayable?.billingCycle ?: cycles.first()) }
+    var cycleExpanded by remember(editKey) { mutableStateOf(false) }
+    var selectedCycle by remember(editKey) { mutableStateOf(editingPayable?.billingCycle ?: cycles.first()) }
     val currencies = CurrencyList.all
-    var currencyExpanded by remember { mutableStateOf(false) }
-    var selectedCurrency by remember { mutableStateOf(editingPayable?.currency ?: settingsManager.getDefaultCurrency()) }
-    var selectedCategory by remember { mutableStateOf(editingPayable?.category ?: "Not set") }
-    var categoryExpanded by remember { mutableStateOf(false) }
-    var paymentMethod by remember { mutableStateOf(editingPayable?.paymentMethod ?: "Not set") }
-    var paymentExpanded by remember { mutableStateOf(false) }
-    var website by remember { mutableStateOf(TextFieldValue(editingPayable?.website ?: "")) }
-    var notes by remember { mutableStateOf(TextFieldValue(editingPayable?.notes ?: "")) }
-    var selectedIcon by remember { mutableStateOf(editingPayable?.customIconUri?.toUri()) }
-    var selectedColor by remember { mutableStateOf(editingPayable?.backgroundColor ?: defaultHeaderColor) }
-    var tempColor by remember { mutableStateOf(editingPayable?.backgroundColor ?: defaultHeaderColor) }
-    var screenState by remember { mutableStateOf(AddPayableScreenState.Main) }
-    var editingPaymentMethod by remember { mutableStateOf<CustomPaymentMethod?>(null) }
-    var brandColors: List<Color> by remember { 
+    var currencyExpanded by remember(editKey) { mutableStateOf(false) }
+    var selectedCurrency by remember(editKey) { mutableStateOf(editingPayable?.currency ?: settingsManager.getDefaultCurrency()) }
+    var selectedCategory by remember(editKey) { mutableStateOf(editingPayable?.category ?: "Not set") }
+    var categoryExpanded by remember(editKey) { mutableStateOf(false) }
+    var paymentMethod by remember(editKey) { mutableStateOf(editingPayable?.paymentMethod ?: "Not set") }
+    var paymentExpanded by remember(editKey) { mutableStateOf(false) }
+    var website by remember(editKey) { mutableStateOf(TextFieldValue(editingPayable?.website ?: "")) }
+    var notes by remember(editKey) { mutableStateOf(TextFieldValue(editingPayable?.notes ?: "")) }
+    var selectedIcon by remember(editKey) { mutableStateOf(editingPayable?.customIconUri?.toUri()) }
+    var selectedColor by remember(editKey) { mutableStateOf(editingPayable?.backgroundColor ?: defaultHeaderColor) }
+    var tempColor by remember(editKey) { mutableStateOf(editingPayable?.backgroundColor ?: defaultHeaderColor) }
+    var screenState by remember(editKey) { mutableStateOf(AddPayableScreenState.Main) }
+    var editingPaymentMethod by remember(editKey) { mutableStateOf<CustomPaymentMethod?>(null) }
+    var brandColors: List<Color> by remember(editKey) { 
         mutableStateOf(
             editingPayable?.brandColors?.split(",")?.mapNotNull { hex ->
                 try {
@@ -148,7 +149,8 @@ fun AddPayableScreen(
         )
     }
 
-    val canSave = title.text.isNotBlank()
+    var isSaving by remember(editKey) { mutableStateOf(false) }
+    val canSave = title.text.isNotBlank() && !isSaving
     val saveableStateHolder = rememberSaveableStateHolder()
     val coroutineScope = rememberCoroutineScope()
     
@@ -178,22 +180,27 @@ fun AddPayableScreen(
     }
     
     // Validation State
-    var titleError by remember { mutableStateOf<String?>(null) }
-    var amountError by remember { mutableStateOf<String?>(null) }
-    var websiteError by remember { mutableStateOf<String?>(null) }
+    var titleError by remember(editKey) { mutableStateOf<String?>(null) }
+    var amountError by remember(editKey) { mutableStateOf<String?>(null) }
+    var websiteError by remember(editKey) { mutableStateOf<String?>(null) }
 
     // Save payable to database (handles both insert and update)
-    @ComposableTarget(applier = "androidx.compose.ui.UiComposable")
     fun savePayableToDatabase() {
+        if (isSaving) return
+
         // Reset errors
         titleError = null
         amountError = null
         websiteError = null
 
+        val trimmedTitle = title.text.trim()
+        val trimmedAmount = amount.text.trim()
+        val trimmedWebsite = website.text.trim()
+
         // Validate Input
-        val titleResult = InputValidator.validateTitle(title.text)
-        val amountResult = InputValidator.validateAmount(amount.text)
-        val websiteResult = InputValidator.validateUrl(website.text)
+        val titleResult = InputValidator.validateTitle(trimmedTitle)
+        val amountResult = InputValidator.validateAmount(trimmedAmount)
+        val websiteResult = InputValidator.validateUrl(trimmedWebsite)
 
         if (!titleResult.successful) {
             titleError = titleResult.errorMessage
@@ -206,130 +213,161 @@ fun AddPayableScreen(
         }
 
         if (!titleResult.successful || !amountResult.successful || !websiteResult.successful) {
+            val scrollTarget = if (titleResult.successful && amountResult.successful) {
+                mainScrollState.maxValue
+            } else {
+                0
+            }
+            val firstError = titleError ?: amountError ?: websiteError ?: "Please check the highlighted fields"
+            coroutineScope.launch {
+                mainScrollState.animateScrollTo(scrollTarget)
+                snackbarHostState.showSnackbar(firstError)
+            }
             return
         }
 
         if (payableRepository != null) {
+            isSaving = true
             coroutineScope.launch {
                 try {
-                    // Handle both custom icons (URIs) and default Material Icons
-                    val iconName = "Payment" // Always use default for now since we have customIconUri
+                    val iconName = editingPayable?.iconName ?: "Payment"
                     val customIconUri = selectedIcon?.toString() // Convert Uri to String for storage
-                    
-                    // Fetch exchange rate data for currency conversion
+
                     val mainCurrency = settingsManager.getDefaultCurrency()
                     var savedMainCurrency: String? = null
                     var savedExchangeRate: Double? = null
                     var savedConvertedPrice: Double? = null
-                    
-                    // Only calculate conversion if payable currency differs from main currency
-                    if (selectedCurrency != mainCurrency) {
+
+                    val app = context.applicationContext as? com.app.payables.PayablesApplication
+                    val currencyExchangeRepository = app?.currencyExchangeRepository
+
+                    // Convert immediately using locally cached rates so DB persistence never waits on network I/O
+                    if (selectedCurrency != mainCurrency && currencyExchangeRepository != null) {
                         try {
-                            val app = context.applicationContext as? com.app.payables.PayablesApplication
-                            val currencyExchangeRepository = app?.currencyExchangeRepository
-                            if (currencyExchangeRepository != null) {
-                                // Ensure rates are updated
-                                currencyExchangeRepository.ensureRatesUpdated(mainCurrency)
-                                
-                                // Get the rate for the payable's currency
-                                val rate = currencyExchangeRepository.getExchangeRate(selectedCurrency, mainCurrency)
-                                if (rate != null) {
-                                    val amountValue = amount.text.trim().toDoubleOrNull() ?: 0.0
-                                    // rate is how many of source currency equals 1 main currency
-                                    // So convertedPrice = amountValue / rate
-                                    savedMainCurrency = mainCurrency
-                                    savedExchangeRate = 1.0 / rate // 1 payable currency = X main currency
-                                    savedConvertedPrice = amountValue / rate
-                                }
+                            val amountValue = trimmedAmount.toDoubleOrNull() ?: 0.0
+                            val cachedConversion = currencyExchangeRepository.getCachedConversion(
+                                amount = amountValue,
+                                fromCurrency = selectedCurrency,
+                                mainCurrency = mainCurrency
+                            )
+                            if (cachedConversion != null) {
+                                savedMainCurrency = mainCurrency
+                                savedExchangeRate = cachedConversion.displayRate
+                                savedConvertedPrice = cachedConversion.convertedPrice
                             }
                         } catch (e: Exception) {
-                            // If exchange rate fetch fails, continue without it
-                            android.util.Log.e("AddPayableScreen", "Failed to fetch exchange rate", e)
+                            android.util.Log.e("AddPayableScreen", "Failed to compute cached conversion", e)
                         }
                     }
-                    
-                    if (editingPayable != null) {
-                        // Update existing payable
-                        val updatedPayable = com.app.payables.data.Payable.create(
-                            id = editingPayable.id, // Use existing ID
-                            title = title.text.trim(),
-                            amount = amount.text.trim(),
-                            description = description.text.trim(),
-                            isRecurring = isRecurring,
-                            billingDate = billingDate,
-                            endDate = if (isRecurring) endDate else null,
-                            billingCycle = selectedCycle,
-                            currency = selectedCurrency,
-                            category = selectedCategory,
-                            paymentMethod = paymentMethod,
-                            website = website.text.trim(),
-                            notes = notes.text.trim(),
-                            iconName = iconName,
-                            customIconUri = customIconUri,
-                            color = selectedColor,
-                            iconColor = tempColor,
-                            isPaused = editingPayable.isPaused,
-                            pausedAtMillis = editingPayable.pausedAtMillis,
-                            isFinished = editingPayable.isFinished,
-                            finishedAtMillis = editingPayable.finishedAtMillis,
-                            createdAt = if (editingPayable.createdAt > 0L) editingPayable.createdAt else System.currentTimeMillis(),
-                            savedMainCurrency = savedMainCurrency,
-                            savedExchangeRate = savedExchangeRate,
-                            savedConvertedPrice = savedConvertedPrice,
-                            brandColors = if (brandColors.isNotEmpty()) {
-                                brandColors.joinToString(",") { color: Color ->
-                                    "#%02X%02X%02X".format(
-                                        (color.red * 255).toInt(),
-                                        (color.green * 255).toInt(),
-                                        (color.blue * 255).toInt()
-                                    )
-                                }
-                            } else null
-                        )
-                        payableRepository.updatePayable(updatedPayable)
-                    } else {
-                        // Insert new payable
-                        payableRepository.insertPayable(
-                            id = java.util.UUID.randomUUID().toString(),
-                            title = title.text.trim(),
-                            amount = amount.text.trim(),
-                            description = description.text.trim(),
-                            isRecurring = isRecurring,
-                            billingDate = billingDate,
-                            endDate = if (isRecurring) endDate else null,
-                            billingCycle = selectedCycle,
-                            currency = selectedCurrency,
-                            category = selectedCategory,
-                            paymentMethod = paymentMethod,
-                            website = website.text.trim(),
-                            notes = notes.text.trim(),
-                            iconName = iconName,
-                            customIconUri = customIconUri,
-                            color = selectedColor,
-                            iconColor = tempColor,
-                            categoryRepository = categoryRepository,
-                            savedMainCurrency = savedMainCurrency,
-                            savedExchangeRate = savedExchangeRate,
-                            savedConvertedPrice = savedConvertedPrice,
-                            brandColors = if (brandColors.isNotEmpty()) {
-                                brandColors.joinToString(",") { color: Color ->
-                                    "#%02X%02X%02X".format(
-                                        (color.red * 255).toInt(),
-                                        (color.green * 255).toInt(),
-                                        (color.blue * 255).toInt()
-                                    )
-                                }
-                            } else null
-                        )
+
+                    val brandColorsStr = if (brandColors.isNotEmpty()) {
+                        brandColors.joinToString(",") { color: Color ->
+                            "#%02X%02X%02X".format(
+                                (color.red * 255f).roundToInt().coerceIn(0, 255),
+                                (color.green * 255f).roundToInt().coerceIn(0, 255),
+                                (color.blue * 255f).roundToInt().coerceIn(0, 255)
+                            )
+                        }
+                    } else null
+
+                    val persistedPayable = withContext(NonCancellable) {
+                        if (editingPayable != null) {
+                            val updatedPayable = Payable.create(
+                                id = editingPayable.id, // Use existing ID
+                                title = trimmedTitle,
+                                amount = trimmedAmount,
+                                description = description.text.trim(),
+                                isRecurring = isRecurring,
+                                billingDate = billingDate,
+                                endDate = if (isRecurring) endDate else null,
+                                billingCycle = selectedCycle,
+                                currency = selectedCurrency,
+                                category = selectedCategory,
+                                paymentMethod = paymentMethod,
+                                website = trimmedWebsite,
+                                notes = notes.text.trim(),
+                                iconName = iconName,
+                                customIconUri = customIconUri,
+                                color = selectedColor,
+                                iconColor = tempColor,
+                                isPaused = editingPayable.isPaused,
+                                pausedAtMillis = editingPayable.pausedAtMillis,
+                                isFinished = editingPayable.isFinished,
+                                finishedAtMillis = editingPayable.finishedAtMillis,
+                                createdAt = if (editingPayable.createdAt > 0L) editingPayable.createdAt else System.currentTimeMillis(),
+                                savedMainCurrency = savedMainCurrency,
+                                savedExchangeRate = savedExchangeRate,
+                                savedConvertedPrice = savedConvertedPrice,
+                                brandColors = brandColorsStr
+                            )
+                            payableRepository.updatePayable(updatedPayable)
+                        } else {
+                            payableRepository.insertPayable(
+                                id = java.util.UUID.randomUUID().toString(),
+                                title = trimmedTitle,
+                                amount = trimmedAmount,
+                                description = description.text.trim(),
+                                isRecurring = isRecurring,
+                                billingDate = billingDate,
+                                endDate = if (isRecurring) endDate else null,
+                                billingCycle = selectedCycle,
+                                currency = selectedCurrency,
+                                category = selectedCategory,
+                                paymentMethod = paymentMethod,
+                                website = trimmedWebsite,
+                                notes = notes.text.trim(),
+                                iconName = iconName,
+                                customIconUri = customIconUri,
+                                color = selectedColor,
+                                iconColor = tempColor,
+                                categoryRepository = categoryRepository,
+                                savedMainCurrency = savedMainCurrency,
+                                savedExchangeRate = savedExchangeRate,
+                                savedConvertedPrice = savedConvertedPrice,
+                                brandColors = brandColorsStr
+                            )
+                        }
                     }
-                    onSave() // Call the callback after successful save
-                } catch (_: Exception) {
-                    // Handle error - in a real app you might show a snack bar or dialog
+
+                    // Refresh stale exchange rates in background without delaying Save navigation
+                    if (selectedCurrency != mainCurrency && currencyExchangeRepository != null) {
+                        val amountValue = trimmedAmount.toDoubleOrNull() ?: 0.0
+                        app.applicationScope.launch {
+                            try {
+                                if (currencyExchangeRepository.ensureRatesUpdated(mainCurrency)) {
+                                    val refreshed = currencyExchangeRepository.getCachedConversion(
+                                        amount = amountValue,
+                                        fromCurrency = selectedCurrency,
+                                        mainCurrency = mainCurrency
+                                    )
+                                    if (refreshed != null &&
+                                        (refreshed.convertedPrice != savedConvertedPrice || savedMainCurrency != mainCurrency)
+                                    ) {
+                                        payableRepository.updatePayableConversion(
+                                            id = persistedPayable.id,
+                                            mainCurrency = mainCurrency,
+                                            exchangeRate = refreshed.displayRate,
+                                            convertedPrice = refreshed.convertedPrice
+                                        )
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                android.util.Log.w("AddPayableScreen", "Background exchange rate refresh failed", e)
+                            }
+                        }
+                    }
+
+                    isSaving = false
+                    onSave(persistedPayable) // Call the callback after successful save
+                } catch (e: Exception) {
+                    android.util.Log.e("AddPayableScreen", "Failed to save payable", e)
+                    isSaving = false
+                    snackbarHostState.showSnackbar("Failed to save payable. Please try again.")
                 }
             }
         } else {
             // If no repository, just call the callback (for preview/testing)
-            onSave()
+            onSave(null)
         }
     }
 
@@ -338,16 +376,14 @@ fun AddPayableScreen(
 
     AnimatedContent(
         targetState = screenState,
-        transitionSpec = AppTransitions.materialSharedAxisHorizontal(
-            isForward = { initial, target -> 
+        transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
+            isForward = { initial, target ->
                 when {
                     initial == AddPayableScreenState.Main && target != AddPayableScreenState.Main -> true
                     initial != AddPayableScreenState.Main && target == AddPayableScreenState.Main -> false
                     else -> true
                 }
             },
-            distanceFraction = 0.22f,
-            clip = true
         ),
         contentKey = { it },
         modifier = Modifier.fillMaxSize()
@@ -356,26 +392,38 @@ fun AddPayableScreen(
             when (state) {
                 AddPayableScreenState.Main -> MainAddPayableContent(
                     dims = dims,
-                    topBarAlpha = topBarAlpha,
-                    topBarColor = topBarColor,
+                    topBarAlpha = titleState.topBarAlpha,
                     scrollBehavior = scrollBehavior,
+                    scrollState = mainScrollState,
+                    snackbarHostState = snackbarHostState,
                     onBack = onBack,
                     onSave = ::savePayableToDatabase,
                     canSave = canSave,
+                    isSaving = isSaving,
                     isEditMode = editingPayable != null,
-                    onTitleYUpdate = { y -> if (titleInitialY == null) titleInitialY = y; titleWindowY = y },
+                    onTitleYUpdate = titleState.onWindowYChanged,
                     title = title,
-                    onTitleChange = { title = it },
+                    onTitleChange = {
+                        title = it
+                        if (titleError != null) titleError = null
+                    },
                     amount = amount,
                     onAmountChange = { newValue ->
-                        val filtered = newValue.text.filter { it.isDigit() || it == '.' }
+                        val normalized = newValue.text.replace(',', '.')
+                        val filtered = normalized.filter { it.isDigit() || it == '.' }
                         val parts = filtered.split('.')
                         val cleanText = if (parts.size > 2) {
-                            parts.take(2).joinToString(".")
+                            parts[0] + "." + parts.drop(1).joinToString("")
                         } else {
                             filtered
                         }
-                        amount = TextFieldValue(cleanText, selection = TextRange(cleanText.length))
+                        val cursor = if (cleanText == normalized) {
+                            newValue.selection.end.coerceIn(0, cleanText.length)
+                        } else {
+                            cleanText.length
+                        }
+                        amount = TextFieldValue(cleanText, selection = TextRange(cursor))
+                        if (amountError != null) amountError = null
                     },
                     description = description,
                     onDescriptionChange = { description = it },
@@ -408,6 +456,7 @@ fun AddPayableScreen(
                     onPaymentSelect = { selected ->
                         // If user selects "Custom", open the custom payment method screen
                         if (selected == "Custom") {
+                            editingPaymentMethod = null
                             screenState = AddPayableScreenState.CustomPaymentMethod
                         } else {
                             paymentMethod = selected
@@ -437,7 +486,10 @@ fun AddPayableScreen(
                         screenState = AddPayableScreenState.CustomPaymentMethod
                     },
                     website = website,
-                    onWebsiteChange = { website = it },
+                    onWebsiteChange = {
+                        website = it
+                        if (websiteError != null) websiteError = null
+                    },
                     notes = notes,
                     onNotesChange = { notes = it },
                     titleError = titleError,
@@ -462,7 +514,7 @@ fun AddPayableScreen(
                 
                 AddPayableScreenState.CustomColor -> {
                     val selectedCurrencyData = currencies.find { it.code == selectedCurrency }
-                    val currencySymbol = selectedCurrencyData?.symbol ?: "€"
+                    val currencySymbol = selectedCurrencyData?.symbol ?: selectedCurrency
                     CustomColorScreen(
                         onBack = { 
                             selectedColor = tempColor
@@ -476,7 +528,12 @@ fun AddPayableScreen(
                         previewTitle = title.text.ifBlank { if (editingPayable != null) "Edit Payable" else "New Payable" },
                         previewAmount = "$currencySymbol ${amount.text.ifEmpty { "0.00" }}",
                         previewSubtitle = description.text.ifBlank { "No description" },
-                        previewBadge = "Due ${formatBillingDateRelative(billingDate, selectedCycle)}",
+                        previewBadge = formatBillingDateBadge(
+                            billingDate = billingDate,
+                            cycle = selectedCycle,
+                            isRecurring = isRecurring,
+                            endDate = if (isRecurring) endDate else null
+                        ),
                         previewIcon = selectedIcon
                     )
                 }
@@ -486,12 +543,18 @@ fun AddPayableScreen(
                     onSave = { customPaymentMethod ->
                         // Add the custom payment method to the payment method value
                         paymentMethod = customPaymentMethod.name
+                        editingPaymentMethod = null
                         screenState = AddPayableScreenState.Main
                     },
                     onCancel = {
+                        editingPaymentMethod = null
                         screenState = AddPayableScreenState.Main
                     },
                     onDelete = {
+                        if (paymentMethod == editingPaymentMethod?.name) {
+                            paymentMethod = "Not set"
+                        }
+                        editingPaymentMethod = null
                         screenState = AddPayableScreenState.Main
                     },
                     editingPaymentMethod = editingPaymentMethod
@@ -530,7 +593,10 @@ fun AddPayableScreen(
                     TopAppBar(
                         title = { Text("Select Billing Date") },
                         navigationIcon = {
-                            IconButton(onClick = { showBillingDatePicker = false }) {
+                            IconButton(
+                                onClick = { showBillingDatePicker = false },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
                                 Icon(Icons.Filled.Close, contentDescription = "Close")
                             }
                         },
@@ -541,7 +607,8 @@ fun AddPayableScreen(
                                         billingDate = LocalDate.ofEpochDay(millis / com.app.payables.data.Payable.MILLIS_PER_DAY)
                                     }
                                     showBillingDatePicker = false
-                                }
+                                },
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Text("Save")
                             }
@@ -570,7 +637,10 @@ fun AddPayableScreen(
                     TopAppBar(
                         title = { Text("Select End Date") },
                         navigationIcon = {
-                            IconButton(onClick = { showEndDatePicker = false }) {
+                            IconButton(
+                                onClick = { showEndDatePicker = false },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
                                 Icon(Icons.Filled.Close, contentDescription = "Close")
                             }
                         },
@@ -581,7 +651,8 @@ fun AddPayableScreen(
                                         endDate = LocalDate.ofEpochDay(millis / com.app.payables.data.Payable.MILLIS_PER_DAY)
                                     }
                                     showEndDatePicker = false
-                                }
+                                },
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Text("Save")
                             }
@@ -603,11 +674,13 @@ fun AddPayableScreen(
 private fun MainAddPayableContent(
     dims: AppDimensions,
     topBarAlpha: Float,
-    topBarColor: Color,
     scrollBehavior: TopAppBarScrollBehavior,
+    scrollState: ScrollState,
+    snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onSave: () -> Unit,
     canSave: Boolean,
+    isSaving: Boolean = false,
     isEditMode: Boolean = false,
     onTitleYUpdate: (Int) -> Unit,
     title: TextFieldValue,
@@ -666,20 +739,31 @@ private fun MainAddPayableContent(
     
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
+            AppCollapsingTopBar(
+                title = if (isEditMode) "Edit Payable" else "New Payable",
+                topBarAlpha = topBarAlpha,
                 scrollBehavior = scrollBehavior,
-                title = { Text(if (isEditMode) "Edit Payable" else "New Payable", modifier = Modifier.graphicsLayer(alpha = topBarAlpha)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
-                actions = { TextButton(onClick = onSave, enabled = canSave) { Text("Save") } },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarColor,
-                    scrolledContainerColor = topBarColor
-                )
+                onBack = onBack,
+                actions = {
+                    TextButton(
+                        onClick = onSave,
+                        enabled = canSave,
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        if (isSaving) {
+                            AppLoadingIndicator(
+                                modifier = Modifier.size(dims.iconSizes.md),
+                            )
+                        } else {
+                            Text("Save")
+                        }
+                    }
+                },
             )
         }
     ) { paddingValues ->
-        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -692,12 +776,17 @@ private fun MainAddPayableContent(
 
             // Header card similar to screenshot
             val selectedCurrencyData = currencies.find { it.code == selectedCurrency }
-            val currencySymbol = selectedCurrencyData?.symbol ?: "€"
+            val currencySymbol = selectedCurrencyData?.symbol ?: selectedCurrency
             HeaderCard(
                 title = title.text.ifBlank { if (isEditMode) "Edit Payable" else "New Payable" },
                 amountLabel = "$currencySymbol ${amount.text.ifEmpty { "0.00" }}",
                 subtitle = description.text.ifBlank { "No description" },
-                badge = "Due ${formatBillingDateRelative(billingDate, selectedCycle)}",
+                badge = formatBillingDateBadge(
+                    billingDate = billingDate,
+                    cycle = selectedCycle,
+                    isRecurring = isRecurring,
+                    endDate = if (isRecurring) endDate else null
+                ),
                 customIcon = selectedIcon,
                 backgroundColor = if (screenState == AddPayableScreenState.CustomColor) tempColor else selectedColor
             )
@@ -714,6 +803,7 @@ private fun MainAddPayableContent(
                 label = { Text("Title") },
                 leadingIcon = { Icon(Icons.Filled.TextFields, contentDescription = null) },
                 singleLine = true,
+                shape = MaterialTheme.shapes.large,
                 isError = titleError != null,
                 supportingText = titleError?.let { { Text(it) } }
             )
@@ -727,6 +817,7 @@ private fun MainAddPayableContent(
                     label = { Text("Amount") },
                     leadingIcon = { Text(currencySymbol) },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.large,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = amountError != null,
                     supportingText = amountError?.let { { Text(it) } }
@@ -747,40 +838,31 @@ private fun MainAddPayableContent(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Plan Details") },
                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
-                singleLine = true
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
             )
 
             Spacer(Modifier.height(dims.spacing.section))
 
-            // Recurring toggle
-            SingleChoiceSegmentedButtonRow(
+            // Recurring toggle (M3 Expressive Connected ButtonGroup)
+            AppConnectedButtonGroup(
+                options = listOf(true, false),
+                selectedOption = isRecurring,
+                onOptionSelected = onRecurringChange,
+                label = { recurring -> if (recurring) "Recurring" else "One time" },
+                leadingIcon = { recurring, _ ->
+                    Icon(
+                        imageVector = if (recurring) Icons.Filled.Repeat else Icons.Filled.Event,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(FilledTonalToggleButtonDefaults.IconSize),
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                SegmentedButton(
-                    selected = isRecurring,
-                    onClick = { onRecurringChange(true) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(active = isRecurring) {
-                            Icon(Icons.Filled.Repeat, contentDescription = null)
-                        }
-                    },
-                    label = { Text("Recurring") }
-                )
-                SegmentedButton(
-                    selected = !isRecurring,
-                    onClick = { onRecurringChange(false) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(active = !isRecurring) {
-                            Icon(Icons.Filled.Event, contentDescription = null)
-                        }
-                    },
-                    label = { Text("One time") }
-                )
-            }
+                    .height(52.dp),
+            )
 
             Spacer(Modifier.height(dims.spacing.section))
 
@@ -792,8 +874,12 @@ private fun MainAddPayableContent(
                 readOnly = true,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Billing Date") },
+                shape = MaterialTheme.shapes.large,
                 trailingIcon = {
-                    IconButton(onClick = onShowBillingDatePicker) {
+                    IconButton(
+                        onClick = onShowBillingDatePicker,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
                         Icon(Icons.Filled.Event, contentDescription = "Select date")
                     }
                 }
@@ -806,14 +892,21 @@ private fun MainAddPayableContent(
                     readOnly = true,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("End Date (Optional)") },
+                    shape = MaterialTheme.shapes.large,
                     trailingIcon = {
                         Row {
                             if (endDate != null) {
-                                IconButton(onClick = { onEndDateChange(null) }) {
+                                IconButton(
+                                    onClick = { onEndDateChange(null) },
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
                                     Icon(Icons.Filled.Close, contentDescription = "Clear")
                                 }
                             }
-                            IconButton(onClick = onShowEndDatePicker) {
+                            IconButton(
+                                onClick = onShowEndDatePicker,
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
                                 Icon(Icons.Filled.Event, contentDescription = "Select date")
                             }
                         }
@@ -887,16 +980,10 @@ private fun MainAddPayableContent(
                 isFirst = true,
                 isLast = false,
                 iconContainerColor = selectedColor,
-                iconTint = if (isColorBright(selectedColor)) Color.Black else Color.White,
+                iconTint = contrastColorsFor(selectedColor).iconTint,
                 additionalContent = {
                     // Use brand colors if available, otherwise use default colors
-                    val defaultColors = listOf(
-                        Color(0xFF2196F3), // Blue
-                        Color(0xFFF44336), // Red
-                        Color(0xFF4CAF50), // Green
-                        Color(0xFFFFFFFF), // White
-                        Color(0xFF000000)  // Black
-                    )
+                    val defaultColors = DefaultColorPickerPresets.take(5)
                     ColorSwatchesRow(
                         options = if (brandColors.isNotEmpty()) brandColors.take(5) else defaultColors,
                         selected = selectedColor,
@@ -927,6 +1014,7 @@ private fun MainAddPayableContent(
                 leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
                 placeholder = { Text("Website (Optional)") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.large,
                 isError = websiteError != null,
                 supportingText = { websiteError?.let { Text(it) } }
             )
@@ -934,6 +1022,7 @@ private fun MainAddPayableContent(
             OutlinedTextField(
                 value = notes,
                 onValueChange = onNotesChange,
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 140.dp),
@@ -960,67 +1049,50 @@ private fun CustomizationOptionCard(
     additionalContent: (@Composable () -> Unit)? = null,
     selectedIconUri: Uri? = null
 ) {
-    val cornerRadius = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
+    val dims = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
 
-    Card(
+    AppGroupedCard(
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interactionSource),
-        shape = cornerRadius,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interactionSource
+        isFirst = isFirst,
+        isLast = isLast,
+        interactionSource = interactionSource,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card)
+                .padding(dims.spacing.card)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(
-                            iconContainerColor ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.41f),
-                            RoundedCornerShape(16.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selectedIconUri != null) {
-                        var imageModel by remember(selectedIconUri) { mutableStateOf<Any?>(selectedIconUri) }
-                        AsyncImage(
-                            model = imageModel,
-                            contentDescription = "Selected Icon",
-                            onError = {
-                                val currentModel = imageModel.toString()
-                                if (currentModel.contains("/symbol")) {
-                                    imageModel = currentModel.replace("/symbol", "/icon")
-                                } else if (currentModel.contains("/icon")) {
-                                    imageModel = currentModel.replace("/icon", "/logo")
-                                }
-                            },
-                            modifier = Modifier.size(24.dp)
-                        )
-                    } else {
+                if (selectedIconUri != null) {
+                    var imageModel by remember(selectedIconUri) { mutableStateOf<Any?>(selectedIconUri) }
+                    AsyncImage(
+                        model = imageModel,
+                        contentDescription = "Selected Icon",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        onError = {
+                            val currentModel = imageModel.toString()
+                            if (currentModel.contains("/symbol")) {
+                                imageModel = currentModel.replace("/symbol", "/icon")
+                            } else if (currentModel.contains("/icon")) {
+                                imageModel = currentModel.replace("/icon", "/logo")
+                            }
+                        },
+                        modifier = Modifier
+                            .size(dims.iconSizes.badgeContainer)
+                            .clip(RoundedCornerShape(dims.radii.badge))
+                    )
+                } else {
+                    AppIconBadge(
+                        backgroundColor = iconContainerColor ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.41f),
+                    ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(dims.iconSizes.sm),
                             tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1056,12 +1128,7 @@ private fun CustomizationOptionCard(
 
 @Composable
 private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-    )
+    AppSectionHeader(text = text)
 }
 
 @Composable
@@ -1074,15 +1141,16 @@ private fun HeaderCard(
     backgroundColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp)
 ) {
     // Calculate if the background is bright or dark to determine text color
-    val isBackgroundBright = isColorBright(backgroundColor)
-    val textColor = if (isBackgroundBright) Color.Black else Color.White
-    val secondaryTextColor = if (isBackgroundBright) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.7f)
-    val iconTint = if (isBackgroundBright) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.7f)
+    val contrast = contrastColorsFor(backgroundColor)
+    val textColor = contrast.primary
+    val secondaryTextColor = contrast.secondary
+    val iconTint = contrast.secondary
     val dims = LocalAppDimensions.current
+    val dashboardTheme = LocalDashboardTheme.current
     Card(
         modifier = Modifier
             .fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(dashboardTheme.groupTopCornerRadius),
         colors = CardDefaults.cardColors(
             containerColor = backgroundColor
         )
@@ -1106,17 +1174,15 @@ private fun HeaderCard(
                             }
                         },
                         modifier = Modifier
-                            .height(60.dp)
+                            .height(dims.iconSizes.heroBadgeContainer)
                             .widthIn(min = 40.dp, max = 120.dp)
                             .wrapContentWidth()
                     )
                 } else {
                     // Default icon with background container
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
+                    AppIconBadge(
+                        backgroundColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                        size = dims.iconSizes.heroBadgeContainer,
                     ) {
                         Icon(Icons.Filled.Dashboard, contentDescription = null)
                     }
@@ -1125,7 +1191,7 @@ private fun HeaderCard(
                 // Main content column with title, subtitle, and badge
                 Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
                     // Title and subtitle in a column
-                    Text(title, style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.Bold, color = textColor)
+                    Text(title, style = MaterialTheme.typography.titleLargeEmphasized, color = textColor)
 
                     Spacer(Modifier.height(4.dp))
 
@@ -1144,9 +1210,9 @@ private fun HeaderCard(
                 // Amount label on the right
                 Box(
                     modifier = Modifier
-                        .background(textColor.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                        .background(textColor.copy(alpha = 0.16f), MaterialTheme.shapes.medium)
                         .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) { Text(amountLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = textColor) }
+                ) { Text(amountLabel, style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(), color = textColor) }
             }
         }
     }
@@ -1171,7 +1237,10 @@ private fun ExposedDropdownField(
             value = value,
             onValueChange = {},
             readOnly = true,
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            modifier = Modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             leadingIcon = leadingIcon
@@ -1239,7 +1308,10 @@ private fun CurrencyDropdownField(
             value = selectedCurrency,
             onValueChange = {},
             readOnly = true,
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            modifier = Modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
             label = { Text("Currency") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
         )
@@ -1270,6 +1342,7 @@ private fun ColorSwatchesRow(
     onSelect: (Color) -> Unit,
     onOpenCustom: (() -> Unit)? = null
 ) {
+    val dims = LocalAppDimensions.current
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         options.forEach { option ->
             val border = if (option == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
@@ -1277,8 +1350,8 @@ private fun ColorSwatchesRow(
             
             Surface(
                 onClick = { onSelect(option) },
-                modifier = Modifier.size(36.dp),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.size(dims.cardDimensions.swatchSize),
+                shape = RoundedCornerShape(dims.radii.swatch),
                 color = option,
                 border = BorderStroke(width = 2.dp, color = border),
                 interactionSource = interactionSource
@@ -1291,8 +1364,8 @@ private fun ColorSwatchesRow(
             val interactionSource = remember { MutableInteractionSource() }
             Surface(
                 onClick = onOpenCustom,
-                modifier = Modifier.size(36.dp),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.size(dims.cardDimensions.swatchSize),
+                shape = RoundedCornerShape(dims.radii.swatch),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 border = BorderStroke(width = 2.dp, color = MaterialTheme.colorScheme.primary),
                 interactionSource = interactionSource
@@ -1308,54 +1381,21 @@ private fun ColorSwatchesRow(
     }
 }
 
-// Helper function to format billing date as relative time (like PayableScreen)
-private fun formatBillingDateRelative(billingDate: LocalDate, cycle: String = "Monthly"): String {
-    // Calculate the next due date based on the billing cycle (same logic as in Payable.kt)
-    val nextDueDate = calculateNextDueDateForAddPayable(billingDate, cycle)
-    
-    val today = LocalDate.now()
-    val tomorrow = today.plusDays(1)
-    val daysDifference = ChronoUnit.DAYS.between(today, nextDueDate)
-    val weeksDifference = ChronoUnit.WEEKS.between(today, nextDueDate)
-    val monthsDifference = ChronoUnit.MONTHS.between(today, nextDueDate)
-    val yearsDifference = ChronoUnit.YEARS.between(today, nextDueDate)
-    
-    return when {
-        nextDueDate.isEqual(today) -> "Today"
-        nextDueDate.isEqual(tomorrow) -> "Tomorrow"
-        daysDifference <= 6 -> "in $daysDifference days"
-        weeksDifference == 1L -> "in 1 week"
-        weeksDifference in 2..3 -> "in $weeksDifference weeks"
-        monthsDifference == 1L -> "in 1 month"
-        monthsDifference in 2..11 -> "in $monthsDifference months"
-        yearsDifference == 1L -> "in 1 year"
-        yearsDifference > 1 -> "in $yearsDifference years"
-        else -> "in $daysDifference days" // Fallback for edge cases
-    }
-}
-
-// Calculate next due date based on billing cycle (mirrors Payable.kt logic)
-private fun calculateNextDueDateForAddPayable(billingDate: LocalDate, cycle: String): LocalDate {
-    val today = LocalDate.now()
-    var nextDue = billingDate
-    
-    // If the billing date is in the future, return it as-is
-    if (billingDate.isAfter(today)) {
-        return billingDate
-    }
-    
-    // Calculate the next occurrence based on cycle
-    while (nextDue <= today) {
-        nextDue = when (cycle.lowercase()) {
-            "weekly" -> nextDue.plusWeeks(1)
-            "monthly" -> nextDue.plusMonths(1)
-            "quarterly" -> nextDue.plusMonths(3)
-            "yearly" -> nextDue.plusYears(1)
-            else -> nextDue.plusMonths(1) // Default to monthly
-        }
-    }
-    
-    return nextDue
+// Helper function to format header card due badge identically to PayableScreen
+private fun formatBillingDateBadge(
+    billingDate: LocalDate,
+    cycle: String = "Monthly",
+    isRecurring: Boolean = true,
+    endDate: LocalDate? = null
+): String {
+    val nextDueDate = Payable.resolveDisplayDueDate(
+        billingDate = billingDate,
+        cycle = cycle,
+        isRecurring = isRecurring,
+        endDate = endDate
+    )
+    val formatted = Payable.formatDueDate(nextDueDate)
+    return if (formatted == "Overdue") "Overdue" else "Due ${formatted.replaceFirstChar { it.lowercase() }}"
 }
 
 @Preview(showBackground = true, heightDp = 1720)

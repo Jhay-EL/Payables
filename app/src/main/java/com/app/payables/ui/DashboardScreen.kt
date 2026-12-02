@@ -7,6 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,11 +23,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.*
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -40,18 +45,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.zIndex
 import com.app.payables.theme.*
 import androidx.activity.compose.BackHandler
 import java.util.UUID
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.core.content.edit
 import com.app.payables.PayablesApplication
 import androidx.compose.runtime.collectAsState
@@ -128,7 +136,9 @@ fun DashboardScreen(
     var showAddPayableFullScreen by remember { mutableStateOf(false) }
     var showPayablesFullScreen by remember { mutableStateOf(false) }
     var showViewPayableFullScreen by remember { mutableStateOf(false) }
-    var selectedPayable by remember { mutableStateOf<PayableItemData?>(null) }
+    var selectedPayableId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingSavedPayables = remember { mutableStateMapOf<String, com.app.payables.data.Payable>() }
+    val pendingDeletedPayableIds = remember { mutableStateListOf<String>() }
     var selectedPayableFilter by remember { mutableStateOf<PayableFilter>(PayableFilter.All) }
     
     // Double-back to exit functionality
@@ -154,7 +164,8 @@ fun DashboardScreen(
             intent?.removeExtra("widget_payable_id")
             val payable = payableRepository.getPayableById(targetPayableId)
             payable?.let {
-                selectedPayable = it.toPayableItemData()
+                pendingSavedPayables[it.id] = it
+                selectedPayableId = it.id
                 showPayablesFullScreen = false
                 showViewPayableFullScreen = true
             }
@@ -175,7 +186,8 @@ fun DashboardScreen(
                 payableId?.let { id ->
                     val payable = payableRepository.getPayableById(id)
                     payable?.let {
-                        selectedPayable = it.toPayableItemData()
+                        pendingSavedPayables[it.id] = it
+                        selectedPayableId = it.id
                         showViewPayableFullScreen = true
                     }
                 }
@@ -200,41 +212,64 @@ fun DashboardScreen(
     
     // Load all payables - SINGLE SOURCE OF TRUTH
     val allPayablesEntities by payableRepository.getAllPayables().collectAsState(initial = emptyList())
+
+    // Evict optimistic in-memory overrides once Room Flow emits the updated/deleted state
+    LaunchedEffect(allPayablesEntities) {
+        val entitiesById = allPayablesEntities.associateBy { it.id }
+        val savedIterator = pendingSavedPayables.entries.iterator()
+        while (savedIterator.hasNext()) {
+            val (id, pending) = savedIterator.next()
+            val emitted = entitiesById[id]
+            if (emitted != null && emitted.updatedAt >= pending.updatedAt) {
+                savedIterator.remove()
+            }
+        }
+        pendingDeletedPayableIds.removeAll { id -> id !in entitiesById }
+    }
+
+    val mergedPayablesEntities by remember {
+        derivedStateOf {
+            val deletedIds = pendingDeletedPayableIds.toSet()
+            val mergedById = LinkedHashMap<String, com.app.payables.data.Payable>()
+            for (entity in allPayablesEntities) {
+                if (entity.id !in deletedIds) {
+                    mergedById[entity.id] = entity
+                }
+            }
+            for ((id, pending) in pendingSavedPayables) {
+                if (id !in deletedIds) {
+                    val existing = mergedById[id]
+                    if (existing == null || pending.updatedAt > existing.updatedAt) {
+                        mergedById[id] = pending
+                    }
+                }
+            }
+            mergedById.values.sortedBy { it.billingDateMillis }
+        }
+    }
     
     // Derive UI models and lists in memory, enriched with currency conversion
     // Using derivedStateOf to ensure proper reactivity when exchangeRatesMap changes
     val allPayablesData by remember {
         derivedStateOf {
-            android.util.Log.d("DashboardScreen", "Enriching ${allPayablesEntities.size} payables with conversions, ratesMap size: ${exchangeRatesMap.size}, mainCurrency: $mainCurrency")
-            allPayablesEntities.map { entity ->
-                val baseData = entity.toPayableItemData()
-                
-                // Enrich with converted amount if currency differs from main
-                if (baseData.currency != mainCurrency && exchangeRatesMap.isNotEmpty()) {
-                    val rate = exchangeRatesMap[baseData.currency]
-                    android.util.Log.d("DashboardScreen", "Payable ${baseData.name}: currency=${baseData.currency}, rate=${rate?.rate}, mainCurrency=$mainCurrency")
-                    if (rate != null) {
-                        val originalAmount = baseData.price.toDoubleOrNull() ?: 0.0
-                        // Convert: originalAmount in source currency to main currency
-                        // rate.rate is how many of source currency equals 1 main currency
-                        val convertedAmount = originalAmount / rate.rate
-                        val displayRate = 1.0 / rate.rate // 1 source = X main
-                        android.util.Log.d("DashboardScreen", "Conversion: $originalAmount ${baseData.currency} -> $convertedAmount $mainCurrency")
-                        baseData.copy(
-                            convertedPrice = convertedAmount,
-                            mainCurrency = mainCurrency,
-                            exchangeRate = displayRate
-                        )
-                    } else {
-                        android.util.Log.d("DashboardScreen", "No rate found for ${baseData.currency}")
-                        baseData.copy(mainCurrency = mainCurrency)
-                    }
-                } else if (baseData.currency == mainCurrency) {
-                    baseData.copy(convertedPrice = null, mainCurrency = mainCurrency, exchangeRate = null)
-                } else {
-                    baseData.copy(mainCurrency = mainCurrency)
-                }
+            mergedPayablesEntities.map { entity ->
+                entity.toEnrichedPayableItemData(mainCurrency, exchangeRatesMap)
             }
+        }
+    }
+
+    val selectedPayable by remember {
+        derivedStateOf {
+            selectedPayableId?.let { id -> allPayablesData.find { it.id == id } }
+        }
+    }
+    var lastViewedPayable by remember { mutableStateOf<PayableItemData?>(null) }
+    SideEffect {
+        val current = selectedPayable
+        if (current != null) {
+            lastViewedPayable = current
+        } else if (selectedPayableId == null) {
+            lastViewedPayable = null
         }
     }
     
@@ -256,16 +291,11 @@ fun DashboardScreen(
     // Derived: Payables Due This Week
     val payablesDueThisWeek by remember { 
         derivedStateOf {
-            val today = java.time.LocalDate.now()
-            val endOfWeek = today.plusDays(6)
-            val dateFormatter = java.time.format.DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-            
+            val todayEpoch = java.time.LocalDate.now().toEpochDay()
+            val endOfWeekEpoch = todayEpoch + 6
             activePayablesUI.filter {
-                try {
-                    val billingDate = java.time.LocalDate.parse(it.billingStartDate, dateFormatter)
-                    val nextDueDate = com.app.payables.data.Payable.calculateNextDueDate(billingDate, it.billingCycle)
-                    !nextDueDate.isBefore(today) && !nextDueDate.isAfter(endOfWeek)
-                } catch (_: Exception) { false }
+                val dueEpoch = it.nextDueDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY
+                dueEpoch in todayEpoch..endOfWeekEpoch
             }
         }
     }
@@ -274,15 +304,11 @@ fun DashboardScreen(
     val payablesDueThisMonth by remember { 
         derivedStateOf {
             val today = java.time.LocalDate.now()
-            val endOfMonth = today.withDayOfMonth(today.lengthOfMonth())
-            val dateFormatter = java.time.format.DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-            
+            val todayEpoch = today.toEpochDay()
+            val endOfMonthEpoch = today.withDayOfMonth(today.lengthOfMonth()).toEpochDay()
             activePayablesUI.filter {
-                try {
-                    val billingDate = java.time.LocalDate.parse(it.billingStartDate, dateFormatter)
-                    val nextDueDate = com.app.payables.data.Payable.calculateNextDueDate(billingDate, it.billingCycle)
-                    !nextDueDate.isBefore(today) && !nextDueDate.isAfter(endOfMonth)
-                } catch (_: Exception) { false }
+                val dueEpoch = it.nextDueDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY
+                dueEpoch in todayEpoch..endOfMonthEpoch
             }
         }
     }
@@ -290,19 +316,7 @@ fun DashboardScreen(
     // Derived: Upcoming Payments for carousel (all payables due this month, sorted by due date)
     val upcomingPaymentsUI by remember {
         derivedStateOf {
-            val today = java.time.LocalDate.now()
-            val endOfMonth = today.withDayOfMonth(today.lengthOfMonth())
-            val dateFormatter = java.time.format.DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-            
-            activePayablesUI
-                .filter {
-                    try {
-                        val billingDate = java.time.LocalDate.parse(it.billingStartDate, dateFormatter)
-                        val nextDueDate = com.app.payables.data.Payable.calculateNextDueDate(billingDate, it.billingCycle)
-                        !nextDueDate.isBefore(today) && !nextDueDate.isAfter(endOfMonth)
-                    } catch (_: Exception) { false }
-                }
-                .sortedBy { it.nextDueDateMillis }
+            payablesDueThisMonth.sortedBy { it.nextDueDateMillis }
         }
     }
     
@@ -332,12 +346,67 @@ fun DashboardScreen(
         }
     }
     
-    // Convert to mutable list for UI operations (editing, etc.)
-    val mutableCategories = remember(categoriesWithCounts) { 
-        mutableStateListOf<CategoryData>().apply { 
-            clear()
-            addAll(categoriesWithCounts) 
-        } 
+    // Maintain mutable list for live UI reordering without resetting mid-drag on Flow emissions
+    val mutableCategories = remember { mutableStateListOf<CategoryData>() }
+    val reorderableCategoryIds by remember {
+        derivedStateOf { mutableCategories.mapTo(HashSet()) { it.id } }
+    }
+    var pendingCommittedCategoryIds by remember { mutableStateOf<List<String>?>(null) }
+
+    val persistCategoryOrder: () -> Unit = remember(repository, coroutineScope) {
+        {
+            val orderedIds = mutableCategories.map { it.id }
+            pendingCommittedCategoryIds = orderedIds
+            coroutineScope.launch {
+                try {
+                    repository.reorderCategories(orderedIds)
+                } catch (_: Exception) {
+                    if (pendingCommittedCategoryIds == orderedIds) {
+                        pendingCommittedCategoryIds = null
+                    }
+                }
+            }
+        }
+    }
+
+    val categoryReorderState = rememberLazyListReorderState(
+        listState = lazyListState,
+        isReorderableKey = { key -> key in reorderableCategoryIds },
+        sectionHeaderKey = "categories_header",
+        onMoveKeys = { fromKey, toKey ->
+            val fromIdx = mutableCategories.indexOfFirst { it.id == fromKey }
+            val toIdx = mutableCategories.indexOfFirst { it.id == toKey }
+            mutableCategories.moveItem(fromIdx, toIdx)
+        },
+        onCommit = persistCategoryOrder,
+    )
+
+    LaunchedEffect(categoriesWithCounts, categoryReorderState.isDragging) {
+        if (categoryReorderState.isDragging) return@LaunchedEffect
+        val incomingIds = categoriesWithCounts.map { it.id }
+        val pendingIds = pendingCommittedCategoryIds
+        if (pendingIds != null) {
+            if (incomingIds == pendingIds) {
+                pendingCommittedCategoryIds = null
+            } else {
+                // Keep optimistic order until Room emits the committed order; still refresh counts
+                val byId = categoriesWithCounts.associateBy { it.id }
+                for (i in mutableCategories.indices) {
+                    byId[mutableCategories[i].id]?.let { mutableCategories[i] = it }
+                }
+                return@LaunchedEffect
+            }
+        }
+        if (mutableCategories.toList() != categoriesWithCounts) {
+            mutableCategories.clear()
+            mutableCategories.addAll(categoriesWithCounts)
+        }
+    }
+
+    LaunchedEffect(isEditingCategories) {
+        if (!isEditingCategories) {
+            categoryReorderState.cancelWithoutCommit()
+        }
     }
     
     // Simplified screen state to prevent overlapping renders
@@ -364,72 +433,35 @@ fun DashboardScreen(
         }
     }
 
-    // Defer selectedPayable cleanup until after exit animation completes
-    LaunchedEffect(showViewPayableFullScreen) {
-        if (!showViewPayableFullScreen) {
-            // Clear selectedPayable after the exit animation has time to complete
-            selectedPayable = null
+    // Clear selectedPayableId only after exit transition from ViewPayable/AddPayable completes
+    LaunchedEffect(currentEditScreen) {
+        if (currentEditScreen != EditScreenState.ViewPayable && currentEditScreen != EditScreenState.AddPayable) {
+            kotlinx.coroutines.delay(350)
+            if (currentEditScreen != EditScreenState.ViewPayable && currentEditScreen != EditScreenState.AddPayable) {
+                selectedPayableId = null
+            }
         }
-    }
-
-    var payablesTitleInitialY by remember { mutableStateOf<Int?>(null) }
-    var payablesTitleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-
-    val onTitlePositioned: (Int) -> Unit = { y ->
-        if (payablesTitleInitialY == null) {
-            payablesTitleInitialY = y
-        }
-        payablesTitleWindowY = y
     }
 
     val density = LocalDensity.current
-    val initialY = payablesTitleInitialY
-
-    // Calculate the fade progress of the main "Payables" title.
-    // It is fully visible (progress = 0) at its initial position and fully faded (progress = 1)
-    // as it approaches the top app bar.
-    val titleFadeProgress = if (initialY != null) {
-        val fadeStartPx = initialY.toFloat()
-        // Threshold where app bar title should take over
-        val appBarThresholdPx = with(density) { 72.dp.toPx() }
-        val fadeRangePx = (fadeStartPx - appBarThresholdPx).coerceAtLeast(1f)
-        val currentY = payablesTitleWindowY.toFloat()
-        ((fadeStartPx - currentY) / fadeRangePx).coerceIn(0f, 1f)
-    } else {
-        // When scroll position is restored, check if we're scrolled past the title
-        // Use derivedStateOf to avoid excessive recompositions from frequently changing scroll state
-        val scrollBasedFade by remember {
-            derivedStateOf {
-                val firstVisibleItemIndex = lazyListState.firstVisibleItemIndex
-                val firstVisibleItemScrollOffset = lazyListState.firstVisibleItemScrollOffset
-                if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > with(density) { 200.dp.toPx() }) {
-                    1f // Show top bar title if scrolled significantly
-                } else {
-                    0f // Default to fully visible
-                }
-            }
+    val isScrolledPastTitle by remember(density) {
+        derivedStateOf {
+            lazyListState.firstVisibleItemIndex > 0 ||
+                lazyListState.firstVisibleItemScrollOffset > with(density) { 200.dp.toPx() }
         }
-        scrollBasedFade
     }
-
-    // Calculate the alpha for the title in the top bar.
-    // It starts appearing only after the main title has faded by 90%.
-    val topBarAlphaStart = 0.9f
-    val topBarAlpha = ((titleFadeProgress - topBarAlphaStart) / (1f - topBarAlphaStart)).coerceIn(0f, 1f)
+    val titleState = rememberCollapsingTitleState(isScrolledPastTitle = isScrolledPastTitle)
 
     // Material 3 app bar scroll behavior and dynamic color when content under bar
     val topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
-
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
 
     // Complete screen management with smooth page transitions
     AnimatedContent(
         targetState = currentEditScreen,
         transitionSpec = AppTransitions.materialSharedAxisHorizontal(
-            isForward = { initial, target -> 
+            isForward = { initial, target ->
                 routeDepthForEditScreen(target) > routeDepthForEditScreen(initial)
             },
-            distanceFraction = 0.3f,
             clip = false
         ),
         contentKey = { it },
@@ -440,7 +472,7 @@ fun DashboardScreen(
                 // Show Dashboard content
                 Scaffold(
                     modifier = Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
-                    snackbarHost = { 
+                    snackbarHost = {
                         SnackbarHost(
                             hostState = snackbarHostState,
                             snackbar = { snackbarData ->
@@ -454,62 +486,53 @@ fun DashboardScreen(
                         )
                     },
                     topBar = {
-                        TopAppBar(
+                        AppCollapsingTopBar(
+                            title = if (isEditingCategories) "Categories edit mode" else "Payables",
+                            topBarAlpha = titleState.topBarAlpha,
                             scrollBehavior = topBarScrollBehavior,
-                            title = {
-                                Text(
-                                    if (isEditingCategories) "Categories edit mode" else "Payables",
-                                    modifier = Modifier.graphicsLayer(alpha = topBarAlpha)
-                                )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = topBarContainerColor,
-                                scrolledContainerColor = topBarContainerColor
-                            ),
                             actions = {
                                 if (isEditingCategories) {
-                                    TextButton(onClick = { isEditingCategories = false }) { Text("Done") }
+                                    TextButton(
+                                        onClick = { isEditingCategories = false },
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) { Text("Done") }
                                 } else {
-                                    IconButton(onClick = { showMenu = !showMenu }) {
+                                    IconButton(
+                                        onClick = { showMenu = !showMenu },
+                                        shapes = IconButtonDefaults.shapes(),
+                                    ) {
                                         Icon(Icons.Default.MoreVert, contentDescription = "More")
                                     }
-                                    DropdownMenu(
+                                    AppOverflowMenu(
                                         expanded = showMenu,
-                                        onDismissRequest = { 
+                                        onDismissRequest = {
                                             android.util.Log.d("DashboardDropdown", "onDismissRequest called")
-                                            showMenu = false 
-                                        },
-                                        offset = DpOffset(x = (-16).dp, y = 0.dp),
-                                        modifier = Modifier.width(150.dp),
-                                        properties = PopupProperties(
-                                            focusable = true,
-                                            dismissOnBackPress = true,
-                                            dismissOnClickOutside = true
-                                        )
+                                            showMenu = false
+                                        }
                                     ) {
-                                        DropdownMenuItem(
-                                            text = { Text("Add", style = MaterialTheme.typography.bodyLarge) },
+                                        AppOverflowMenuItem(
+                                            text = "Add",
                                             onClick = {
                                                 showMenu = false
                                                 showAddSheet = true
                                             }
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text("Edit", style = MaterialTheme.typography.bodyLarge) },
+                                        AppOverflowMenuItem(
+                                            text = "Edit",
                                             onClick = {
                                                 showMenu = false
                                                 isEditingCategories = true
                                             }
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text("Hide Panel", style = MaterialTheme.typography.bodyLarge) },
+                                        AppOverflowMenuItem(
+                                            text = "Hide Panel",
                                             onClick = {
                                                 showMenu = false
                                                 showHideSheet = true
                                             }
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text("Settings", style = MaterialTheme.typography.bodyLarge) },
+                                        AppOverflowMenuItem(
+                                            text = "Settings",
                                             onClick = {
                                                 showMenu = false
                                                 onOpenSettings()
@@ -533,10 +556,10 @@ fun DashboardScreen(
                         )
                     ) {
                         // Overview Section
-                        item {
+                        item(key = "overview_section", contentType = "overview_section") {
                             OverviewSection(
-                                titleFadeProgress = titleFadeProgress,
-                                onTitlePositionInWindowChange = onTitlePositioned,
+                                titleFadeProgress = titleState.fadeProgress,
+                                onTitlePositionInWindowChange = titleState.onWindowYChanged,
                                 onAllClick = { 
                                     selectedPayableFilter = PayableFilter.All
                                     showPayablesFullScreen = true 
@@ -555,48 +578,52 @@ fun DashboardScreen(
 
                         // Upcoming Payments - After overview, before categories
                         if (!hideUpcomingPayments && upcomingPaymentsUI.isNotEmpty()) {
-                            item {
+                            item(key = "upcoming_payments", contentType = "upcoming_payments") {
                                 UpcomingPaymentsCarousel(
                                     upcomingPayments = upcomingPaymentsUI,
                                     mainCurrency = mainCurrency,
                                     onPayableClick = { payable ->
-                                        selectedPayable = payable
+                                        selectedPayableId = payable.id
                                         showViewPayableFullScreen = true
                                     }
                                 )
                             }
                         }
 
-                        // Categories Section
+                        // Categories Section (flattened into LazyColumn for animateItem + hold-and-drag reorder)
                         if (!hideCategories) {
-                            item {
-                                CategoriesSection(
-                                    categories = mutableCategories,
-                                    isEditing = isEditingCategories,
-                                    categoriesBeingDeleted = categoriesBeingDeleted,
-                                    onEdit = { index ->
-                                        if (index in mutableCategories.indices) {
-                                            editingCategoryIndex = index
-                                            showEditCategoryFullScreen = true
-                                        }
-                                    },
-                                    onDelete = { index ->
-                                        if (index in mutableCategories.indices) {
-                                            categoryToDeleteIndex = index
-                                            showDeleteConfirmDialog = true
-                                        }
-                                    },
-                                    onCategoryClick = { categoryName ->
-                                        selectedPayableFilter = PayableFilter.Category(categoryName)
-                                        showPayablesFullScreen = true
+                            categoriesSection(
+                                categories = mutableCategories,
+                                isEditing = isEditingCategories,
+                                categoriesBeingDeleted = categoriesBeingDeleted,
+                                reorderState = categoryReorderState,
+                                onEdit = { index ->
+                                    if (index in mutableCategories.indices) {
+                                        editingCategoryIndex = index
+                                        showEditCategoryFullScreen = true
                                     }
-                                )
-                            }
+                                },
+                                onDelete = { index ->
+                                    if (index in mutableCategories.indices) {
+                                        categoryToDeleteIndex = index
+                                        showDeleteConfirmDialog = true
+                                    }
+                                },
+                                onCategoryClick = { categoryName ->
+                                    selectedPayableFilter = PayableFilter.Category(categoryName)
+                                    showPayablesFullScreen = true
+                                },
+                                onMoveAccessibility = { fromIdx, toIdx ->
+                                    if (mutableCategories.moveItem(fromIdx, toIdx)) {
+                                        persistCategoryOrder()
+                                    }
+                                },
+                            )
                         }
 
                         // Insights Preview Card
                         if (!hideInsights) {
-                            item {
+                            item(key = "insights_preview", contentType = "insights_preview") {
                                 InsightsPreviewCard(
                                     onClick = onOpenInsights
                                 )
@@ -606,7 +633,7 @@ fun DashboardScreen(
 
                         // Paused/Finished Section
                         if (!hidePausedFinished) {
-                            item {
+                            item(key = "paused_finished", contentType = "paused_finished") {
                                 PausedFinishedSection(
                                     pausedPayables = pausedPayablesUI,
                                     finishedPayables = finishedPayablesUI,
@@ -661,7 +688,7 @@ fun DashboardScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (mutableCategories.isEmpty()) {
-                            CircularProgressIndicator()
+                            AppLoadingIndicator()
                         } else {
                             // Invalid index, will trigger LaunchedEffect to go back
                             Box(modifier = Modifier.fillMaxSize())
@@ -681,24 +708,20 @@ fun DashboardScreen(
                 AddPayableScreen(
                     onBack = {
                         showAddPayableFullScreen = false
-                        if (selectedPayable != null) {
+                        if (selectedPayableId != null) {
                             showViewPayableFullScreen = true
                         }
                     },
-                    onSave = {
-                        coroutineScope.launch {
-                            val editedPayableId = selectedPayable?.id
-                            showAddPayableFullScreen = false
-                            if (editedPayableId != null) {
-                                val updatedPayable = payableRepository.getPayableById(editedPayableId)
-                                if (updatedPayable != null) {
-                                    selectedPayable = updatedPayable.toPayableItemData()
-                                    showViewPayableFullScreen = true
-                                } else {
-                                    selectedPayable = null
-                                }
+                    onSave = { savedPayable ->
+                        val wasEditing = selectedPayableId != null
+                        if (savedPayable != null) {
+                            pendingSavedPayables[savedPayable.id] = savedPayable
+                            if (wasEditing) {
+                                selectedPayableId = savedPayable.id
+                                showViewPayableFullScreen = true
                             }
                         }
+                        showAddPayableFullScreen = false
                     },
                     payableRepository = payableRepository,
                     categoryRepository = repository,
@@ -746,9 +769,12 @@ fun DashboardScreen(
                     onBack = { 
                         showPayablesFullScreen = false
                     },
-                    onNavigateToAddPayable = { showAddPayableFullScreen = true },
+                    onNavigateToAddPayable = {
+                        selectedPayableId = null
+                        showAddPayableFullScreen = true
+                    },
                     onPayableClick = { payable ->
-                        selectedPayable = payable
+                        selectedPayableId = payable.id
                         showViewPayableFullScreen = true
                     },
                     payables = filteredPayables,
@@ -758,7 +784,8 @@ fun DashboardScreen(
                 )
             }
             EditScreenState.ViewPayable -> {
-                selectedPayable?.let { payable ->
+                val displayPayable = selectedPayable ?: lastViewedPayable?.takeIf { it.id == selectedPayableId }
+                displayPayable?.let { payable ->
                     ViewPayableScreen(
                         payable = payable,
                         customPaymentMethodRepository = customPaymentMethodRepository,
@@ -768,52 +795,51 @@ fun DashboardScreen(
                         },
                         onEdit = {
                             // Navigate to AddPayableScreen in edit mode
-                            // Don't clear selectedPayable since AddPayableScreen needs it for editing
+                            // Keep selectedPayableId so AddPayableScreen receives editingPayable
                             showAddPayableFullScreen = true
                         },
                         onPause = {
-                            // Implement pause functionality
-                            coroutineScope.launch {
-                                payableRepository.pausePayable(payable.id)
-                            }
-                            // BackHandler will handle navigation
                             showViewPayableFullScreen = false
+                            coroutineScope.launch {
+                                payableRepository.pausePayable(payable.id)?.let { updated ->
+                                    pendingSavedPayables[updated.id] = updated
+                                }
+                            }
                         },
                         onUnpause = {
-                            // Implement unpause functionality
-                            coroutineScope.launch {
-                                payableRepository.unpausePayable(payable.id)
-                            }
-                            // BackHandler will handle navigation
                             showViewPayableFullScreen = false
-                            showPayablesFullScreen = false
+                            coroutineScope.launch {
+                                payableRepository.unpausePayable(payable.id)?.let { updated ->
+                                    pendingSavedPayables[updated.id] = updated
+                                }
+                            }
                         },
                         onFinish = {
-                            // Implement finish functionality
-                            coroutineScope.launch {
-                                payableRepository.finishPayable(payable.id)
-                            }
-                            // BackHandler will handle navigation
                             showViewPayableFullScreen = false
+                            coroutineScope.launch {
+                                payableRepository.finishPayable(payable.id)?.let { updated ->
+                                    pendingSavedPayables[updated.id] = updated
+                                }
+                            }
                         },
                         onUnfinish = {
-                            // Implement unfinish functionality
-                            coroutineScope.launch {
-                                payableRepository.unfinishPayable(payable.id)
-                            }
-                            // BackHandler will handle navigation
                             showViewPayableFullScreen = false
-                            showPayablesFullScreen = false
+                            coroutineScope.launch {
+                                payableRepository.unfinishPayable(payable.id)?.let { updated ->
+                                    pendingSavedPayables[updated.id] = updated
+                                }
+                            }
                         },
                         onDelete = {
-                            // Implement delete functionality
-                            coroutineScope.launch {
-                                payableRepository.deletePayable(payable.id, repository)
-                            }
+                            val idToDelete = payable.id
+                            pendingDeletedPayableIds.add(idToDelete)
+                            pendingSavedPayables.remove(idToDelete)
                             // Use same transition as onBack: return to Payables screen
                             showViewPayableFullScreen = false
                             showPayablesFullScreen = true
-                            selectedPayable = null
+                            coroutineScope.launch {
+                                payableRepository.deletePayable(idToDelete, repository)
+                            }
                         }
                     )
                 } ?: run {
@@ -832,11 +858,14 @@ fun DashboardScreen(
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
             sheetState = sheetState,
+            shape = topSheetShape(LocalAppDimensions.current.radii.sheetTop),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             dragHandle = { BottomSheetDefaults.DragHandle() },
         ) {
             AddNewSheetContent(
                 onAddPayable = {
                     showAddSheet = false
+                    selectedPayableId = null
                     showAddPayableFullScreen = true
                 },
                 onAddCategory = {
@@ -853,6 +882,8 @@ fun DashboardScreen(
         ModalBottomSheet(
             onDismissRequest = { showHideSheet = false },
             sheetState = sheetState,
+            shape = topSheetShape(LocalAppDimensions.current.radii.sheetTop),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             dragHandle = { BottomSheetDefaults.DragHandle() },
         ) {
             HidePanelSheetContent(
@@ -880,7 +911,7 @@ fun DashboardScreen(
         }
     }
 
-    // Combined back handler: menu first, then navigation, then double-back exit
+    // Combined back handler: menu first, then sub-screens, then edit mode, then double-back exit
     BackHandler(enabled = true) {
         when {
             showMenu -> {
@@ -901,25 +932,27 @@ fun DashboardScreen(
                     }
                     EditScreenState.AddPayable -> {
                         showAddPayableFullScreen = false
-                        // Return to ViewPayableScreen if we came from there (selectedPayable exists)
+                        // Return to ViewPayableScreen if we came from there (selectedPayableId exists)
                         // Otherwise return to Payables screen
-                        if (selectedPayable != null) {
+                        if (selectedPayableId != null) {
                             showViewPayableFullScreen = true
                         }
-                        // Don't clear selectedPayable here - keep it for ViewPayableScreen
                     }
                     EditScreenState.ViewPayable -> {
                         // Single state change to prevent animation conflicts
                         showViewPayableFullScreen = false
                         // Return to Payables screen when backing out of ViewPayable
                         showPayablesFullScreen = true
-                        // Don't set selectedPayable = null here - defer to LaunchedEffect for smooth animation
                     }
                     EditScreenState.Payables -> {
                         showPayablesFullScreen = false
                     }
                     else -> {} // EditScreenState.None - handled in next branch
                 }
+            }
+            isEditingCategories -> {
+                categoryReorderState.cancelWithoutCommit()
+                isEditingCategories = false
             }
             else -> {
                 // Double-back to exit on Dashboard
@@ -964,13 +997,17 @@ fun DashboardScreen(
                             categoriesBeingDeleted.remove(categoryToDelete.id)
                         }
                         closeDialog()
-                    }
+                    },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { closeDialog() }) {
+                TextButton(
+                    onClick = { closeDialog() },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text("Cancel")
                 }
             }
@@ -989,46 +1026,20 @@ fun OverviewSection(
     onThisMonthClick: () -> Unit = {},
     overviewCounts: Map<String, Int> = emptyMap()
 ) {
+    val dims = LocalAppDimensions.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                start = LocalAppDimensions.current.spacing.md,
-                end = LocalAppDimensions.current.spacing.md,
-                top = LocalAppDimensions.current.spacing.md + LocalAppDimensions.current.titleDimensions.payablesTitleTopPadding
-            )
+            .padding(horizontal = dims.spacing.md)
     ) {
-        // Invisible anchor to continuously track position during scroll
-        Box(
-            modifier = Modifier.onGloballyPositioned { coordinates ->
-                onTitlePositionInWindowChange(coordinates.positionInWindow().y.toInt())
-            }
+        AppHeroTitle(
+            text = "Payables",
+            fadeProgress = titleFadeProgress,
+            onWindowYChanged = onTitlePositionInWindowChange,
         )
-
-        // Payables Title (continuous fade + slight move/scale)
-        Column(
-            modifier = Modifier
-                .graphicsLayer(
-                    translationY = (12f * titleFadeProgress),
-                    scaleX = 1f - (0.02f * titleFadeProgress),
-                    scaleY = 1f - (0.02f * titleFadeProgress)
-                )
-        ) {
-            Text(
-                text = "Payables",
-                style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 1f - titleFadeProgress)
-            )
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.titleDimensions.payablesTitleToOverviewSpacing))
-        }
 
         // Section Header
-        Text(
-            text = "Overview",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-        )
+        AppSectionHeader(text = "Overview")
 
         // Overview Cards
         OverviewCard(
@@ -1074,49 +1085,29 @@ fun OverviewCard(
     isLast: Boolean,
     onClick: () -> Unit = {}
 ) {
-    val cornerRadius = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
+    val dims = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
 
-    Card(
+    AppGroupedCard(
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interactionSource),
-        shape = cornerRadius,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interactionSource
+        isFirst = isFirst,
+        isLast = isLast,
+        interactionSource = interactionSource,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card),
+                .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Icon Container
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        RoundedCornerShape(16.dp)
-                    ),
-                contentAlignment = Alignment.Center
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = "$title overview",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(dims.iconSizes.sm),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
@@ -1146,7 +1137,7 @@ fun OverviewCard(
                     modifier = Modifier
                         .background(
                             MaterialTheme.colorScheme.secondaryContainer,
-                            RoundedCornerShape(16.dp)
+                            RoundedCornerShape(dims.radii.badge)
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
@@ -1176,7 +1167,7 @@ private fun AddNewSheetContent(
         // Header
         Text(
             text = "Add New",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -1191,6 +1182,8 @@ private fun AddNewSheetContent(
             title = "Payable",
             subtitle = "Add a new subscription or bill",
             icon = Icons.Filled.Edit,
+            badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             onClick = onAddPayable,
             isFirst = true,
             isLast = false
@@ -1199,6 +1192,8 @@ private fun AddNewSheetContent(
             title = "Category",
             subtitle = "Create a new category for payables",
             icon = Icons.Filled.Category,
+            badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
             onClick = onAddCategory,
             isFirst = false,
             isLast = true
@@ -1212,74 +1207,40 @@ private fun AddOptionCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
+    badgeContainerColor: Color,
+    badgeContentColor: Color,
     onClick: () -> Unit,
     isFirst: Boolean,
     isLast: Boolean
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val cornerRadius = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-    Card(
+    val dims = LocalAppDimensions.current
+    AppSegmentedListItem(
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interactionSource),
-        shape = cornerRadius,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interactionSource
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Leading icon in a soft container to match expressive guidelines
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        RoundedCornerShape(16.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
+        isFirst = isFirst,
+        isLast = isLast,
+        leadingContent = {
+            AppIconBadge(backgroundColor = badgeContainerColor) {
                 Icon(
                     imageVector = icon,
                     contentDescription = "Add $title",
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    modifier = Modifier.size(dims.iconSizes.sm),
+                    tint = badgeContentColor
                 )
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-        }
+        },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMediumEmphasized,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -1293,32 +1254,19 @@ private fun HideOptionCard(
     isFirst: Boolean,
     isLast: Boolean
 ) {
+    val dims = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
-    val cornerRadius = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
-    Card(
+    AppGroupedCard(
         onClick = { onCheckedChange(!isChecked) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interactionSource),
-        shape = cornerRadius,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interactionSource
+        isFirst = isFirst,
+        isLast = isLast,
+        selected = isChecked,
+        interactionSource = interactionSource,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card),
+                .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
@@ -1337,7 +1285,7 @@ private fun HideOptionCard(
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
-            Switch(
+            AppSwitch(
                 checked = isChecked,
                 onCheckedChange = onCheckedChange
             )
@@ -1365,7 +1313,7 @@ private fun HidePanelSheetContent(
     ) {
         Text(
             text = "Hide Panel",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -1412,93 +1360,176 @@ private fun HidePanelSheetContent(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CategoriesSection(
+fun LazyListScope.categoriesSection(
     categories: SnapshotStateList<CategoryData>,
     isEditing: Boolean,
     categoriesBeingDeleted: List<String>,
+    reorderState: LazyListReorderState? = null,
     onEdit: (Int) -> Unit,
     onDelete: (Int) -> Unit,
-    onCategoryClick: (String) -> Unit = {}
+    onCategoryClick: (String) -> Unit = {},
+    onMoveAccessibility: ((fromIndex: Int, toIndex: Int) -> Unit)? = null,
 ) {
-    // Item heights for layout calculation
-    val itemHeightsPx = remember(categories.size) { MutableList(categories.size) { 0 } }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = LocalAppDimensions.current.spacing.md, start = LocalAppDimensions.current.spacing.md, end = LocalAppDimensions.current.spacing.md)
-
-    ) {
-        // Section Header (no trailing Done here; Done is in TopAppBar actions)
+    // Section Header (Done button renders in TopAppBar actions during edit mode)
+    item(key = "categories_header", contentType = "section_header") {
+        val dims = LocalAppDimensions.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(bottom = LocalAppDimensions.current.spacing.cardToHeader),
+                .padding(
+                    top = dims.spacing.md,
+                    start = dims.spacing.md,
+                    end = dims.spacing.md,
+                    bottom = dims.spacing.cardToHeader,
+                )
+                .heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Reserve space and avoid text reflow when actions change
             Text(
                 text = "Categories",
-                style = MaterialTheme.typography.headlineSmall,
+                style = LocalDashboardTheme.current.sectionHeaderTextStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 8.dp),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            // Empty trailing to keep spacing consistent with other sections
             Spacer(modifier = Modifier.width(1.dp))
         }
+    }
 
-        // Categories List with animated deletion
-        categories.forEachIndexed { index, category ->
-            // Provide a stable composition key per item so gesture/press state follows the item
-            key(category.id) {
-                val isBeingDeleted = category.id in categoriesBeingDeleted
-                
-                AnimatedVisibility(
-                    visible = !isBeingDeleted,
-                    exit = slideOutHorizontally(
-                        targetOffsetX = { -it }, // Slide out to the left
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = FastOutSlowInEasing
+    // Categories List with M3 Expressive hold-and-drag reorder + animated deletion
+    itemsIndexed(
+        items = categories,
+        key = { _, category -> category.id },
+        contentType = { _, _ -> "category_card" }
+    ) { index, category ->
+        val dims = LocalAppDimensions.current
+        val isBeingDeleted = category.id in categoriesBeingDeleted
+        val isDragging = reorderState?.isItemDragging(category.id) == true
+        val isDraggedOrSettling = reorderState?.isItemDraggedOrSettling(category.id) == true
+
+        val isFirstCategory = index == 0
+        val isLastCategory = index == categories.lastIndex
+        val accessibilityActions = remember(
+            isEditing,
+            category.id,
+            isFirstCategory,
+            isLastCategory,
+            onMoveAccessibility,
+        ) {
+            if (!isEditing || onMoveAccessibility == null) {
+                emptyList()
+            } else {
+                buildList {
+                    if (!isFirstCategory) {
+                        add(
+                            CustomAccessibilityAction(label = "Move up") {
+                                val currentIdx = categories.indexOfFirst { it.id == category.id }
+                                if (currentIdx > 0) {
+                                    onMoveAccessibility(currentIdx, currentIdx - 1)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                         )
-                    ) + fadeOut(
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = LinearOutSlowInEasing
+                    }
+                    if (!isLastCategory) {
+                        add(
+                            CustomAccessibilityAction(label = "Move down") {
+                                val currentIdx = categories.indexOfFirst { it.id == category.id }
+                                if (currentIdx in 0 until categories.lastIndex) {
+                                    onMoveAccessibility(currentIdx, currentIdx + 1)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                         )
-                    ) + scaleOut(
-                        targetScale = 0.8f,
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = FastOutSlowInEasing
-                        )
-                    )
-                ) {
-                    CategoryCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 2.dp)
-                            .animateContentSize( // Smooth size changes for remaining cards
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            ),
-                        category = category,
-                        isFirst = index == 0,
-                        isLast = index == categories.size - 1,
-                        isEditing = isEditing,
-                        onHeightMeasured = { h -> if (index in itemHeightsPx.indices) itemHeightsPx[index] = h },
-                        onEdit = { onEdit(index) },
-                        onDelete = { onDelete(index) },
-                        onCategoryClick = { onCategoryClick(category.name) }
-                    )
+                    }
                 }
+            }
+        }
+
+        val itemModifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = dims.spacing.md)
+            .zIndex(if (isDraggedOrSettling) 1f else 0f)
+            .animateItem(
+                fadeInSpec = null,
+                fadeOutSpec = null,
+                placementSpec = if (isDraggedOrSettling) {
+                    null
+                } else {
+                    spring(
+                        dampingRatio = 0.92f,
+                        stiffness = Spring.StiffnessMedium,
+                        visibilityThreshold = IntOffset.VisibilityThreshold,
+                    )
+                },
+            )
+            .graphicsLayer {
+                // Read inside Draw pass so swapped layoutInfo.offset is already up to date (prevents 1-frame teleport)
+                translationY = reorderState?.verticalOffsetForKey(category.id) ?: 0f
+            }
+
+        Box(modifier = itemModifier) {
+            AnimatedVisibility(
+                visible = !isBeingDeleted,
+                exit = slideOutHorizontally(
+                    targetOffsetX = { -it },
+                    animationSpec = tween(
+                        durationMillis = 300,
+                        easing = FastOutSlowInEasing
+                    )
+                ) + fadeOut(
+                    animationSpec = tween(
+                        durationMillis = 300,
+                        easing = LinearOutSlowInEasing
+                    )
+                ) + scaleOut(
+                    targetScale = 0.8f,
+                    animationSpec = tween(
+                        durationMillis = 300,
+                        easing = FastOutSlowInEasing
+                    )
+                )
+            ) {
+                CategoryCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (reorderState != null) {
+                                Modifier.reorderableDragHandle(
+                                    reorderState = reorderState,
+                                    key = category.id,
+                                    enabled = isEditing && !isBeingDeleted,
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .semantics {
+                            if (accessibilityActions.isNotEmpty()) {
+                                customActions = accessibilityActions
+                            }
+                        },
+                    category = category,
+                    isFirst = index == 0,
+                    isLast = index == categories.lastIndex,
+                    isEditing = isEditing,
+                    isDragging = isDragging,
+                    onEdit = {
+                        val currentIdx = categories.indexOfFirst { it.id == category.id }
+                        if (currentIdx >= 0) onEdit(currentIdx)
+                    },
+                    onDelete = {
+                        val currentIdx = categories.indexOfFirst { it.id == category.id }
+                        if (currentIdx >= 0) onDelete(currentIdx)
+                    },
+                    onCategoryClick = { onCategoryClick(category.name) }
+                )
             }
         }
     }
@@ -1512,57 +1543,40 @@ fun CategoryCard(
     isFirst: Boolean,
     isLast: Boolean,
     isEditing: Boolean,
-    onHeightMeasured: (Int) -> Unit,
+    isDragging: Boolean = false,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCategoryClick: () -> Unit = {}
 ) {
 
-    val cornerRadius = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
+    val dims = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
 
-    Card(
-        onClick = if (!isEditing) { onCategoryClick } else { {} },
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (!isEditing) Modifier.pressableCard(interactionSource = interactionSource) else Modifier)
-            // Measure card height for layout calculation
-            .onGloballyPositioned { onHeightMeasured(it.size.height) },
-        enabled = !isEditing, // Disable card interactions in edit mode
-        shape = cornerRadius,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interactionSource
+    AppGroupedCard(
+        onClick = if (!isEditing) onCategoryClick else { {} },
+        isFirst = isFirst,
+        isLast = isLast,
+        enabled = !isEditing, // Disable card navigation click in edit mode; hold-and-drag takes over
+        isDragging = isDragging,
+        // Keep vertical spacing uniform across every category card in edit mode so bottom-slot swaps never twitch height
+        bottomGap = if (isLast && !isEditing) 0.dp else dims.cardDimensions.stackedGap,
+        modifier = modifier,
+        interactionSource = interactionSource,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card),
+                .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Category icon (always show, regardless of edit mode)
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(
-                        category.color.copy(alpha = 0.18f),
-                        RoundedCornerShape(16.dp)
-                    ),
-                contentAlignment = Alignment.Center
+            AppIconBadge(
+                backgroundColor = category.color.copy(alpha = 0.18f),
             ) {
                 Icon(
                     imageVector = category.icon,
                     contentDescription = "${category.name} category",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(dims.iconSizes.sm),
                     tint = category.color
                 )
             }
@@ -1597,7 +1611,7 @@ fun CategoryCard(
                         modifier = Modifier
                             .background(
                                 category.color.copy(alpha = 0.18f),
-                                RoundedCornerShape(16.dp)
+                                RoundedCornerShape(dims.radii.badge)
                             )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
@@ -1609,30 +1623,44 @@ fun CategoryCard(
                         )
                     }
                 } else {
-                    // Show edit buttons when editing
+                    // Show edit/delete buttons and drag indicator grip when editing
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = onEdit,
-                                modifier = Modifier.size(44.dp)
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(dims.iconSizes.badgeContainer)
                             ) {
                                 Icon(
-                                    Icons.Filled.Edit, 
-                                    contentDescription = "Edit ${category.name}", 
-                                    modifier = Modifier.size(20.dp)
+                                    Icons.Filled.Edit,
+                                    contentDescription = "Edit ${category.name}",
+                                    modifier = Modifier.size(dims.iconSizes.sm)
                                 )
                             }
                             IconButton(
                                 onClick = onDelete,
-                                modifier = Modifier.size(44.dp)
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(dims.iconSizes.badgeContainer)
                             ) {
                                 Icon(
-                                    Icons.Filled.Delete, 
-                                    contentDescription = "Delete ${category.name}", 
-                                    tint = MaterialTheme.colorScheme.error, 
-                                    modifier = Modifier.size(20.dp)
+                                    Icons.Filled.Delete,
+                                    contentDescription = "Delete ${category.name}",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(dims.iconSizes.sm)
                                 )
                             }
+                            Icon(
+                                imageVector = Icons.Rounded.DragIndicator,
+                                contentDescription = null,
+                                tint = if (isDragging) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                },
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(dims.iconSizes.sm)
+                            )
                         }
                     }
                 }
@@ -1657,12 +1685,7 @@ fun PausedFinishedSection(
             .padding(top = LocalAppDimensions.current.spacing.section, start = LocalAppDimensions.current.spacing.md, end = LocalAppDimensions.current.spacing.md)
     ) {
         // Section Header
-        Text(
-            text = "Paused/Finished",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-        )
+        AppSectionHeader(text = "Paused/Finished")
 
         // Paused Card
         StatusCard(
@@ -1702,42 +1725,30 @@ fun StatusCard(
     isLast: Boolean,
     onClick: () -> Unit = {}
 ) {
-    val cornerRadius = when {
-        isFirst -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        isLast -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(5.dp)
-    }
+    val dims = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
 
-    Card(
+    AppGroupedCard(
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .pressableCard(interactionSource = interactionSource),
-        shape = cornerRadius,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        interactionSource = interactionSource
+        isFirst = isFirst,
+        isLast = isLast,
+        interactionSource = interactionSource,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalAppDimensions.current.spacing.card),
+                .padding(dims.spacing.card),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Icon
-            Icon(
-                imageVector = icon,
-                contentDescription = "$title status",
-                modifier = Modifier.size(24.dp),
-                tint = color
-            )
+            // Icon badge aligned with Dashboard category & overview rows
+            AppIconBadge(backgroundColor = color.copy(alpha = 0.18f)) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = "$title status",
+                    modifier = Modifier.size(dims.iconSizes.sm),
+                    tint = color
+                )
+            }
 
             // Text Content
             Column(
@@ -1765,14 +1776,14 @@ fun StatusCard(
                 Box(
                     modifier = Modifier
                         .background(
-                            color.copy(alpha = 0.5f),
-                            RoundedCornerShape(16.dp)
+                            color.copy(alpha = 0.18f),
+                            RoundedCornerShape(dims.radii.badge)
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = count,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLargeEmphasized.withTabularNumbers(),
                         color = color
                     )
                 }
@@ -1849,6 +1860,14 @@ private fun DashboardScreenContent() {
     // Create a preview-friendly version without database dependencies
     val dims = LocalAppDimensions.current
     
+    val mockCategories = remember {
+        mutableStateListOf(
+            CategoryData("Entertainment", "3", Color(0xFF2196F3), Icons.Filled.Movie, id = "preview_1"),
+            CategoryData("Utilities", "5", Color(0xFF4CAF50), Icons.Filled.Home, id = "preview_2"),
+            CategoryData("Software", "2", Color(0xFFFF9800), Icons.Filled.Computer, id = "preview_3")
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -1882,27 +1901,16 @@ private fun DashboardScreenContent() {
                     overviewCounts = mapOf("All" to 5, "This Week" to 2, "This Month" to 4)
                 )
             }
-            
-            item {
-                // Mock categories for preview
-                val mockCategories = remember { 
-                    mutableStateListOf(
-                        CategoryData("Entertainment", "3", Color(0xFF2196F3), Icons.Filled.Movie),
-                        CategoryData("Utilities", "5", Color(0xFF4CAF50), Icons.Filled.Home),
-                        CategoryData("Software", "2", Color(0xFFFF9800), Icons.Filled.Computer)
-                    )
-                }
-                
-                CategoriesSection(
-                    categories = mockCategories,
-                    isEditing = false,
-                    categoriesBeingDeleted = emptyList(),
-                    onEdit = { },
-                    onDelete = { },
-                    onCategoryClick = { }
-                )
-            }
-            
+
+            categoriesSection(
+                categories = mockCategories,
+                isEditing = false,
+                categoriesBeingDeleted = emptyList(),
+                onEdit = { },
+                onDelete = { },
+                onCategoryClick = { }
+            )
+
             item {
                 PausedFinishedSection()
             }
@@ -1915,61 +1923,54 @@ private fun DashboardScreenContent() {
 fun InsightsPreviewCard(
     onClick: () -> Unit
 ) {
+    val dims = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
-    val dashboardTheme = LocalDashboardTheme.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                top = LocalAppDimensions.current.spacing.section,
-                start = LocalAppDimensions.current.spacing.md,
-                end = LocalAppDimensions.current.spacing.md
+                top = dims.spacing.section,
+                start = dims.spacing.md,
+                end = dims.spacing.md
             )
     ) {
-        Text(
-            text = "Insights",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
-        )
+        AppSectionHeader(text = "Insights")
 
-        Card(
+        AppGroupedCard(
             onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressableCard(interactionSource = interactionSource),
-            shape = RoundedCornerShape(dashboardTheme.groupTopCornerRadius),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            interactionSource = interactionSource
+            isFirst = true,
+            isLast = true,
+            interactionSource = interactionSource,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = LocalAppDimensions.current.spacing.card,
-                        vertical = LocalAppDimensions.current.spacing.lg
+                        horizontal = dims.spacing.card,
+                        vertical = dims.spacing.lg
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.md)
+                    horizontalArrangement = Arrangement.spacedBy(dims.spacing.md)
                 ) {
-                    Icon(
-                        Icons.Default.BarChart,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    AppIconBadge(
+                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Icon(
+                            Icons.Default.BarChart,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(dims.iconSizes.sm)
+                        )
+                    }
                     Column {
                         Text(
                             text = "Spending Insights",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMediumEmphasized
                         )
                         Text(
                             text = "Tap to view a breakdown of your spending",
@@ -2071,9 +2072,9 @@ fun UpcomingPaymentsCarousel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = dims.spacing.md),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                    containerColor = LocalDashboardTheme.current.cardContainerColor
                 )
             ) {
                 Box(
@@ -2158,14 +2159,20 @@ fun UpcomingPaymentsCarousel(
                         ) {
                             repeat(upcomingPayments.size) { index ->
                                 val isSelected = index == activeIndex
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (isSelected) 18.dp else 6.dp,
+                                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    label = "upcomingDotWidth",
+                                )
                                 Box(
                                     modifier = Modifier
                                         .padding(horizontal = 3.dp)
-                                        .size(if (isSelected) 8.dp else 6.dp)
+                                        .height(6.dp)
+                                        .width(dotWidth)
                                         .background(
-                                            color = if (isSelected) 
-                                                MaterialTheme.colorScheme.primary 
-                                            else 
+                                            color = if (isSelected)
+                                                MaterialTheme.colorScheme.primary
+                                            else
                                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                                             shape = androidx.compose.foundation.shape.CircleShape
                                         )
@@ -2186,16 +2193,17 @@ private fun UpcomingPaymentCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
+    val dims = LocalAppDimensions.current
     val accentColor = payable.backgroundColor
-    
+
     Card(
         onClick = onClick,
         modifier = modifier,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = LocalDashboardTheme.current.emphasizedCardContainerColor
         ),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = MaterialTheme.shapes.largeIncreased,
+        elevation = CardDefaults.cardElevation(defaultElevation = dims.cardDimensions.elevatedElevation)
     ) {
         Column(
             modifier = Modifier
@@ -2245,7 +2253,7 @@ private fun UpcomingPaymentCard(
                 // Billing cycle chip
                 Surface(
                     color = accentColor.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(6.dp)
+                    shape = RoundedCornerShape(dims.radii.chip)
                 ) {
                     Text(
                         text = payable.billingCycle,
@@ -2261,8 +2269,7 @@ private fun UpcomingPaymentCard(
                 
                 Text(
                     text = String.format(Locale.US, "%s%.2f", currencySymbol, displayAmount),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLargeEmphasized.withTabularNumbers(),
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -2278,17 +2285,16 @@ private fun UpcomingDateBadge(
     if (dateMillis == 0L) return
     
     val date = java.util.Date(dateMillis)
-    val dayFormat = java.text.SimpleDateFormat("dd", Locale.getDefault())
-    val monthFormat = java.text.SimpleDateFormat("MMM", Locale.getDefault())
+    val platformLocale = LocalLocale.current.platformLocale
+    val dayFormat = java.text.SimpleDateFormat("dd", platformLocale)
+    val monthFormat = java.text.SimpleDateFormat("MMM", platformLocale)
     
-    // Calculate luminance to determine if text should be dark or light
-    // Using relative luminance formula: 0.299*R + 0.587*G + 0.114*B
-    val luminance = 0.299f * accentColor.red + 0.587f * accentColor.green + 0.114f * accentColor.blue
-    val textColor = if (luminance > 0.5f) Color.Black else Color.White
-    
+    // Use shared WCAG relative luminance contrast colors
+    val textColor = contrastColorsFor(accentColor).primary
+
     Surface(
         color = accentColor,
-        shape = RoundedCornerShape(12.dp)
+        shape = MaterialTheme.shapes.medium
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
