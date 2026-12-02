@@ -7,14 +7,17 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
 import com.app.payables.BuildConfig
+import com.app.payables.PayablesApplication
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -53,138 +56,236 @@ data class BrandSearchResult(
     val colors: List<BrandColor> = emptyList()
 )
 
+/**
+ * Typed outcome for Brandfetch Brand API search and key validation requests.
+ */
+sealed class BrandSearchOutcome {
+    data class Success(val results: List<BrandSearchResult>) : BrandSearchOutcome()
+    data class NotFound(val domain: String) : BrandSearchOutcome()
+    data object MissingApiKey : BrandSearchOutcome()
+    data object InvalidApiKey : BrandSearchOutcome()
+    data object RateLimitExceeded : BrandSearchOutcome()
+    data class HttpError(val statusCode: Int) : BrandSearchOutcome()
+    data class NetworkError(val message: String?) : BrandSearchOutcome()
+}
+
 @Suppress("unused")
 object LogoKitService {
     // BrandFetch Brand API - Set brandfetch.api.key in local.properties or configure in App API settings
     // Documentation: https://docs.brandfetch.io/
     private const val BRAND_API_BASE = "https://api.brandfetch.io/v2/brands/"
+    private const val VALIDATION_TEST_DOMAIN = "brandfetch.com"
+    private const val HTTP_TOO_MANY_REQUESTS = 429
 
-    
     private const val TAG = "LogoKitService"
+    private val jsonParser = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    @Serializable
+    private data class BrandfetchFormatDto(
+        val src: String? = null,
+        val format: String? = null
+    )
+
+    @Serializable
+    private data class BrandfetchLogoDto(
+        val type: String? = null,
+        val theme: String? = null,
+        val formats: List<BrandfetchFormatDto>? = null
+    )
+
+    @Serializable
+    private data class BrandfetchColorDto(
+        val hex: String? = null,
+        val type: String? = null
+    )
+
+    @Serializable
+    private data class BrandfetchResponseDto(
+        val name: String? = null,
+        val domain: String? = null,
+        val logos: List<BrandfetchLogoDto>? = null,
+        val colors: List<BrandfetchColorDto>? = null
+    )
+
+    internal fun sanitizeApiKey(raw: String?): String =
+        raw?.replace(Regex("\\s+"), "") ?: ""
+
+    internal fun normalizeDomain(brandInput: String): String {
+        var domain = brandInput.trim().lowercase()
+        domain = domain.replace(Regex("^https?://"), "")
+        domain = domain.replace(Regex("^www\\."), "")
+        domain = domain.substringBefore("/").substringBefore("?").substringBefore("#")
+        domain = domain.replace(Regex("\\s+"), "")
+        if (domain.isEmpty()) return ""
+        if (!domain.contains(".")) {
+            domain += ".com"
+        }
+        return domain
+    }
+
+    /**
+     * Search for a brand by name or domain, returning an explicit outcome for UI error reporting.
+     */
+    suspend fun searchBrandsResult(context: Context, brandInput: String): BrandSearchOutcome = withContext(Dispatchers.IO) {
+        if (brandInput.isBlank()) return@withContext BrandSearchOutcome.Success(emptyList())
+
+        val settings = (context.applicationContext as? PayablesApplication)?.settingsManager
+            ?: SettingsManager(context)
+        val effectiveKey = sanitizeApiKey(settings.getCustomBrandfetchKey())
+            .ifEmpty { sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY) }
+
+        if (effectiveKey.isEmpty()) {
+            safeLogWarn("No Brandfetch API key configured; skipping brand search")
+            return@withContext BrandSearchOutcome.MissingApiKey
+        }
+
+        searchBrandsWithKey(brandInput = brandInput, apiKey = effectiveKey)
+    }
+
+    internal suspend fun searchBrandsWithKey(
+        brandInput: String,
+        apiKey: String,
+        apiBase: String = BRAND_API_BASE
+    ): BrandSearchOutcome = withContext(Dispatchers.IO) {
+        val sanitizedKey = sanitizeApiKey(apiKey)
+        if (sanitizedKey.isEmpty()) {
+            return@withContext BrandSearchOutcome.MissingApiKey
+        }
+        val domain = normalizeDomain(brandInput)
+        if (domain.isEmpty()) {
+            return@withContext BrandSearchOutcome.Success(emptyList())
+        }
+        val url = "$apiBase${java.net.URLEncoder.encode(domain, "UTF-8")}"
+        executeBrandRequest(urlString = url, domainLabel = domain, bearerKey = sanitizedKey)
+    }
+
+    /**
+     * Validate a user-supplied Brandfetch API key against the baseline brandfetch.com domain
+     * without falling back to the built-in BuildConfig key.
+     */
+    suspend fun validateApiKey(
+        apiKey: String,
+        apiBase: String = BRAND_API_BASE
+    ): BrandSearchOutcome = withContext(Dispatchers.IO) {
+        val sanitizedKey = sanitizeApiKey(apiKey)
+        if (sanitizedKey.isEmpty()) {
+            return@withContext BrandSearchOutcome.MissingApiKey
+        }
+        val url = "$apiBase$VALIDATION_TEST_DOMAIN"
+        executeBrandRequest(urlString = url, domainLabel = VALIDATION_TEST_DOMAIN, bearerKey = sanitizedKey)
+    }
+
+    private fun executeBrandRequest(
+        urlString: String,
+        domainLabel: String,
+        bearerKey: String
+    ): BrandSearchOutcome {
+        var connection: HttpURLConnection? = null
+        return try {
+            safeLogDebug("Fetching brand: $urlString")
+            connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("Authorization", "Bearer $bearerKey")
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 10000
+                readTimeout = 10000
+            }
+
+            when (val responseCode = connection.responseCode) {
+                HttpURLConnection.HTTP_OK -> {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    val result = parseBrandData(response)
+                    if (result != null) {
+                        BrandSearchOutcome.Success(listOf(result))
+                    } else {
+                        BrandSearchOutcome.NotFound(domainLabel)
+                    }
+                }
+                HttpURLConnection.HTTP_NOT_FOUND -> {
+                    safeLogWarn("Brand not found for domain: $domainLabel")
+                    BrandSearchOutcome.NotFound(domainLabel)
+                }
+                HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> {
+                    safeLogWarn("Brandfetch authentication failed ($responseCode)")
+                    BrandSearchOutcome.InvalidApiKey
+                }
+                HTTP_TOO_MANY_REQUESTS -> {
+                    safeLogWarn("Brandfetch rate limit exceeded (429)")
+                    BrandSearchOutcome.RateLimitExceeded
+                }
+                else -> {
+                    safeLogWarn("Search failed with code: $responseCode")
+                    BrandSearchOutcome.HttpError(responseCode)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            safeLogError("Error searching brand for '$domainLabel': ${e.message}", e)
+            BrandSearchOutcome.NetworkError(e.message)
+        } finally {
+            connection?.disconnect()
+        }
+    }
 
     /**
      * Search for a brand by name or domain
      * Normalizes input: "Apple" -> "apple.com", "nike.com" -> "nike.com"
      * Returns brand with all logo variations
      */
-    suspend fun searchBrands(context: Context, brandInput: String): List<BrandSearchResult> = withContext(Dispatchers.IO) {
-        if (brandInput.isBlank()) return@withContext emptyList()
-        
-        val settings = SettingsManager(context)
-        val customKey = settings.getCustomBrandfetchKey()
-        val effectiveKey = if (customKey.isNotBlank()) customKey.trim() else BuildConfig.BRANDFETCH_API_KEY
-        if (effectiveKey.isBlank()) {
-            Log.w(TAG, "No Brandfetch API key configured; skipping brand search")
-            return@withContext emptyList()
-        }
-
-        try {
-            // Normalize domain input (same logic as HTML template)
-            var domain = brandInput.lowercase().trim()
-            
-            domain = if (!domain.contains(".")) {
-                // Assume it's a brand name, convert to .com domain
-                domain.replace(Regex("\\s+"), "") + ".com"
-            } else {
-                // Remove http://, https://, www.
-                domain.replace(Regex("^(https?://)?(www\\.)?"), "")
-            }
-            
-            val url = "$BRAND_API_BASE${java.net.URLEncoder.encode(domain, "UTF-8")}"
-            Log.d(TAG, "Fetching brand: $url")
-
-            val connection = URL(url).openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("Authorization", "Bearer $effectiveKey")
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.connectTimeout = 10000
-            connection.readTimeout = 10000
-
-            when (val responseCode = connection.responseCode) {
-                HttpURLConnection.HTTP_OK -> {
-                    val response = connection.inputStream.bufferedReader().use { it.readText() }
-                    connection.disconnect()
-                    
-                    val result = parseBrandData(response)
-                    return@withContext if (result != null) listOf(result) else emptyList()
-                }
-                HttpURLConnection.HTTP_NOT_FOUND -> {
-                    Log.w(TAG, "Brand not found for domain: $domain")
-                    connection.disconnect()
-                    return@withContext emptyList()
-                }
-                else -> {
-                    Log.w(TAG, "Search failed with code: $responseCode")
-                    connection.disconnect()
-                    return@withContext emptyList()
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error searching brand for '$brandInput': ${e.message}", e)
-            return@withContext emptyList()
-        }
+    suspend fun searchBrands(context: Context, brandInput: String): List<BrandSearchResult> {
+        return (searchBrandsResult(context, brandInput) as? BrandSearchOutcome.Success)?.results ?: emptyList()
     }
 
     /**
      * Parse JSON response from BrandFetch Brand API
      */
-    private fun parseBrandData(jsonResponse: String): BrandSearchResult? {
-        try {
-            val json = JSONObject(jsonResponse)
-            
-            val name = json.optString("name", "")
-            val domain = json.optString("domain", "")
-            
+    internal fun parseBrandData(jsonResponse: String): BrandSearchResult? {
+        return try {
+            val dto = jsonParser.decodeFromString<BrandfetchResponseDto>(jsonResponse)
+            val name = dto.name.orEmpty()
+            val domain = dto.domain.orEmpty()
             if (name.isEmpty()) return null
-            
-            val logosArray = json.optJSONArray("logos") ?: return null
-            val brandLogos = mutableListOf<BrandLogo>()
-            
-            for (i in 0 until logosArray.length()) {
-                val logoObj = logosArray.getJSONObject(i)
-                
-                val type = logoObj.optString("type", "logo")
-                val theme = logoObj.optString("theme", "light")
-                val formatsArray = logoObj.optJSONArray("formats") ?: continue
-                
-                val formats = mutableListOf<LogoFormat>()
-                for (j in 0 until formatsArray.length()) {
-                    val formatObj = formatsArray.getJSONObject(j)
-                    val src = formatObj.optString("src", "")
-                    val format = formatObj.optString("format", "png")
-                    
+
+            val brandLogos = dto.logos.orEmpty().mapNotNull { logoDto ->
+                val formats = logoDto.formats.orEmpty().mapNotNull { fmtDto ->
+                    val src = fmtDto.src.orEmpty()
                     if (src.isNotEmpty()) {
-                        formats.add(LogoFormat(src, format))
-                    }
+                        LogoFormat(
+                            src = src,
+                            format = fmtDto.format.orEmpty().ifEmpty { "png" }
+                        )
+                    } else null
                 }
-                
                 if (formats.isNotEmpty()) {
-                    brandLogos.add(BrandLogo(type, theme, formats))
-                }
+                    BrandLogo(
+                        type = logoDto.type.orEmpty().ifEmpty { "logo" },
+                        theme = logoDto.theme.orEmpty().ifEmpty { "light" },
+                        formats = formats
+                    )
+                } else null
             }
-            
+
             if (brandLogos.isEmpty()) return null
-            
-            // Parse colors
-            val brandColors = mutableListOf<BrandColor>()
-            val colorsArray = json.optJSONArray("colors")
-            if (colorsArray != null) {
-                for (k in 0 until colorsArray.length()) {
-                    val colorObj = colorsArray.getJSONObject(k)
-                    val hex = colorObj.optString("hex", "")
-                    val colorType = colorObj.optString("type", "unknown")
-                    if (hex.isNotEmpty()) {
-                        brandColors.add(BrandColor(hex, colorType))
-                    }
-                }
+
+            val brandColors = dto.colors.orEmpty().mapNotNull { colorDto ->
+                val hex = colorDto.hex.orEmpty()
+                if (hex.isNotEmpty()) {
+                    BrandColor(
+                        hex = hex,
+                        type = colorDto.type.orEmpty().ifEmpty { "unknown" }
+                    )
+                } else null
             }
-            
-            Log.d(TAG, "Parsed brand '$name' with ${brandLogos.size} logo variations and ${brandColors.size} colors")
-            return BrandSearchResult(name, domain, brandLogos, brandColors)
-            
+
+            safeLogDebug("Parsed brand '$name' with ${brandLogos.size} logo variations and ${brandColors.size} colors")
+            BrandSearchResult(name, domain, brandLogos, brandColors)
         } catch (e: Exception) {
-            Log.e(TAG, "Error parsing brand data: ${e.message}", e)
-            return null
+            safeLogError("Error parsing brand data: ${e.message}", e)
+            null
         }
     }
 
@@ -195,7 +296,7 @@ object LogoKitService {
      */
     suspend fun downloadAndCacheLogo(context: Context, logoUrl: String, brandName: String): String? = withContext(Dispatchers.IO) {
         try {
-            Log.d(TAG, "Downloading logo from: $logoUrl")
+            safeLogDebug("Downloading logo from: $logoUrl")
 
             val request = ImageRequest.Builder(context)
                 .data(logoUrl)
@@ -208,20 +309,23 @@ object LogoKitService {
                 val drawable = result.drawable
                 val originalWidth = drawable.intrinsicWidth
                 val originalHeight = drawable.intrinsicHeight
-                
-                // Preserve aspect ratio: scale down if larger than 512px on either dimension
+
+                // Preserve aspect ratio: scale down if larger than 512px on either dimension,
+                // and guard against SVGs/vectors reporting -1 or 0 intrinsic bounds.
                 val maxDimension = 512
-                val scale = if (originalWidth > maxDimension || originalHeight > maxDimension) {
-                    minOf(maxDimension.toFloat() / originalWidth, maxDimension.toFloat() / originalHeight)
+                val safeWidth = if (originalWidth > 0) originalWidth else maxDimension
+                val safeHeight = if (originalHeight > 0) originalHeight else maxDimension
+                val scale = if (safeWidth > maxDimension || safeHeight > maxDimension) {
+                    minOf(maxDimension.toFloat() / safeWidth, maxDimension.toFloat() / safeHeight)
                 } else {
                     1f
                 }
-                
-                val targetWidth = (originalWidth * scale).toInt().coerceAtLeast(1)
-                val targetHeight = (originalHeight * scale).toInt().coerceAtLeast(1)
-                
-                Log.d(TAG, "Original: ${originalWidth}x${originalHeight}, Target: ${targetWidth}x${targetHeight}")
-                
+
+                val targetWidth = (safeWidth * scale).toInt().coerceAtLeast(1)
+                val targetHeight = (safeHeight * scale).toInt().coerceAtLeast(1)
+
+                safeLogDebug("Original: ${originalWidth}x${originalHeight}, Target: ${targetWidth}x${targetHeight}")
+
                 val bitmap = drawable.toBitmap(
                     width = targetWidth,
                     height = targetHeight,
@@ -238,30 +342,46 @@ object LogoKitService {
                     // Use PNG format to preserve quality and transparency
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 }
-                
-                Log.d(TAG, "Logo cached at: ${file.absolutePath}")
+
+                safeLogDebug("Logo cached at: ${file.absolutePath}")
                 return@withContext file.absolutePath
             } else {
-                Log.w(TAG, "Failed to download logo from: $logoUrl")
+                safeLogWarn("Failed to download logo from: $logoUrl")
                 return@withContext null
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Exception while downloading logo: ${e.message}", e)
+            safeLogError("Exception while downloading logo: ${e.message}", e)
             return@withContext null
         }
     }
-    
+
     // Legacy method kept for compatibility
     @Deprecated("Use searchBrands() instead", ReplaceWith("searchBrands(context, domain)"))
     suspend fun fetchAndCacheLogo(context: Context, domain: String): String? {
         val results = searchBrands(context, domain)
         if (results.isEmpty()) return null
-        
+
         val firstResult = results.first()
         val firstLogo = firstResult.logos.firstOrNull() ?: return null
         val firstFormat = firstLogo.formats.firstOrNull() ?: return null
-        
+
         return downloadAndCacheLogo(context, firstFormat.src, firstResult.name)
+    }
+
+    private fun safeLogDebug(msg: String) {
+        try { Log.d(TAG, msg) } catch (_: Throwable) {}
+    }
+
+    private fun safeLogWarn(msg: String) {
+        try { Log.w(TAG, msg) } catch (_: Throwable) {}
+    }
+
+    private fun safeLogError(msg: String, error: Throwable? = null) {
+        try {
+            if (error != null) Log.e(TAG, msg, error) else Log.e(TAG, msg)
+        } catch (_: Throwable) {}
     }
 }
 

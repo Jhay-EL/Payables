@@ -2,45 +2,89 @@
 
 package com.app.payables.ui
 
+import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.data.ImportedIconsStore
 import com.app.payables.theme.*
+import com.app.payables.util.BrandSearchOutcome
+import com.app.payables.util.BrandSearchResult
 import com.app.payables.util.LogoKitService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
-import androidx.compose.ui.graphics.Color
+import java.io.FileOutputStream
 import android.graphics.Color as AndroidColor
+
+private enum class CustomIconsTabDestination(val label: String) {
+    SearchByBrand("Search by Brand"),
+    ImportIcons("Import Icons"),
+}
+
+private enum class IconSurfaceTone {
+    Default,
+    LightPlate,
+    DarkPlate,
+}
+
+private val LightBackdropPlateColor = Color(0xFFEAEFF8)
+private val DarkBackdropPlateColor = Color(0xFF1C212C)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -49,34 +93,171 @@ fun CustomIconsScreen(
     onPick: (Uri, List<Color>) -> Unit = { _, _ -> }
 ) {
     val dims = LocalAppDimensions.current
-    var titleInitialY by remember { mutableStateOf<Int?>(null) }
-    var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    val fade = rememberFadeToTopBarProgress(titleInitialY, titleWindowY)
-    val topBarAlpha = computeTopBarAlphaFromContentFade(fade)
-    val topBarColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
+    val context = LocalContext.current
+    val pagerState = rememberPagerState(pageCount = { CustomIconsTabDestination.entries.size })
+    val coroutineScope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
-    // Tab state
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    val coroutineScope = rememberCoroutineScope()
-    val tabTitles = listOf("Search by Brand", "Import Icons")
+    // Shared library state so icons downloaded from Brand Search appear in Import Icons immediately
+    var importedIcons by remember { mutableStateOf(ImportedIconsStore.getIcons(context)) }
+    var isSelectionMode by remember { mutableStateOf(false) }
+    var selectedIcons by remember { mutableStateOf(setOf<String>()) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    fun refreshImportedIcons() {
+        importedIcons = ImportedIconsStore.getIcons(context)
+    }
+
+    fun exitSelectionMode() {
+        isSelectionMode = false
+        selectedIcons = emptySet()
+    }
+
+    fun toggleSelectAll() {
+        selectedIcons = if (selectedIcons.size == importedIcons.size) {
+            emptySet()
+        } else {
+            importedIcons.toSet()
+        }
+        if (selectedIcons.isEmpty()) {
+            isSelectionMode = false
+        }
+    }
+
+    fun deleteSelectedIcons() {
+        val toDelete = selectedIcons
+        coroutineScope.launch {
+            withContext(Dispatchers.IO) {
+                toDelete.forEach { iconUri ->
+                    ImportedIconsStore.removeIcon(context, iconUri)
+                    try {
+                        val uri = iconUri.toUri()
+                        if (uri.scheme == "file") {
+                            File(uri.path ?: "").delete()
+                        }
+                    } catch (e: Exception) {
+                        Log.e("CustomIconsTab", "Failed to delete file: ${e.message}")
+                    }
+                }
+            }
+            refreshImportedIcons()
+            exitSelectionMode()
+        }
+    }
+
+    // Exit selection mode if user switches away from Import Icons
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != CustomIconsTabDestination.ImportIcons.ordinal && isSelectionMode) {
+            exitSelectionMode()
+        }
+    }
+
+    val topBarContainerColor by animateColorAsState(
+        targetValue = if (isSelectionMode) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "customIconsTopBarColor",
+    )
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                scrollBehavior = scrollBehavior,
-                title = { Text("Custom Icons") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarColor,
-                    scrolledContainerColor = topBarColor
-                )
-            )
+            AnimatedContent(
+                targetState = isSelectionMode,
+                transitionSpec = { AppTransitions.contentFade() },
+                label = "CustomIconsTopBarMode",
+            ) { selectionActive ->
+                if (selectionActive) {
+                    TopAppBar(
+                        scrollBehavior = scrollBehavior,
+                        title = {
+                            Text(
+                                text = "${selectedIcons.size} selected",
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = { exitSelectionMode() },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Cancel selection",
+                                )
+                            }
+                        },
+                        actions = {
+                            if (importedIcons.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { toggleSelectAll() },
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SelectAll,
+                                        contentDescription = if (selectedIcons.size == importedIcons.size) {
+                                            "Deselect all"
+                                        } else {
+                                            "Select all"
+                                        },
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { showDeleteDialog = true },
+                                shapes = IconButtonDefaults.shapes(),
+                                enabled = selectedIcons.isNotEmpty(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = "Delete selected",
+                                    tint = if (selectedIcons.isNotEmpty()) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    },
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = topBarContainerColor,
+                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                    )
+                } else {
+                    TopAppBar(
+                        scrollBehavior = scrollBehavior,
+                        title = {
+                            Text(
+                                text = "Custom Icons",
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = onBack,
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = topBarContainerColor,
+                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                    )
+                }
+            }
         }
     ) { paddingValues ->
         Column(
@@ -84,210 +265,409 @@ fun CustomIconsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // Tab Row
-            TabRow(
-                selectedTabIndex = pagerState.currentPage,
-                modifier = Modifier.padding(horizontal = dims.spacing.md)
+            // M3 Expressive Connected Mode Switcher
+            AnimatedVisibility(
+                visible = !isSelectionMode,
+                enter = AppTransitions.inlinePanelExpandEnter(),
+                exit = AppTransitions.inlinePanelShrinkExit(),
             ) {
-                tabTitles.forEachIndexed { index, title ->
-                    Tab(
-                        selected = pagerState.currentPage == index,
-                        onClick = { coroutineScope.launch { pagerState.animateScrollToPage(index) } },
-                        text = { Text(title) },
-                        icon = {
-                            Icon(
-                                imageVector = if (index == 0) Icons.Default.Search else Icons.Default.Upload,
-                                contentDescription = null
-                            )
-                        }
-                    )
+                val activeTab = CustomIconsTabDestination.entries.getOrElse(pagerState.currentPage) {
+                    CustomIconsTabDestination.SearchByBrand
                 }
+                AppConnectedButtonGroup(
+                    options = CustomIconsTabDestination.entries,
+                    selectedOption = activeTab,
+                    onOptionSelected = { destination ->
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(destination.ordinal)
+                        }
+                    },
+                    label = { it.label },
+                    leadingIcon = { destination, _ ->
+                        Icon(
+                            imageVector = when (destination) {
+                                CustomIconsTabDestination.SearchByBrand -> Icons.Default.Search
+                                CustomIconsTabDestination.ImportIcons -> Icons.Default.PhotoLibrary
+                            },
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(FilledTonalToggleButtonDefaults.IconSize),
+                        )
+                    },
+                    showCheckmarkOnSelected = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dims.spacing.md, vertical = dims.spacing.sm)
+                        .height(48.dp),
+                )
             }
 
-            // Pager Content
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f)
+                userScrollEnabled = !isSelectionMode,
+                modifier = Modifier.weight(1f),
             ) { page ->
-                when (page) {
-                    0 -> BrandSearchTab(onPick = onPick)
-                    1 -> CustomIconsTab(onPick = { uri -> onPick(uri, emptyList()) })
+                when (CustomIconsTabDestination.entries[page]) {
+                    CustomIconsTabDestination.SearchByBrand -> BrandSearchTab(
+                        onLogoSaved = { refreshImportedIcons() },
+                        onPick = onPick,
+                    )
+                    CustomIconsTabDestination.ImportIcons -> CustomIconsTab(
+                        importedIcons = importedIcons,
+                        isSelectionMode = isSelectionMode,
+                        selectedIcons = selectedIcons,
+                        onRefreshIcons = { refreshImportedIcons() },
+                        onToggleSelect = { iconUriString ->
+                            selectedIcons = if (selectedIcons.contains(iconUriString)) {
+                                selectedIcons - iconUriString
+                            } else {
+                                selectedIcons + iconUriString
+                            }
+                            if (selectedIcons.isEmpty()) {
+                                isSelectionMode = false
+                            }
+                        },
+                        onEnterSelection = { iconUriString ->
+                            isSelectionMode = true
+                            selectedIcons = setOf(iconUriString)
+                        },
+                        onPick = { uri -> onPick(uri, emptyList()) },
+                    )
                 }
             }
         }
     }
-    BackHandler(true) { onBack() }
+
+    if (showDeleteDialog) {
+        val dismissDialog = { showDeleteDialog = false }
+        AlertDialog(
+            onDismissRequest = dismissDialog,
+            title = { Text("Delete Icons") },
+            text = {
+                Text(
+                    "Delete ${selectedIcons.size} selected icon${if (selectedIcons.size > 1) "s" else ""}? This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        dismissDialog()
+                        deleteSelectedIcons()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = dismissDialog,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    BackHandler(enabled = true) {
+        if (isSelectionMode) {
+            exitSelectionMode()
+        } else {
+            onBack()
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BrandSearchTab(
+    onLogoSaved: () -> Unit,
     onPick: (Uri, List<Color>) -> Unit
 ) {
     val dims = LocalAppDimensions.current
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<com.app.payables.util.BrandSearchResult>>(emptyList()) }
+    var searchResults by remember { mutableStateOf<List<BrandSearchResult>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
+    var isDownloadingLogo by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun triggerSearch() {
+        val query = searchQuery.trim()
+        if (query.isEmpty() || isLoading || isDownloadingLogo) return
+        focusManager.clearFocus()
+        isLoading = true
+        errorMessage = null
+        searchResults = emptyList()
+        coroutineScope.launch {
+            when (val outcome = LogoKitService.searchBrandsResult(context, query)) {
+                is BrandSearchOutcome.Success -> {
+                    searchResults = outcome.results
+                    if (outcome.results.isEmpty()) {
+                        errorMessage = "No logos found. Try another brand name."
+                    }
+                }
+                is BrandSearchOutcome.NotFound -> {
+                    errorMessage = "No logos found for \"${outcome.domain}\". Try entering the brand's domain (e.g., example.com)."
+                }
+                is BrandSearchOutcome.MissingApiKey -> {
+                    errorMessage = "No Brandfetch API key configured. Add one in Settings → About → App API."
+                }
+                is BrandSearchOutcome.InvalidApiKey -> {
+                    errorMessage = "Brandfetch API key was rejected (401/403). Update your key in Settings → About → App API."
+                }
+                is BrandSearchOutcome.RateLimitExceeded -> {
+                    errorMessage = "Brandfetch rate limit reached (429). Try again later or add your own key in Settings → About → App API."
+                }
+                is BrandSearchOutcome.NetworkError -> {
+                    errorMessage = "Network error while searching logos. Check your internet connection."
+                }
+                is BrandSearchOutcome.HttpError -> {
+                    errorMessage = "Logo search failed (HTTP ${outcome.statusCode}). Please try again."
+                }
+            }
+            isLoading = false
+        }
+    }
+
+    val totalVariations = remember(searchResults) {
+        searchResults.sumOf { brand -> brand.logos.sumOf { it.formats.size } }
+    }
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = dims.spacing.md)
     ) {
-        Spacer(Modifier.height(dims.spacing.md))
+        Spacer(Modifier.height(dims.spacing.sm))
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Brand name") },
-            placeholder = { Text("e.g., Nike, Apple, Spotify") },
+            label = { Text("Brand name or domain") },
+            placeholder = { Text("e.g., Spotify, apple.com, Nike") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            searchQuery = ""
+                            errorMessage = null
+                            searchResults = emptyList()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { triggerSearch() }),
         )
 
         Spacer(Modifier.height(dims.spacing.sm))
 
         Button(
-            onClick = {
-                if (searchQuery.isNotBlank()) {
-                    isLoading = true
-                    errorMessage = null
-                    searchResults = emptyList()
-                    coroutineScope.launch {
-                        val results = LogoKitService.searchBrands(context, searchQuery)
-                        searchResults = results
-                        isLoading = false
-                        if (results.isEmpty()) {
-                            errorMessage = "No logos found. Try another brand name."
-                        }
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = searchQuery.isNotBlank() && !isLoading
+            onClick = { triggerSearch() },
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            enabled = searchQuery.isNotBlank() && !isLoading && !isDownloadingLogo,
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
+                AppLoadingIndicator(
                     modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(dims.spacing.sm))
             }
             Text(if (isLoading) "Searching..." else "Search")
         }
 
-        Spacer(Modifier.height(dims.spacing.section))
+        Spacer(Modifier.height(dims.spacing.md))
 
-        // Error message
         if (errorMessage != null) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                ),
             ) {
-                Text(
-                    text = errorMessage!!,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(dims.spacing.md)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(dims.spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(dims.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        text = errorMessage!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
-            Spacer(Modifier.height(dims.spacing.sm))
+            Spacer(Modifier.height(dims.spacing.md))
         }
 
-        // Results grid
-        if (searchResults.isNotEmpty()) {
-            Text(
-                text = "Results (${searchResults.size})",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = dims.spacing.sm)
-            )
+        when {
+            searchResults.isNotEmpty() -> {
+                if (isDownloadingLogo) {
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = dims.spacing.sm)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = dims.spacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Logos",
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = "$totalVariations available",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
 
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 140.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
-                verticalArrangement = Arrangement.spacedBy(dims.spacing.md)
-            ) {
-                // Flatten all logo variations into individual items
-                searchResults.forEach { brandResult ->
-                    brandResult.logos.forEach { logo ->
-                        logo.formats.forEach { format ->
-                            item {
-                                LogoVariationCard(
-                                    brandName = brandResult.name,
-                                    logoType = logo.type,
-                                    logoTheme = logo.theme,
-                                    logoFormat = format.format,
-                                    logoUrl = format.src,
-                                    onClick = {
-                                        // Download and cache the logo when selected
-                                        coroutineScope.launch {
-                                            val filePath = LogoKitService.downloadAndCacheLogo(
-                                                context,
-                                                format.src,
-                                                brandResult.name
-                                            )
-                                            filePath?.let { path ->
-                                                val fileUri = File(path).toUri()
-                                                // Register the downloaded logo in ImportedIconsStore for persistence
-                                                ImportedIconsStore.addIcon(context, fileUri.toString())
-                                                
-                                                // Convert brand colors to Compose Color objects
-                                                val brandColors = brandResult.colors.mapNotNull { brandColor ->
-                                                    try {
-                                                        Color(AndroidColor.parseColor(brandColor.hex))
-                                                    } catch (e: Exception) {
-                                                        null
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 148.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomInset + 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    searchResults.forEachIndexed { brandIdx, brandResult ->
+                        brandResult.logos.forEachIndexed { logoIdx, logo ->
+                            logo.formats.forEachIndexed { formatIdx, format ->
+                                item(key = "${brandIdx}_${logoIdx}_${formatIdx}_${brandResult.domain}_${format.src}") {
+                                    LogoVariationCard(
+                                        brandName = brandResult.name,
+                                        logoType = logo.type,
+                                        logoTheme = logo.theme,
+                                        logoFormat = format.format,
+                                        logoUrl = format.src,
+                                        onClick = {
+                                            if (isDownloadingLogo) return@LogoVariationCard
+                                            isDownloadingLogo = true
+                                            errorMessage = null
+                                            coroutineScope.launch {
+                                                val filePath = LogoKitService.downloadAndCacheLogo(
+                                                    context,
+                                                    format.src,
+                                                    brandResult.name,
+                                                )
+                                                isDownloadingLogo = false
+                                                if (filePath != null) {
+                                                    val fileUri = File(filePath).toUri()
+                                                    ImportedIconsStore.addIcon(context, fileUri.toString())
+                                                    onLogoSaved()
+
+                                                    val brandColors = brandResult.colors.mapNotNull { brandColor ->
+                                                        try {
+                                                            Color(AndroidColor.parseColor(brandColor.hex))
+                                                        } catch (_: Exception) {
+                                                            null
+                                                        }
                                                     }
+
+                                                    onPick(fileUri, brandColors)
+                                                } else {
+                                                    errorMessage = "Failed to download logo. Please try another format."
                                                 }
-                                                
-                                                onPick(fileUri, brandColors)
                                             }
-                                        }
-                                    }
-                                )
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        } else if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(dims.spacing.md))
-                    Text(
-                        text = "Searching for brands...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            isLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        AppContainedLoadingIndicator()
+                        Spacer(Modifier.height(dims.spacing.md))
+                        Text(
+                            text = "Searching for brands...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-        } else {
-            // Empty state
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Search for a brand to see logos",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+            else -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = dims.spacing.lg),
+                    ) {
+                        AppIconBadge(
+                            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            size = dims.iconSizes.heroBadgeContainer,
+                            cornerRadius = dims.radii.largeIncreased,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(dims.spacing.md))
+                        Text(
+                            text = "Find brand logos",
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(dims.spacing.xs))
+                        Text(
+                            text = "Search by brand name or website domain to fetch logos and matching brand colors.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }
@@ -303,93 +683,111 @@ private fun LogoVariationCard(
     onClick: () -> Unit
 ) {
     val dims = LocalAppDimensions.current
-    
+    val isDarkTheme = LocalIsDarkTheme.current
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val previewContainerColor = when {
+        isDarkTheme && logoTheme.equals("light", ignoreCase = true) -> LightBackdropPlateColor
+        !isDarkTheme && logoTheme.equals("dark", ignoreCase = true) -> DarkBackdropPlateColor
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
     Card(
         onClick = onClick,
+        shape = MaterialTheme.shapes.largeIncreased,
+        colors = CardDefaults.cardColors(
+            containerColor = LocalDashboardTheme.current.cardContainerColor,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        interactionSource = interactionSource,
         modifier = Modifier
-           .fillMaxWidth()
-            .height(220.dp)
+            .fillMaxWidth()
+            .height(210.dp)
+            .pressableCard(interactionSource = interactionSource),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(dims.spacing.sm),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(10.dp),
         ) {
-            // Logo preview
-            Card(
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(dims.radii.md))
+                    .background(previewContainerColor)
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
+                AsyncImage(
+                    model = logoUrl,
+                    contentDescription = "$brandName logo",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = brandName,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${logoType.capitalize()} • ${logoTheme.capitalize()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp),
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = RoundedCornerShape(dims.radii.chip),
                 ) {
-                    AsyncImage(
-                        model = logoUrl,
-                        contentDescription = "$brandName logo",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(dims.spacing.xs)
+                    Text(
+                        text = logoFormat.uppercase(),
+                        style = MaterialTheme.typography.labelSmallEmphasized,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
-
-            Spacer(Modifier.height(dims.spacing.xs))
-
-            // Brand name
-            Text(
-                text = brandName,
-                style = MaterialTheme.typography.labelMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Type & Theme
-            Text(
-                text = "${logoType.capitalize()} • ${logoTheme.capitalize()}",
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Format
-            Text(
-                text = "Format: ${logoFormat.uppercase()}",
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }
 
-// Extension function for capitalize
 private fun String.capitalize(): String {
     return this.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }
 
-
 @Composable
-private fun CustomIconsTab(onPick: (Uri) -> Unit) {
+private fun CustomIconsTab(
+    importedIcons: List<String>,
+    isSelectionMode: Boolean,
+    selectedIcons: Set<String>,
+    onRefreshIcons: () -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onEnterSelection: (String) -> Unit,
+    onPick: (Uri) -> Unit
+) {
     val dims = LocalAppDimensions.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var importedIcons by remember { mutableStateOf(ImportedIconsStore.getIcons(context)) }
     var isImporting by remember { mutableStateOf(false) }
-    
-    // Selection state
-    var isSelectionMode by remember { mutableStateOf(false) }
-    var selectedIcons by remember { mutableStateOf(setOf<String>()) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -398,235 +796,367 @@ private fun CustomIconsTab(onPick: (Uri) -> Unit) {
             isImporting = true
             coroutineScope.launch {
                 try {
-                    // Copy the image to persistent internal storage
                     val savedPath = copyImageToInternalStorage(context, sourceUri)
                     savedPath?.let { path ->
                         val fileUri = File(path).toUri()
                         ImportedIconsStore.addIcon(context, fileUri.toString())
-                        importedIcons = ImportedIconsStore.getIcons(context)
+                        onRefreshIcons()
                         onPick(fileUri)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("CustomIconsTab", "Failed to import image: ${e.message}", e)
+                    Log.e("CustomIconsTab", "Failed to import image: ${e.message}", e)
                 } finally {
                     isImporting = false
                 }
             }
         }
     }
-    
-    // Exit selection mode function
-    fun exitSelectionMode() {
-        isSelectionMode = false
-        selectedIcons = emptySet()
-    }
-    
-    // Delete selected icons
-    fun deleteSelectedIcons() {
-        coroutineScope.launch {
-            selectedIcons.forEach { iconUri ->
-                ImportedIconsStore.removeIcon(context, iconUri)
-                // Also delete the file from storage
-                try {
-                    val uri = iconUri.toUri()
-                    if (uri.scheme == "file") {
-                        File(uri.path ?: "").delete()
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("CustomIconsTab", "Failed to delete file: ${e.message}")
-                }
-            }
-            importedIcons = ImportedIconsStore.getIcons(context)
-            exitSelectionMode()
-        }
-    }
+
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = dims.spacing.md)
     ) {
-        // Selection mode header
-        if (isSelectionMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = dims.spacing.sm),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(dims.spacing.sm)
+        when {
+            isImporting -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    IconButton(onClick = { exitSelectionMode() }) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Cancel selection"
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        AppContainedLoadingIndicator()
+                        Spacer(Modifier.height(dims.spacing.md))
+                        Text(
+                            text = "Importing icon...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = "${selectedIcons.size} selected",
-                        style = MaterialTheme.typography.titleMedium
-                    )
                 }
-                
-                // Delete button
-                IconButton(
-                    onClick = { showDeleteDialog = true },
-                    enabled = selectedIcons.isNotEmpty()
+            }
+            importedIcons.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = "Delete selected",
-                        tint = if (selectedIcons.isNotEmpty()) 
-                            MaterialTheme.colorScheme.error 
-                        else 
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    )
-                }
-            }
-        } else {
-            Spacer(Modifier.height(dims.spacing.md))
-        }
-        
-        if (isImporting) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(dims.spacing.md))
-                    Text("Importing icon...", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 100.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
-                verticalArrangement = Arrangement.spacedBy(dims.spacing.md)
-            ) {
-                // Add button only shown when not in selection mode
-                if (!isSelectionMode) {
-                    item {
-                        AddIconCard(onClick = { imagePickerLauncher.launch("image/*") })
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = dims.spacing.lg),
+                    ) {
+                        AppIconBadge(
+                            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            size = 72.dp,
+                            cornerRadius = dims.radii.groupOuter,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AddPhotoAlternate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(dims.spacing.md))
+                        Text(
+                            text = "No saved icons yet",
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(dims.spacing.xs))
+                        Text(
+                            text = "Import an image from your device or save a logo from Search by Brand.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(dims.spacing.lg))
+                        Button(
+                            onClick = { imagePickerLauncher.launch("image/*") },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Upload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(dims.spacing.sm))
+                            Text("Import from Device")
+                        }
                     }
                 }
-                items(importedIcons) { iconUriString ->
-                    val isSelected = selectedIcons.contains(iconUriString)
-                    IconPreviewCard(
-                        uri = iconUriString.toUri(),
-                        isSelected = isSelected,
-                        isSelectionMode = isSelectionMode,
-                        onClick = {
-                            if (isSelectionMode) {
-                                // Toggle selection
-                                selectedIcons = if (isSelected) {
-                                    selectedIcons - iconUriString
-                                } else {
-                                    selectedIcons + iconUriString
-                                }
-                                // Exit selection mode if nothing selected
-                                if (selectedIcons.isEmpty()) {
-                                    isSelectionMode = false
-                                }
-                            } else {
-                                onPick(iconUriString.toUri())
-                            }
-                        },
-                        onLongClick = {
-                            if (!isSelectionMode) {
-                                isSelectionMode = true
-                                selectedIcons = setOf(iconUriString)
-                            }
+            }
+            else -> {
+                val uniqueIcons = remember(importedIcons) { importedIcons.distinct() }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 104.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = dims.spacing.xs,
+                        bottom = bottomInset + 32.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!isSelectionMode) {
+                        item(
+                            key = "import_from_device_card",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            ImportFromDeviceCard(
+                                onClick = { imagePickerLauncher.launch("image/*") },
+                            )
                         }
-                    )
+                    }
+
+                    item(
+                        key = "saved_icons_header",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = dims.spacing.xs),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(dims.spacing.sm),
+                            ) {
+                                Text(
+                                    text = "Saved Icons",
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = CircleShape,
+                                ) {
+                                    Text(
+                                        text = "${uniqueIcons.size}",
+                                        style = MaterialTheme.typography.labelMediumEmphasized,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (isSelectionMode) "Tap to toggle" else "Hold to select",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    items(uniqueIcons, key = { it }) { iconUriString ->
+                        val isSelected = selectedIcons.contains(iconUriString)
+                        IconPreviewCard(
+                            uri = iconUriString.toUri(),
+                            isSelected = isSelected,
+                            isSelectionMode = isSelectionMode,
+                            modifier = Modifier.animateItem(),
+                            onClick = {
+                                if (isSelectionMode) {
+                                    onToggleSelect(iconUriString)
+                                } else {
+                                    onPick(iconUriString.toUri())
+                                }
+                            },
+                            onLongClick = {
+                                if (!isSelectionMode) {
+                                    onEnterSelection(iconUriString)
+                                } else {
+                                    onToggleSelect(iconUriString)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
     }
-    
-    // Delete confirmation dialog
-    if (showDeleteDialog) {
-        val dismissDialog = { showDeleteDialog = false }
-        AlertDialog(
-            onDismissRequest = dismissDialog,
-            title = { Text("Delete Icons") },
-            text = { 
-                Text("Delete ${selectedIcons.size} selected icon${if (selectedIcons.size > 1) "s" else ""}? This cannot be undone.") 
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        dismissDialog()
-                        deleteSelectedIcons()
-                    }
+}
+
+@Composable
+private fun ImportFromDeviceCard(
+    onClick: () -> Unit,
+) {
+    val dims = LocalAppDimensions.current
+    AppGroupedCard(
+        onClick = onClick,
+        isFirst = true,
+        isLast = true,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dims.spacing.md, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                size = dims.iconSizes.badgeContainer,
+                cornerRadius = dims.radii.badge,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AddPhotoAlternate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(dims.iconSizes.md),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = dims.spacing.md),
+            ) {
+                Text(
+                    text = "Import from device",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "PNG, JPG, WebP, or SVG",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = CircleShape,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = dismissDialog) {
-                    Text("Cancel")
+                    Icon(
+                        imageVector = Icons.Filled.Upload,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Browse",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
                 }
             }
-        )
+        }
     }
 }
 
 /**
- * Copy an image from a content URI to internal storage
- * Returns the path to the saved file, or null if failed
+ * Copy an image from a content URI to internal storage.
+ * Returns the path to the saved file, or null if failed.
  */
-private suspend fun copyImageToInternalStorage(context: android.content.Context, sourceUri: Uri): String? = 
-    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+private suspend fun copyImageToInternalStorage(context: Context, sourceUri: Uri): String? =
+    withContext(Dispatchers.IO) {
         try {
             val inputStream = context.contentResolver.openInputStream(sourceUri) ?: return@withContext null
-            
-            // Generate unique filename
+
             val fileName = "imported_${System.currentTimeMillis()}.png"
             val iconsDir = File(context.filesDir, "brand_logos")
             iconsDir.mkdirs()
             val outputFile = File(iconsDir, fileName)
-            
-            // Copy the file
+
             inputStream.use { input ->
-                java.io.FileOutputStream(outputFile).use { output ->
+                FileOutputStream(outputFile).use { output ->
                     input.copyTo(output)
                 }
             }
-            
-            android.util.Log.d("CustomIconsTab", "Imported icon saved to: ${outputFile.absolutePath}")
+
+            Log.d("CustomIconsTab", "Imported icon saved to: ${outputFile.absolutePath}")
             return@withContext outputFile.absolutePath
         } catch (e: Exception) {
-            android.util.Log.e("CustomIconsTab", "Error copying image: ${e.message}", e)
+            Log.e("CustomIconsTab", "Error copying image: ${e.message}", e)
             return@withContext null
         }
     }
 
 @Composable
-private fun AddIconCard(onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.aspectRatio(1f),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+private fun rememberIconSurfaceTone(uri: Uri, isDarkTheme: Boolean): IconSurfaceTone {
+    val state by produceState(
+        initialValue = IconSurfaceTone.Default,
+        key1 = uri,
+        key2 = isDarkTheme,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Filled.AddPhotoAlternate,
-                contentDescription = "Add Icon",
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+        value = withContext(Dispatchers.IO) {
+            detectIconSurfaceTone(uri, isDarkTheme)
         }
+    }
+    return state
+}
+
+private fun detectIconSurfaceTone(uri: Uri, isDarkTheme: Boolean): IconSurfaceTone {
+    if (uri.scheme != "file") return IconSurfaceTone.Default
+    val path = uri.path ?: return IconSurfaceTone.Default
+    val file = File(path)
+    if (!file.exists()) return IconSurfaceTone.Default
+
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return IconSurfaceTone.Default
+
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        while (maxDim / sampleSize > 48) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = BitmapFactory.decodeFile(path, decodeOpts) ?: return IconSurfaceTone.Default
+
+        try {
+            val width = bitmap.width
+            val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
+            var transparentCount = 0
+            var visibleCount = 0
+            var darkNeutralCount = 0
+            var lightNeutralCount = 0
+
+            for (pixel in pixels) {
+                val alpha = (pixel ushr 24) and 0xFF
+                if (alpha < 48) {
+                    transparentCount++
+                } else {
+                    val r = ((pixel ushr 16) and 0xFF) / 255.0
+                    val g = ((pixel ushr 8) and 0xFF) / 255.0
+                    val b = (pixel and 0xFF) / 255.0
+                    val maxC = maxOf(r, g, b)
+                    val minC = minOf(r, g, b)
+                    if (maxC < 0.25) darkNeutralCount++
+                    if (minC > 0.78) lightNeutralCount++
+                    visibleCount++
+                }
+            }
+
+            if (visibleCount == 0) return IconSurfaceTone.Default
+            val transparentRatio = transparentCount.toFloat() / pixels.size
+            if (transparentRatio < 0.12f) return IconSurfaceTone.Default
+
+            val darkRatio = darkNeutralCount.toFloat() / visibleCount
+            val lightRatio = lightNeutralCount.toFloat() / visibleCount
+
+            when {
+                isDarkTheme && darkRatio >= 0.60f -> IconSurfaceTone.LightPlate
+                !isDarkTheme && lightRatio >= 0.60f -> IconSurfaceTone.DarkPlate
+                else -> IconSurfaceTone.Default
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    } catch (_: Throwable) {
+        IconSurfaceTone.Default
     }
 }
 
@@ -636,55 +1166,147 @@ private fun IconPreviewCard(
     uri: Uri,
     isSelected: Boolean = false,
     isSelectionMode: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {}
 ) {
-    Card(
-        modifier = Modifier
+    val dims = LocalAppDimensions.current
+    val isDarkTheme = LocalIsDarkTheme.current
+    val surfaceTone = rememberIconSurfaceTone(uri = uri, isDarkTheme = isDarkTheme)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val cardScale by animateFloatAsState(
+        targetValue = when {
+            isSelected -> 0.94f
+            isPressed -> 0.96f
+            else -> 1f
+        },
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "iconCardScale",
+    )
+
+    val cornerRadius by animateDpAsState(
+        targetValue = when {
+            isPressed -> dims.radii.groupPressed
+            isSelected -> dims.radii.lg
+            else -> dims.radii.largeIncreased
+        },
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "iconCardRadius",
+    )
+
+    val cardContainerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        } else {
+            LocalDashboardTheme.current.cardContainerColor
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "iconCardContainerColor",
+    )
+
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "iconCardBorderColor",
+    )
+
+    val cardShape = RoundedCornerShape(cornerRadius)
+
+    Surface(
+        shape = cardShape,
+        color = cardContainerColor,
+        border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, borderColor),
+        modifier = modifier
             .aspectRatio(1f)
-            .then(
-                if (isSelected) {
-                    Modifier.border(
-                        width = 3.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = MaterialTheme.shapes.medium
-                    )
-                } else Modifier
-            )
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .clip(cardShape)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
                 onClick = onClick,
-                onLongClick = onLongClick
-            )
+                onLongClick = onLongClick,
+            ),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = uri,
-                contentDescription = "Imported Icon",
-                modifier = Modifier.fillMaxSize()
-            )
-            
-            // Selection checkbox overlay
+            when (surfaceTone) {
+                IconSurfaceTone.Default -> {
+                    AsyncImage(
+                        model = uri,
+                        contentDescription = "Imported Icon",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp)
+                            .clip(RoundedCornerShape(dims.radii.md)),
+                    )
+                }
+                IconSurfaceTone.LightPlate, IconSurfaceTone.DarkPlate -> {
+                    val plateColor = if (surfaceTone == IconSurfaceTone.LightPlate) {
+                        LightBackdropPlateColor
+                    } else {
+                        DarkBackdropPlateColor
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(10.dp)
+                            .clip(RoundedCornerShape(dims.radii.md))
+                            .background(plateColor)
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = "Imported Icon",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+
             if (isSelectionMode) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(24.dp)
+                        .padding(8.dp)
+                        .size(22.dp)
                         .background(
-                            color = if (isSelected) 
-                                MaterialTheme.colorScheme.primary 
-                            else 
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-                            shape = androidx.compose.foundation.shape.CircleShape
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
+                            },
+                            shape = CircleShape,
+                        )
+                        .then(
+                            if (!isSelected) {
+                                Modifier.border(
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.outline,
+                                    shape = CircleShape,
+                                )
+                            } else {
+                                Modifier
+                            }
                         ),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     if (isSelected) {
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = "Selected",
                             tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
