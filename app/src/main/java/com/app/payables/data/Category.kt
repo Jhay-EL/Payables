@@ -16,7 +16,8 @@ data class Category(
     val colorValue: Long, // Store as Long to persist Color
     val iconName: String, // Store icon name as string
     val count: String = "0",
-    val isDefault: Boolean = false
+    val isDefault: Boolean = false,
+    val sortOrder: Int = 0
 ) {
     // Convert to UI CategoryData
     fun toCategoryData(): com.app.payables.ui.CategoryData {
@@ -31,14 +32,19 @@ data class Category(
     
     companion object {
         // Convert from UI CategoryData
-        fun fromCategoryData(categoryData: com.app.payables.ui.CategoryData, isDefault: Boolean = false): Category {
+        fun fromCategoryData(
+            categoryData: com.app.payables.ui.CategoryData,
+            isDefault: Boolean = false,
+            sortOrder: Int = 0
+        ): Category {
             return Category(
                 id = categoryData.id,
                 name = categoryData.name,
                 colorValue = categoryData.color.value.toLong(),
                 iconName = getIconName(categoryData.icon),
                 count = categoryData.count,
-                isDefault = isDefault
+                isDefault = isDefault,
+                sortOrder = sortOrder
             )
         }
         

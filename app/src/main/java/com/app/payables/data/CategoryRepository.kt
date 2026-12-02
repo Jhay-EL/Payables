@@ -30,22 +30,35 @@ class CategoryRepository(
         return categoryDao.getCategoryById(id)
     }
 
-    // Insert a new category
+    // Insert a new category appended after all existing categories
     suspend fun insertCategory(categoryData: CategoryData, isDefault: Boolean = false) {
-        val category = Category.fromCategoryData(categoryData, isDefault)
+        val nextSortOrder = categoryDao.getMaxSortOrder() + 1
+        val category = Category.fromCategoryData(categoryData, isDefault, sortOrder = nextSortOrder)
         categoryDao.insertCategory(category)
+        triggerWidgetUpdate()
     }
     
-    // Update an existing category while preserving default status
+    // Update an existing category while preserving default status and sort order
     suspend fun updateCategory(categoryData: CategoryData) {
         val existing = categoryDao.getCategoryById(categoryData.id)
-        val category = Category.fromCategoryData(categoryData, existing?.isDefault ?: false)
+        val sortOrder = existing?.sortOrder ?: (categoryDao.getMaxSortOrder() + 1)
+        val category = Category.fromCategoryData(
+            categoryData = categoryData,
+            isDefault = existing?.isDefault ?: false,
+            sortOrder = sortOrder
+        )
         categoryDao.updateCategory(category)
         triggerWidgetUpdate()
     }
 
     suspend fun updateCategory(category: Category) {
         categoryDao.updateCategory(category)
+        triggerWidgetUpdate()
+    }
+
+    /** Persists the user's custom category order atomically by index. */
+    suspend fun reorderCategories(orderedIds: List<String>) {
+        categoryDao.updateCategoryOrders(orderedIds)
         triggerWidgetUpdate()
     }
 

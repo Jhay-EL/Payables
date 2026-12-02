@@ -85,9 +85,25 @@ class Migration10To11 : Migration(10, 11) {
     }
 }
 
+class Migration11To12 : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Add sortOrder column and seed deterministic initial indices matching prior sort order
+        db.execSQL("ALTER TABLE categories ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("""
+            UPDATE categories SET sortOrder = (
+                SELECT COUNT(*)
+                FROM categories AS other
+                WHERE other.isDefault > categories.isDefault
+                   OR (other.isDefault = categories.isDefault AND other.name < categories.name)
+                   OR (other.isDefault = categories.isDefault AND other.name = categories.name AND other.id < categories.id)
+            )
+        """.trimIndent())
+    }
+}
+
 @Database(
     entities = [Category::class, Payable::class, CustomPaymentMethod::class, ExchangeRate::class],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -108,7 +124,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "payables_database"
                 )
                 .addCallback(DatabaseCallback())
-                .addMigrations(Migration5To6(), Migration6To7(), Migration7To8(), Migration8To9(), Migration9To10(), Migration10To11()) // Add new migration
+                .addMigrations(Migration5To6(), Migration6To7(), Migration7To8(), Migration8To9(), Migration9To10(), Migration10To11(), Migration11To12()) // Add new migration
                 .build() // Removed fallbackToDestructiveMigration for production stability
                 INSTANCE = instance
                 instance
@@ -129,11 +145,11 @@ abstract class AppDatabase : RoomDatabase() {
         private suspend fun populateDatabase(categoryDao: CategoryDao) {
             // Create default categories that will always be present
             val defaultCategories = listOf(
-                Category(id = "default_entertainment", name = "Entertainment", colorValue = Color(0xFFff6859).value.toLong(), iconName = "PlayArrow", count = "0", isDefault = true),
-                Category(id = "default_retail_ecommerce", name = "Retail and E-commerce", colorValue = Color(0xFFffcf44).value.toLong(), iconName = "ShoppingCart", count = "0", isDefault = true),
-                Category(id = "default_food_drink", name = "Food & Drink", colorValue = Color(0xFF72deff).value.toLong(), iconName = "Restaurant", count = "0", isDefault = true),
-                Category(id = "default_software_productivity", name = "Software & Productivity", colorValue = Color(0xFFb15dff).value.toLong(), iconName = "Work", count = "0", isDefault = true),
-                Category(id = "default_health_wellness", name = "Health & Wellness", colorValue = Color(0xFF1eb980).value.toLong(), iconName = "FitnessCenter", count = "0", isDefault = true)
+                Category(id = "default_entertainment", name = "Entertainment", colorValue = Color(0xFFff6859).value.toLong(), iconName = "PlayArrow", count = "0", isDefault = true, sortOrder = 0),
+                Category(id = "default_food_drink", name = "Food & Drink", colorValue = Color(0xFF72deff).value.toLong(), iconName = "Restaurant", count = "0", isDefault = true, sortOrder = 1),
+                Category(id = "default_health_wellness", name = "Health & Wellness", colorValue = Color(0xFF1eb980).value.toLong(), iconName = "FitnessCenter", count = "0", isDefault = true, sortOrder = 2),
+                Category(id = "default_retail_ecommerce", name = "Retail and E-commerce", colorValue = Color(0xFFffcf44).value.toLong(), iconName = "ShoppingCart", count = "0", isDefault = true, sortOrder = 3),
+                Category(id = "default_software_productivity", name = "Software & Productivity", colorValue = Color(0xFFb15dff).value.toLong(), iconName = "Work", count = "0", isDefault = true, sortOrder = 4)
             )
             categoryDao.insertCategories(defaultCategories)
         }

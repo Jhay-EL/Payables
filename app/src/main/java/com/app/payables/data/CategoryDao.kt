@@ -6,14 +6,27 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface CategoryDao {
     
-    @Query("SELECT * FROM categories ORDER BY isDefault DESC, name ASC")
+    @Query("SELECT * FROM categories ORDER BY sortOrder ASC, isDefault DESC, name ASC")
     fun getAllCategories(): Flow<List<Category>>
 
-    @Query("SELECT * FROM categories ORDER BY isDefault DESC, name ASC")
+    @Query("SELECT * FROM categories ORDER BY sortOrder ASC, isDefault DESC, name ASC")
     suspend fun getAllCategoriesList(): List<Category>
 
-    @Query("SELECT * FROM categories WHERE isDefault = 0 ORDER BY name ASC")
+    @Query("SELECT * FROM categories WHERE isDefault = 0 ORDER BY sortOrder ASC, name ASC")
     suspend fun getNonDefaultCategoriesList(): List<Category>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM categories")
+    suspend fun getMaxSortOrder(): Int
+
+    @Query("UPDATE categories SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateCategorySortOrder(id: String, sortOrder: Int)
+
+    @Transaction
+    suspend fun updateCategoryOrders(orderedIds: List<String>) {
+        orderedIds.forEachIndexed { index, id ->
+            updateCategorySortOrder(id = id, sortOrder = index)
+        }
+    }
     
     @Query("SELECT * FROM categories WHERE id = :id")
     suspend fun getCategoryById(id: String): Category?
