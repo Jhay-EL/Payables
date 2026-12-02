@@ -63,9 +63,7 @@ class PayableRepository(
      */
     private fun triggerWidgetUpdate() {
         context?.let { ctx ->
-            val intent = android.content.Intent("com.app.payables.ACTION_WIDGET_UPDATE")
-            intent.setPackage(ctx.packageName)
-            ctx.sendBroadcast(intent)
+            com.app.payables.widget.WidgetUtils.notifyAllWidgetsUpdated(ctx)
             android.util.Log.d("PayableRepository", "Triggered widget update")
         }
     }

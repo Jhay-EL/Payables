@@ -161,6 +161,19 @@ class SettingsManager(context: Context) {
         return prefs.getBoolean(KEY_WIDGET_SHOW_COUNT, true)
     }
 
+    fun clearWidgetCustomization() {
+        prefs.edit {
+            remove(KEY_WIDGET_TRANSPARENCY)
+            remove(KEY_WIDGET_BACKGROUND_COLOR)
+            remove(KEY_WIDGET_TEXT_COLOR)
+            remove(KEY_WIDGET_BACKGROUND_IMAGE_URI)
+            remove(KEY_WIDGET_BACKGROUND_BLUR)
+            remove(KEY_WIDGET_SHOW_TOMORROW)
+            remove(KEY_WIDGET_SHOW_UPCOMING)
+            remove(KEY_WIDGET_SHOW_COUNT)
+        }
+    }
+
     companion object {
         const val KEY_DEFAULT_CURRENCY = "default_currency"
         const val KEY_NOTIFICATION_HOUR = "notification_hour"

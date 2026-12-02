@@ -59,4 +59,152 @@ class PayableLogicTest {
         assertEquals(9.0, WidgetUtils.convertPayableAmount(payable, "EUR", emptyMap()), 0.0001)
         assertTrue(WidgetUtils.formatDueText(0, withDuePrefix = true) == "Due today")
     }
+
+    @Test
+    fun convertPayableAmount_convertsFromCachedBaseCurrencyToNewMainCurrency() {
+        val payable = Payable.create(
+            id = "p-base",
+            title = "EUR Plan",
+            amount = "10.00",
+            billingDate = LocalDate.now(),
+            currency = "EUR"
+        )
+        val ratesForEur = mapOf(
+            "USD" to ExchangeRate("USD", rate = 1.2, baseCurrency = "EUR", lastUpdatedAt = 0L)
+        )
+
+        assertEquals(12.0, WidgetUtils.convertPayableAmount(payable, "USD", ratesForEur), 0.0001)
+    }
+
+    @Test
+    fun calculateNextDueDate_respectsOneTimePayableFlag() {
+        val pastDate = LocalDate.now().minusDays(5)
+        val oneTime = Payable.create(
+            id = "one-time",
+            title = "Dentist",
+            amount = "50.00",
+            isRecurring = false,
+            billingDate = pastDate
+        )
+
+        assertEquals(pastDate, WidgetUtils.calculateNextDueDate(oneTime))
+        assertEquals("Overdue", WidgetUtils.formatDueText(-5, withDuePrefix = true))
+        assertEquals("Overdue", WidgetUtils.formatDueText(-1))
+        assertEquals("Due in 2 weeks", WidgetUtils.formatDueText(14, withDuePrefix = true))
+        assertEquals("1 Month", WidgetUtils.formatDueText(35, capitalizeUnit = true))
+    }
+
+    @Test
+    fun buildFourByTwoSummary_andUpcomingFilter_alignCountsAndLists() {
+        val today = LocalDate.now()
+        val soonUsd = Payable.create(
+            id = "soon",
+            title = "Netflix",
+            amount = "10.00",
+            billingDate = today.plusDays(2),
+            currency = "USD",
+            billingCycle = "Monthly"
+        )
+        val laterEur = Payable.create(
+            id = "later",
+            title = "Domain",
+            amount = "20.00",
+            billingDate = today.plusMonths(2),
+            currency = "EUR",
+            billingCycle = "Yearly"
+        )
+        val rates = mapOf(
+            "USD" to ExchangeRate("USD", rate = 1.25, baseCurrency = "EUR", lastUpdatedAt = 0L)
+        )
+
+        val nextMode = WidgetUtils.buildFourByTwoSummary(
+            payables = listOf(laterEur, soonUsd),
+            mainCurrency = "EUR",
+            ratesByCode = rates,
+            showTomorrow = true,
+            today = today
+        )
+        assertEquals("Next Due", nextMode.primaryLabel)
+        assertEquals(2, nextMode.count)
+        assertEquals("Total Active", nextMode.countLabel)
+        assertEquals(2, nextMode.upcomingPayables.size)
+        assertEquals("soon", nextMode.upcomingPayables.first().payable.id)
+        assertEquals(WidgetUtils.formatAmount("EUR", 8.0), nextMode.formattedAmount)
+
+        val monthMode = WidgetUtils.buildFourByTwoSummary(
+            payables = listOf(laterEur, soonUsd),
+            mainCurrency = "EUR",
+            ratesByCode = rates,
+            showTomorrow = false,
+            today = today
+        )
+        assertEquals(1, monthMode.count)
+        assertEquals("Due Soon", monthMode.countLabel)
+        assertEquals(1, monthMode.upcomingPayables.size)
+        assertEquals("soon", monthMode.upcomingPayables.first().payable.id)
+        assertEquals(WidgetUtils.formatAmount("EUR", 8.0), monthMode.formattedAmount)
+        assertEquals(
+            monthMode.upcomingPayables.map { it.payable.id },
+            WidgetUtils.getUpcomingPayables(listOf(laterEur, soonUsd), showAllActive = false, today = today)
+                .map { it.payable.id }
+        )
+
+        val emptyNextMode = WidgetUtils.buildFourByTwoSummary(
+            payables = emptyList(),
+            mainCurrency = "EUR",
+            ratesByCode = rates,
+            showTomorrow = true,
+            today = today
+        )
+        assertEquals("Next Due", emptyNextMode.primaryLabel)
+        assertEquals(0, emptyNextMode.count)
+        assertEquals(WidgetUtils.formatAmount("EUR", 0.0), emptyNextMode.formattedAmount)
+    }
+
+    @Test
+    fun buildNextDueSummary_convertsAmountToMainCurrency() {
+        val today = LocalDate.now()
+        val payableUsd = Payable.create(
+            id = "usd-1",
+            title = "Cloud",
+            amount = "25.00",
+            billingDate = today.plusDays(3),
+            currency = "USD",
+            billingCycle = "Monthly"
+        )
+        val rates = mapOf(
+            "USD" to ExchangeRate("USD", rate = 1.25, baseCurrency = "EUR", lastUpdatedAt = 0L)
+        )
+
+        val summary = WidgetUtils.buildNextDueSummary(
+            payables = listOf(payableUsd),
+            mainCurrency = "EUR",
+            ratesByCode = rates,
+            today = today
+        )
+        assertEquals("usd-1", summary.payable?.id)
+        assertEquals(3L, summary.daysUntil)
+        assertEquals(WidgetUtils.formatAmount("EUR", 20.0), summary.formattedAmount)
+
+        val emptySummary = WidgetUtils.buildNextDueSummary(
+            payables = emptyList(),
+            mainCurrency = "EUR",
+            ratesByCode = rates,
+            today = today
+        )
+        assertEquals(null, emptySummary.payable)
+        assertEquals(WidgetUtils.formatAmount("EUR", 0.0), emptySummary.formattedAmount)
+    }
+
+    @Test
+    fun computeCenterCropRect_cropsPortraitAndLandscapeToTargetAspect() {
+        val portraitToWide = WidgetUtils.computeCenterCropRect(srcWidth = 400, srcHeight = 800, targetAspectRatio = 2f)
+        assertEquals(WidgetUtils.CropRect(left = 0, top = 300, width = 400, height = 200), portraitToWide)
+
+        val wideToSquare = WidgetUtils.computeCenterCropRect(srcWidth = 800, srcHeight = 400, targetAspectRatio = 1f)
+        assertEquals(WidgetUtils.CropRect(left = 200, top = 0, width = 400, height = 400), wideToSquare)
+
+        val matching = WidgetUtils.computeCenterCropRect(srcWidth = 400, srcHeight = 200, targetAspectRatio = 2f)
+        assertEquals(WidgetUtils.CropRect(left = 0, top = 0, width = 400, height = 200), matching)
+    }
 }

@@ -1,10 +1,19 @@
 package com.app.payables.data
 
+import android.content.Context
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.app.payables.ui.CategoryData
+import com.app.payables.widget.WidgetUtils
 
-class CategoryRepository(private val categoryDao: CategoryDao) {
+class CategoryRepository(
+    private val categoryDao: CategoryDao,
+    private val context: Context? = null
+) {
+
+    private fun triggerWidgetUpdate() {
+        context?.let { WidgetUtils.notifyAllWidgetsUpdated(it) }
+    }
     
     // Get all categories as Flow of CategoryData for UI
     fun getAllCategories(): Flow<List<CategoryData>> {
@@ -32,19 +41,23 @@ class CategoryRepository(private val categoryDao: CategoryDao) {
         val existing = categoryDao.getCategoryById(categoryData.id)
         val category = Category.fromCategoryData(categoryData, existing?.isDefault ?: false)
         categoryDao.updateCategory(category)
+        triggerWidgetUpdate()
     }
 
     suspend fun updateCategory(category: Category) {
         categoryDao.updateCategory(category)
+        triggerWidgetUpdate()
     }
 
     suspend fun deleteAllCustomCategories() {
         categoryDao.deleteAllNonDefaultCategories()
+        triggerWidgetUpdate()
     }
     
     // Delete a category by ID
     suspend fun deleteCategory(id: String) {
         categoryDao.deleteCategoryById(id)
+        triggerWidgetUpdate()
     }
     
     // Update category count

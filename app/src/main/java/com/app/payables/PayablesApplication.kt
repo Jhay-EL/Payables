@@ -32,7 +32,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     val currencyApiService by lazy { CurrencyApiService() }
     
     // Repository instances
-    val categoryRepository by lazy { CategoryRepository(database.categoryDao()) }
+    val categoryRepository by lazy { CategoryRepository(database.categoryDao(), this) }
     val payableRepository by lazy { PayableRepository(database.payableDao(), this) }
     val customPaymentMethodRepository by lazy { CustomPaymentMethodRepository(database.customPaymentMethodDao()) }
     val currencyExchangeRepository by lazy { 

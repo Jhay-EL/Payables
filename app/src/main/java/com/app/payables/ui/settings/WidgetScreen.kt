@@ -1,105 +1,104 @@
-@file:Suppress("AssignedValueIsNeverRead", "unused")
-
 package com.app.payables.ui.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.ComposableTarget
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.surfaceColorAtElevation
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.app.payables.theme.*
-import androidx.compose.ui.platform.LocalConfiguration
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.text.style.TextAlign
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
-import android.net.Uri
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
-import coil.compose.AsyncImage
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.app.payables.PayablesApplication
+import com.app.payables.data.ExchangeRate
+import com.app.payables.data.Payable
+import com.app.payables.theme.*
 import com.app.payables.util.composeColorToStoredArgb
 import com.app.payables.util.storedColorToComposeColor
-import android.content.Intent
+import com.app.payables.widget.WidgetUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
-@Suppress("unused")
 private enum class WidgetSize { FourByTwo, TwoByTwo, TwoByOne }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("unused")
 @Composable
 fun WidgetScreen(
     onBack: () -> Unit = {},
-    onOpenCustomColor: () -> Unit = {},
-    onOpenCustomTextColor: () -> Unit = {},
+    onOpenCustomColor: (Color) -> Unit = {},
+    onOpenCustomTextColor: (Color) -> Unit = {},
     backgroundColor: Color? = null,
-    onBackgroundColorChange: ((Color) -> Unit)? = null,
+    onBackgroundColorChange: ((Color?) -> Unit)? = null,
     textColor: Color? = null,
-    onTextColorChange: ((Color) -> Unit)? = null
+    onTextColorChange: ((Color?) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val app = context.applicationContext as PayablesApplication
     val settingsManager = app.settingsManager
     val repository = app.payableRepository
     val categoryRepository = app.categoryRepository
     val currencyExchangeRepository = app.currencyExchangeRepository
-    
+
     // Fetch real data for preview
     val payables by repository.getActivePayables().collectAsState(initial = emptyList())
     val categories by categoryRepository.getAllCategories().collectAsState(initial = emptyList())
     val mainCurrency = remember { settingsManager.getDefaultCurrency() }
-    
-    // Build a map of category name -> color
+
     val categoryColorsMap: Map<String, Color> by remember(categories) {
         derivedStateOf { categories.associate { it.name to it.color } }
     }
-    
-    // Ensure exchange rates are loaded
+
     LaunchedEffect(mainCurrency) {
         currencyExchangeRepository.ensureRatesUpdated(mainCurrency)
     }
-    
-    // Fetch exchange rates
+
     val exchangeRates by currencyExchangeRepository.getAllRates().collectAsState(initial = emptyList())
-    val exchangeRatesMap: Map<String, Double> by remember(exchangeRates) { 
-        derivedStateOf { exchangeRates.associate { it.currencyCode to it.rate } } 
+    val exchangeRatesMap: Map<String, ExchangeRate> by remember(exchangeRates) {
+        derivedStateOf { exchangeRates.associateBy { it.currencyCode } }
     }
-    
+
     val dims = LocalAppDimensions.current
     var titleInitialY by remember { mutableStateOf<Int?>(null) }
     var titleWindowY by remember { mutableIntStateOf(Int.MAX_VALUE) }
@@ -108,79 +107,156 @@ fun WidgetScreen(
     val topBarContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = topBarAlpha)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
-    // Load initial values from SettingsManager (fallback to theme defaults if never customized)
     val defaultBgColor = MaterialTheme.colorScheme.primaryContainer
     val defaultTextColor = MaterialTheme.colorScheme.onSurface
-    val initialBackgroundColor = remember {
-        if (settingsManager.hasWidgetBackgroundColor()) {
-            storedColorToComposeColor(settingsManager.getWidgetBackgroundColor())
-        } else {
-            defaultBgColor
+
+    var hasCustomBgColor by remember { mutableStateOf(settingsManager.hasWidgetBackgroundColor()) }
+    var hasCustomTextColor by remember { mutableStateOf(settingsManager.hasWidgetTextColor()) }
+
+    var backgroundColorLocal by remember {
+        mutableStateOf(
+            if (settingsManager.hasWidgetBackgroundColor()) {
+                storedColorToComposeColor(settingsManager.getWidgetBackgroundColor())
+            } else {
+                defaultBgColor
+            }
+        )
+    }
+    var textColorLocal by remember {
+        mutableStateOf(
+            if (settingsManager.hasWidgetTextColor()) {
+                storedColorToComposeColor(settingsManager.getWidgetTextColor())
+            } else {
+                defaultTextColor
+            }
+        )
+    }
+    var transparency by remember { mutableFloatStateOf(settingsManager.getWidgetTransparency()) }
+    var backgroundBlur by rememberSaveable { mutableFloatStateOf(settingsManager.getWidgetBackgroundBlur()) }
+    var customBackground by rememberSaveable { mutableStateOf(settingsManager.getWidgetBackgroundImageUri()) }
+    var showTomorrow by remember { mutableStateOf(settingsManager.getWidgetShowTomorrow()) }
+    var showUpcoming by remember { mutableStateOf(settingsManager.getWidgetShowUpcoming()) }
+    var showPayablesCount by remember { mutableStateOf(settingsManager.getWidgetShowCount()) }
+
+    var updateTick by remember { mutableIntStateOf(0) }
+    var pendingBroadcast by remember { mutableStateOf(false) }
+    var pendingTransparencySave by remember { mutableStateOf(false) }
+    var pendingBlurSave by remember { mutableStateOf(false) }
+
+    fun flushPendingSliderSaves() {
+        if (pendingTransparencySave) {
+            settingsManager.setWidgetTransparency(transparency)
+            pendingTransparencySave = false
+        }
+        if (pendingBlurSave) {
+            settingsManager.setWidgetBackgroundBlur(backgroundBlur)
+            pendingBlurSave = false
         }
     }
-    val initialTextColor = remember {
-        if (settingsManager.hasWidgetTextColor()) {
-            storedColorToComposeColor(settingsManager.getWidgetTextColor())
-        } else {
-            defaultTextColor
+
+    fun scheduleWidgetUpdate() {
+        pendingBroadcast = true
+        updateTick++
+    }
+
+    // Persist custom colors picked from CustomColorScreen only when changed
+    LaunchedEffect(backgroundColor) {
+        if (backgroundColor != null) {
+            val newArgb = composeColorToStoredArgb(backgroundColor)
+            if (!settingsManager.hasWidgetBackgroundColor() || settingsManager.getWidgetBackgroundColor() != newArgb) {
+                settingsManager.setWidgetBackgroundColor(newArgb)
+                hasCustomBgColor = true
+                scheduleWidgetUpdate()
+            }
         }
     }
-    val initialTransparency = remember { settingsManager.getWidgetTransparency() }
-    val initialBackgroundBlur = remember { settingsManager.getWidgetBackgroundBlur() }
-    val initialBackgroundImageUri = remember { settingsManager.getWidgetBackgroundImageUri() }
-    val initialShowTomorrow = remember { settingsManager.getWidgetShowTomorrow() }
-    val initialShowUpcoming = remember { settingsManager.getWidgetShowUpcoming() }
-    val initialShowCount = remember { settingsManager.getWidgetShowCount() }
 
-    // Local UI-only state (seeded from settings)
-    var backgroundColorLocal by remember { mutableStateOf(initialBackgroundColor) }
-    var transparency by remember { mutableFloatStateOf(initialTransparency) }
-    var textColorLocal by remember { mutableStateOf(initialTextColor) }
-    var showTomorrow by remember { mutableStateOf(initialShowTomorrow) }
-    var showUpcoming by remember { mutableStateOf(initialShowUpcoming) }
-    var showPayablesCount by remember { mutableStateOf(initialShowCount) }
-    var customBackground by rememberSaveable { mutableStateOf(initialBackgroundImageUri) }
-    var backgroundBlur by rememberSaveable { mutableFloatStateOf(initialBackgroundBlur) } // 0f..25f in dp
+    LaunchedEffect(textColor) {
+        if (textColor != null) {
+            val newArgb = composeColorToStoredArgb(textColor)
+            if (!settingsManager.hasWidgetTextColor() || settingsManager.getWidgetTextColor() != newArgb) {
+                settingsManager.setWidgetTextColor(newArgb)
+                hasCustomTextColor = true
+                scheduleWidgetUpdate()
+            }
+        }
+    }
 
-    // Consolidate and debounce persistence and updates
-    LaunchedEffect(
-        backgroundColorLocal, textColorLocal, transparency, backgroundBlur,
-        customBackground, showTomorrow, showUpcoming, showPayablesCount,
-        backgroundColor, textColor
-    ) {
-        // Persist colors as 32-bit ARGB Long so Compose preview & Android RemoteViews agree
-        settingsManager.setWidgetBackgroundColor(composeColorToStoredArgb(backgroundColor ?: backgroundColorLocal))
-        settingsManager.setWidgetTextColor(composeColorToStoredArgb(textColor ?: textColorLocal))
-        settingsManager.setWidgetTransparency(transparency)
-        settingsManager.setWidgetBackgroundBlur(backgroundBlur)
-        settingsManager.setWidgetBackgroundImageUri(customBackground)
-        settingsManager.setWidgetShowTomorrow(showTomorrow)
-        settingsManager.setWidgetShowUpcoming(showUpcoming)
-        settingsManager.setWidgetShowCount(showPayablesCount)
+    // Debounce slider persistence and widget refresh broadcasts
+    LaunchedEffect(updateTick) {
+        if (updateTick > 0) {
+            delay(500)
+            flushPendingSliderSaves()
+            pendingBroadcast = false
+            WidgetUtils.notifyAllWidgetsUpdated(app)
+        }
+    }
 
-        // Debounce broadcast update to prevent flooding (especially for sliders)
-        kotlinx.coroutines.delay(500)
-        
-        val intent = Intent("com.app.payables.ACTION_WIDGET_UPDATE")
-        intent.setPackage(context.packageName)
-        context.sendBroadcast(intent)
+    // Flush any pending slider writes and widget update if user leaves within the debounce window
+    DisposableEffect(Unit) {
+        onDispose {
+            if (pendingBroadcast || pendingTransparencySave || pendingBlurSave) {
+                flushPendingSliderSaves()
+                pendingBroadcast = false
+                WidgetUtils.notifyAllWidgetsUpdated(app)
+            }
+        }
     }
 
     // Widget size selector (affects preview aspect ratio and width)
     var widgetSize by remember { mutableStateOf(WidgetSize.FourByTwo) }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxContentWidth = screenWidth - (dims.spacing.md * 2)
-    // Use a shared height for 4x2 and 2x2 so they appear with equal height
     val sharedHeight = maxContentWidth / 2f
 
-    // Controlled vs uncontrolled values
-    val currentBackgroundColor = backgroundColor ?: backgroundColorLocal
-    val currentTextColor = textColor ?: textColorLocal
+    // Controlled vs uncustomized theme-default vs locally chosen color
+    val currentBackgroundColor = backgroundColor ?: if (hasCustomBgColor) backgroundColorLocal else defaultBgColor
+    val currentTextColor = textColor ?: if (hasCustomTextColor) textColorLocal else defaultTextColor
+
     val setBackgroundColor: (Color) -> Unit = { c ->
-        if (onBackgroundColorChange != null) onBackgroundColorChange(c) else backgroundColorLocal = c
+        hasCustomBgColor = true
+        backgroundColorLocal = c
+        onBackgroundColorChange?.invoke(c)
+        settingsManager.setWidgetBackgroundColor(composeColorToStoredArgb(c))
+        scheduleWidgetUpdate()
     }
     val setTextColor: (Color) -> Unit = { c ->
-        if (onTextColorChange != null) onTextColorChange(c) else textColorLocal = c
+        hasCustomTextColor = true
+        textColorLocal = c
+        onTextColorChange?.invoke(c)
+        settingsManager.setWidgetTextColor(composeColorToStoredArgb(c))
+        scheduleWidgetUpdate()
+    }
+
+    val hasAnyCustomization = hasCustomBgColor ||
+        hasCustomTextColor ||
+        transparency != 0.15f ||
+        backgroundBlur != 0f ||
+        customBackground != null ||
+        !showTomorrow ||
+        !showUpcoming ||
+        !showPayablesCount
+
+    fun resetToDefaults() {
+        settingsManager.clearWidgetCustomization()
+        deleteWidgetBackgroundFiles(context.filesDir)
+        onBackgroundColorChange?.invoke(null)
+        onTextColorChange?.invoke(null)
+        hasCustomBgColor = false
+        hasCustomTextColor = false
+        backgroundColorLocal = defaultBgColor
+        textColorLocal = defaultTextColor
+        transparency = 0.15f
+        backgroundBlur = 0f
+        customBackground = null
+        showTomorrow = true
+        showUpcoming = true
+        showPayablesCount = true
+        pendingTransparencySave = false
+        pendingBlurSave = false
+        pendingBroadcast = false
+        updateTick = 0
+        WidgetUtils.notifyAllWidgetsUpdated(app)
     }
 
     Scaffold(
@@ -192,6 +268,14 @@ fun WidgetScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = { resetToDefaults() },
+                        enabled = hasAnyCustomization
+                    ) {
+                        Text("Reset")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -315,26 +399,55 @@ fun WidgetScreen(
                     // Copy picked image into internal storage so home-screen widget updates can always read it
                     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                         if (uri != null) {
+                            var hasPersistableGrant = false
                             try {
                                 contentResolver.takePersistableUriPermission(
                                     uri,
                                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 )
+                                hasPersistableGrant = true
                             } catch (_: SecurityException) {
                                 // Ignore if provider doesn't support persistable permissions
                             }
-                            val copiedUri = try {
-                                imageContext.filesDir.listFiles { f -> f.name.startsWith("widget_bg_") }
-                                    ?.forEach { it.delete() }
-                                val destFile = File(imageContext.filesDir, "widget_bg_${System.currentTimeMillis()}.img")
-                                contentResolver.openInputStream(uri)?.use { input ->
-                                    destFile.outputStream().use { output -> input.copyTo(output) }
+                            coroutineScope.launch {
+                                val copiedUri = withContext(Dispatchers.IO) {
+                                    val destFile = File(
+                                        imageContext.filesDir,
+                                        "widget_bg_${System.currentTimeMillis()}.img"
+                                    )
+                                    val copied = try {
+                                        contentResolver.openInputStream(uri)?.use { input ->
+                                            destFile.outputStream().use { output -> input.copyTo(output) }
+                                        }
+                                        destFile.exists() && destFile.length() > 0L
+                                    } catch (_: Exception) {
+                                        destFile.delete()
+                                        false
+                                    }
+                                    if (copied) {
+                                        deleteWidgetBackgroundFiles(
+                                            imageContext.filesDir,
+                                            excludeName = destFile.name
+                                        )
+                                        Uri.fromFile(destFile).toString()
+                                    } else if (hasPersistableGrant) {
+                                        uri.toString()
+                                    } else {
+                                        null
+                                    }
                                 }
-                                if (destFile.exists() && destFile.length() > 0L) Uri.fromFile(destFile).toString() else uri.toString()
-                            } catch (_: Exception) {
-                                uri.toString()
+                                if (copiedUri != null) {
+                                    customBackground = copiedUri
+                                    settingsManager.setWidgetBackgroundImageUri(copiedUri)
+                                    scheduleWidgetUpdate()
+                                } else {
+                                    Toast.makeText(
+                                        imageContext,
+                                        "Unable to load selected image",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
-                            customBackground = copiedUri
                         }
                     }
 
@@ -343,21 +456,17 @@ fun WidgetScreen(
                             imagePicker.launch(arrayOf("image/*"))
                         }) { Text(if (customBackground != null) "Change image" else "Choose image") }
                         if (customBackground != null) {
-                            var pop by remember { mutableStateOf(false) }
-                            val scale by animateFloatAsState(targetValue = if (pop) 0.92f else 1f, animationSpec = tween(120), label = "pop")
                             Button(
                                 onClick = {
-                                    pop = true
-                                    imageContext.filesDir.listFiles { f -> f.name.startsWith("widget_bg_") }
-                                        ?.forEach { it.delete() }
+                                    deleteWidgetBackgroundFiles(imageContext.filesDir)
                                     customBackground = null
-                                    pop = false
+                                    settingsManager.setWidgetBackgroundImageUri(null)
+                                    scheduleWidgetUpdate()
                                 },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
-                                ),
-                                modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale)
+                                )
                             ) { Text("Remove image") }
                         }
                     }
@@ -368,7 +477,15 @@ fun WidgetScreen(
                     isFirst = false,
                     isLast = false
                 ) {
-                    Slider(value = backgroundBlur, onValueChange = { backgroundBlur = it }, valueRange = 0f..25f)
+                    Slider(
+                        value = backgroundBlur,
+                        onValueChange = {
+                            backgroundBlur = it
+                            pendingBlurSave = true
+                            scheduleWidgetUpdate()
+                        },
+                        valueRange = 0f..25f
+                    )
                 }
 
                 CustomizationCard(
@@ -376,7 +493,14 @@ fun WidgetScreen(
                     isFirst = false,
                     isLast = false
                 ) {
-                    Slider(value = transparency, onValueChange = { transparency = it })
+                    Slider(
+                        value = transparency,
+                        onValueChange = {
+                            transparency = it
+                            pendingTransparencySave = true
+                            scheduleWidgetUpdate()
+                        }
+                    )
                 }
 
                 CustomizationCard(
@@ -394,7 +518,7 @@ fun WidgetScreen(
                         ),
                         selected = currentBackgroundColor,
                         onSelect = { setBackgroundColor(it) },
-                        onOpenCustom = onOpenCustomColor
+                        onOpenCustom = { onOpenCustomColor(currentBackgroundColor) }
                     )
                 }
 
@@ -413,7 +537,7 @@ fun WidgetScreen(
                         ),
                         selected = currentTextColor,
                         onSelect = { setTextColor(it) },
-                        onOpenCustom = onOpenCustomTextColor
+                        onOpenCustom = { onOpenCustomTextColor(currentTextColor) }
                     )
                 }
             }
@@ -443,7 +567,11 @@ fun WidgetScreen(
                     title = "Show Tomorrow",
                     subtitle = "Display the next due amount on the left",
                     checked = showTomorrow,
-                    onCheckedChange = { showTomorrow = it },
+                    onCheckedChange = {
+                        showTomorrow = it
+                        settingsManager.setWidgetShowTomorrow(it)
+                        scheduleWidgetUpdate()
+                    },
                     isFirst = true,
                     isLast = false
                 )
@@ -451,7 +579,11 @@ fun WidgetScreen(
                     title = "Show Upcoming",
                     subtitle = "Show the list of upcoming payables",
                     checked = showUpcoming,
-                    onCheckedChange = { showUpcoming = it },
+                    onCheckedChange = {
+                        showUpcoming = it
+                        settingsManager.setWidgetShowUpcoming(it)
+                        scheduleWidgetUpdate()
+                    },
                     isFirst = false,
                     isLast = false
                 )
@@ -459,7 +591,11 @@ fun WidgetScreen(
                     title = "Show Payables Count",
                     subtitle = "Show count pill at the bottom",
                     checked = showPayablesCount,
-                    onCheckedChange = { showPayablesCount = it },
+                    onCheckedChange = {
+                        showPayablesCount = it
+                        settingsManager.setWidgetShowCount(it)
+                        scheduleWidgetUpdate()
+                    },
                     isFirst = false,
                     isLast = true
                 )
@@ -524,9 +660,14 @@ private fun ColorSwatchesRow(
     onSelect: (Color) -> Unit,
     onOpenCustom: (() -> Unit)? = null
 ) {
+    val selectedArgb = composeColorToStoredArgb(selected)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         options.forEach { option ->
-            val border = if (option == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+            val border = if (composeColorToStoredArgb(option) == selectedArgb) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+            }
             Box(
                 modifier = Modifier
                 .size(36.dp)
@@ -614,7 +755,6 @@ private fun OptionToggleCard(
 }
 
 @Composable
-@ComposableTarget(applier = "androidx.compose.ui.UiComposable")
 private fun WidgetLivePreview(
     modifier: Modifier = Modifier,
     aspectRatio: Float = 2.2f,
@@ -626,21 +766,19 @@ private fun WidgetLivePreview(
     showTomorrow: Boolean,
     showUpcoming: Boolean,
     showPayablesCount: Boolean,
-    payables: List<com.app.payables.data.Payable> = emptyList(),
+    payables: List<Payable> = emptyList(),
     mainCurrency: String = "EUR",
-    exchangeRatesMap: Map<String, Double> = emptyMap(),
+    exchangeRatesMap: Map<String, ExchangeRate> = emptyMap(),
     categoryColorsMap: Map<String, Color> = emptyMap()
 ) {
-    val innerShape = RoundedCornerShape(22.dp)
-    val today = java.time.LocalDate.now()
-    val accentColor = Color(0xFF00BFA5) // Teal accent for "This Month" text
-    val currencySymbol = getCurrencySymbol(mainCurrency)
+    val innerShape = RoundedCornerShape(24.dp)
+    val today = LocalDate.now()
 
     Box(
         modifier = modifier
-        .aspectRatio(aspectRatio)
-        .clip(innerShape)
-        .background(cardColor)
+            .aspectRatio(aspectRatio)
+            .clip(innerShape)
+            .then(if (backgroundImageUri == null) Modifier.background(cardColor) else Modifier)
     ) {
         // Full-bleed background image if provided
         if (backgroundImageUri != null) {
@@ -648,13 +786,14 @@ private fun WidgetLivePreview(
                 model = backgroundImageUri,
                 contentDescription = "Widget background",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(backgroundBlur.dp)
+                modifier = Modifier
+                    .matchParentSize()
+                    .blur(backgroundBlur.dp, BlurredEdgeTreatment.Rectangle)
             )
             // Dim overlay using cardColor alpha
             Box(modifier = Modifier.matchParentSize().background(cardColor))
         }
 
-        // Content - matches the simplified widget layout
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -663,61 +802,15 @@ private fun WidgetLivePreview(
         ) {
             when (widgetSize) {
                 WidgetSize.FourByTwo -> {
-                    // NEW 4x2 Widget Design: Left side (amount + count), Right side (payables list with dots)
-                    
-                    val showTomorrowLocal = showTomorrow
-                    
-                    // Sort payables by due date
-                    val sortedPayables = payables.sortedBy { 
-                        com.app.payables.data.Payable.calculateNextDueDate(
-                            java.time.LocalDate.ofEpochDay(it.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                            it.billingCycle
-                        ).toEpochDay()
-                    }
-                    
-                    val nextDue = sortedPayables.firstOrNull()
-                    
-                    // Logic for the primary amount and label on the left
-                    val (amountText, labelText) = if (showTomorrowLocal && nextDue != null) {
-                        val originalAmount = nextDue.amount.toDoubleOrNull() ?: 0.0
-                        val amount = if (nextDue.currency != mainCurrency && exchangeRatesMap.isNotEmpty()) {
-                            val fromRate = exchangeRatesMap[nextDue.currency] ?: 1.0
-                            val toRate = exchangeRatesMap[mainCurrency] ?: 1.0
-                            originalAmount * (toRate / fromRate)
-                        } else {
-                            originalAmount
-                        }
-                        Pair(
-                            "$currencySymbol ${String.format(Locale.getDefault(), "%.2f", amount)}",
-                            "Next Due"
-                        )
-                    } else {
-                        // Calculate total monthly amount
-                        val monthEnd = today.plusMonths(1)
-                        val thisMonthPayables = payables.filter {
-                            val dueDate = com.app.payables.data.Payable.calculateNextDueDate(
-                                java.time.LocalDate.ofEpochDay(it.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                                it.billingCycle
-                            )
-                            !dueDate.isBefore(today) && dueDate.isBefore(monthEnd)
-                        }
-                        
-                        val totalThisMonth = thisMonthPayables.sumOf { payable ->
-                            val originalAmount = payable.amount.toDoubleOrNull() ?: 0.0
-                            if (payable.currency != mainCurrency && exchangeRatesMap.isNotEmpty()) {
-                                val fromRate = exchangeRatesMap[payable.currency] ?: 1.0
-                                val toRate = exchangeRatesMap[mainCurrency] ?: 1.0
-                                originalAmount * (toRate / fromRate)
-                            } else {
-                                originalAmount
-                            }
-                        }
-                        Pair(
-                            "$currencySymbol ${String.format(Locale.getDefault(), "%.2f", totalThisMonth)}",
-                            "This Month"
-                        )
-                    }
-                    
+                    val summary = WidgetUtils.buildFourByTwoSummary(
+                        payables = payables,
+                        mainCurrency = mainCurrency,
+                        ratesByCode = exchangeRatesMap,
+                        showTomorrow = showTomorrow,
+                        today = today
+                    )
+                    val visibleUpcoming = summary.upcomingPayables.take(5)
+
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -725,14 +818,13 @@ private fun WidgetLivePreview(
                         // Left Column: Amount at top, Count at bottom
                         Column(
                             modifier = Modifier
-                                .weight(0.4f)
+                                .weight(1f)
                                 .fillMaxHeight(),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            // Top: Amount and Mode Label
                             Column {
                                 Text(
-                                    text = amountText,
+                                    text = summary.formattedAmount,
                                     color = textColor,
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
@@ -740,113 +832,78 @@ private fun WidgetLivePreview(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = labelText,
+                                    text = summary.primaryLabel,
                                     color = textColor.copy(alpha = 0.8f),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
-                            
-                            // Bottom: Payable count with accent color label
-                            if (showPayablesCount) {
-                                Column {
-                                    val count = if (showTomorrowLocal) payables.size else {
-                                        // Count only this month
-                                        val monthEnd = today.plusMonths(1)
-                                        payables.count {
-                                            val dueDate = com.app.payables.data.Payable.calculateNextDueDate(
-                                                java.time.LocalDate.ofEpochDay(it.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                                                it.billingCycle
-                                            )
-                                            !dueDate.isBefore(today) && dueDate.isBefore(monthEnd)
-                                        }
-                                    }
-                                    
-                                    Text(
-                                        text = "$count",
-                                        color = textColor,
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (showTomorrowLocal) "Total Active" else "Due Soon",
-                                        color = textColor.copy(alpha = 0.8f),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            } else {
-                                Spacer(Modifier.weight(1f))
+
+                            Column(modifier = Modifier.alpha(if (showPayablesCount) 1f else 0f)) {
+                                Text(
+                                    text = "${summary.count}",
+                                    color = textColor,
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = summary.countLabel,
+                                    color = textColor.copy(alpha = 0.8f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
-                        
+
                         if (showUpcoming) {
                             Spacer(Modifier.width(12.dp))
-                            
-                            // Right Column: Payables list with category dots and separators
+
+                            // Right Column: Upcoming payables list with category dots and separators
                             Column(
                                 modifier = Modifier
-                                    .weight(0.6f)
+                                    .weight(1.4f)
                                     .fillMaxHeight(),
                                 verticalArrangement = Arrangement.Top
                             ) {
-                                // Show up to 5 payables
-                                sortedPayables.take(5).forEachIndexed { index, payable ->
-                                    val dueDate = com.app.payables.data.Payable.calculateNextDueDate(
-                                        java.time.LocalDate.ofEpochDay(payable.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                                        payable.billingCycle
-                                    )
-                                    val daysUntil = java.time.temporal.ChronoUnit.DAYS.between(today, dueDate)
-                                    
-                                    val dueLabelShort = when {
-                                        daysUntil <= 0L -> "Today"
-                                        daysUntil == 1L -> "Tomorrow"
-                                        daysUntil <= 7L -> "$daysUntil days"
-                                        daysUntil <= 14L -> "1 week"
-                                        daysUntil <= 21L -> "2 weeks"
-                                        daysUntil <= 30L -> "3 weeks"
-                                        else -> "${daysUntil / 30} mo"
-                                    }
-                                    
-                                    // Get category color - use payable's colorValue or fallback
+                                visibleUpcoming.forEachIndexed { index, (payable, dueDate) ->
+                                    val daysUntil = ChronoUnit.DAYS.between(today, dueDate)
                                     val categoryColor = categoryColorsMap[payable.category]
                                         ?: storedColorToComposeColor(payable.colorValue)
-                                    
-                                    // Payable row with color dot
+
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Category color dot
                                         Box(
                                             modifier = Modifier
                                                 .size(8.dp)
                                                 .background(categoryColor, RoundedCornerShape(4.dp))
                                         )
-                                        
+
                                         Spacer(Modifier.width(8.dp))
-                                        
-                                        // Payable name (truncated)
+
                                         Text(
-                                            text = payable.title.take(12) + if (payable.title.length > 12) "..." else "",
+                                            text = payable.title,
                                             color = textColor,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        
-                                        // Due date in grey
+
+                                        Spacer(Modifier.width(8.dp))
+
                                         Text(
-                                            text = dueLabelShort,
+                                            text = WidgetUtils.formatDueText(daysUntil),
                                             color = textColor.copy(alpha = 0.5f),
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
-                                    
-                                    // Dotted separator line between items (not after last item)
-                                    if (index < minOf(sortedPayables.size - 1, 4)) {
+
+                                    if (index < visibleUpcoming.lastIndex) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -858,12 +915,11 @@ private fun WidgetLivePreview(
                                         )
                                     }
                                 }
-                                
-                                // Empty state
-                                if (sortedPayables.isEmpty()) {
+
+                                if (visibleUpcoming.isEmpty()) {
                                     Text(
-                                        text = "No payables",
-                                        color = textColor.copy(alpha = 0.5f),
+                                        text = "No upcoming payables",
+                                        color = textColor.copy(alpha = 0.8f),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
@@ -871,147 +927,86 @@ private fun WidgetLivePreview(
                         }
                     }
                 }
-                
+
                 WidgetSize.TwoByTwo -> {
-                    // 2x2 Widget: Amount + Title + Due date for next payable
-                    val nextDue = payables.minByOrNull { 
-                        com.app.payables.data.Payable.calculateNextDueDate(
-                            java.time.LocalDate.ofEpochDay(it.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                            it.billingCycle
-                        ).toEpochDay()
-                    }
+                    val summary = WidgetUtils.buildNextDueSummary(
+                        payables = payables,
+                        mainCurrency = mainCurrency,
+                        ratesByCode = exchangeRatesMap,
+                        today = today
+                    )
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (nextDue != null) {
-                            val dueDate = com.app.payables.data.Payable.calculateNextDueDate(
-                                java.time.LocalDate.ofEpochDay(nextDue.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                                nextDue.billingCycle
-                            )
-                            val daysUntil = java.time.temporal.ChronoUnit.DAYS.between(today, dueDate)
-                            
-                            // Convert to main currency
-                            val originalAmount = nextDue.amount.toDoubleOrNull() ?: 0.0
-                            val convertedAmount = if (nextDue.currency != mainCurrency && exchangeRatesMap.isNotEmpty()) {
-                                val fromRate = exchangeRatesMap[nextDue.currency] ?: 1.0
-                                val toRate = exchangeRatesMap[mainCurrency] ?: 1.0
-                                originalAmount * (toRate / fromRate)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = summary.formattedAmount,
+                            color = textColor,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        )
+
+                        Column(modifier = Modifier.align(Alignment.BottomStart)) {
+                            if (summary.payable != null && summary.daysUntil != null) {
+                                Text(
+                                    text = summary.payable.title,
+                                    color = textColor,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = WidgetUtils.formatDueText(summary.daysUntil, capitalizeUnit = true),
+                                    color = textColor.copy(alpha = 0.8f),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                             } else {
-                                originalAmount
+                                Text(
+                                    text = "No Payables",
+                                    color = textColor,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                            val symbol = getCurrencySymbol(mainCurrency)
-                            
-                            val dueText = when (daysUntil) {
-                                0L -> "Due today"
-                                1L -> "Due tomorrow"
-                                else -> "Due in $daysUntil days"
-                            }
-
-                            Text(
-                                text = "$symbol ${String.format(Locale.getDefault(), "%.2f", convertedAmount)}",
-                                color = textColor,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = nextDue.title,
-                                color = textColor,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = dueText,
-                                color = textColor.copy(alpha = 0.7f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        } else {
-                            val symbol = getCurrencySymbol(mainCurrency)
-                            Text(
-                                text = "$symbol 0.00",
-                                color = textColor,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "No Payables",
-                                color = textColor,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
                         }
                     }
                 }
-                
+
                 WidgetSize.TwoByOne -> {
-                    // 2x1 Widget: Next due payable with due label
-                    val nextDue = payables.minByOrNull { 
-                        com.app.payables.data.Payable.calculateNextDueDate(
-                            java.time.LocalDate.ofEpochDay(it.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                            it.billingCycle
-                        ).toEpochDay()
-                    }
+                    val summary = WidgetUtils.buildNextDueSummary(
+                        payables = payables,
+                        mainCurrency = mainCurrency,
+                        ratesByCode = exchangeRatesMap,
+                        today = today
+                    )
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        if (nextDue != null) {
-                            val dueDate = com.app.payables.data.Payable.calculateNextDueDate(
-                                java.time.LocalDate.ofEpochDay(nextDue.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY),
-                                nextDue.billingCycle
-                            )
-                            val daysUntil = java.time.temporal.ChronoUnit.DAYS.between(today, dueDate)
-                            
-                            val dueLabel = when (daysUntil) {
-                                0L -> "Due today"
-                                1L -> "Due tomorrow"
-                                else -> "Due in $daysUntil days"
-                            }
-                            
-                            // Convert to main currency
-                            val originalAmount = nextDue.amount.toDoubleOrNull() ?: 0.0
-                            val convertedAmount = if (nextDue.currency != mainCurrency && exchangeRatesMap.isNotEmpty()) {
-                                val fromRate = exchangeRatesMap[nextDue.currency] ?: 1.0
-                                val toRate = exchangeRatesMap[mainCurrency] ?: 1.0
-                                originalAmount * (toRate / fromRate)
-                            } else {
-                                originalAmount
-                            }
-                            val symbol = getCurrencySymbol(mainCurrency)
-                            
-                            Text(
-                                text = dueLabel,
-                                color = textColor,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "$symbol ${String.format(Locale.getDefault(), "%.2f", convertedAmount)}",
-                                color = textColor,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
+                        val label = if (summary.payable != null && summary.daysUntil != null) {
+                            WidgetUtils.formatDueText(summary.daysUntil, withDuePrefix = true)
                         } else {
-                            val symbol = getCurrencySymbol(mainCurrency)
-                            Text(
-                                text = "No Payables",
-                                color = textColor,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "$symbol 0.00",
-                                color = textColor,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
+                            "No Payables"
                         }
+                        Text(
+                            text = label,
+                            color = textColor.copy(alpha = 0.8f),
+                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = summary.formattedAmount,
+                            color = textColor,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -1019,48 +1014,10 @@ private fun WidgetLivePreview(
     }
 }
 
-@Composable
-private fun WidgetRow(label: String, amount: String, color: Color) {
-    val parts = remember(amount) { amount.split(' ', limit = 2) }
-    val currency = parts.getOrNull(0) ?: ""
-    val number = parts.getOrNull(1) ?: ""
-    val amountColumnWidth = 84.dp
-    val symbolBoxWidth = 35.dp
-
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            color = color,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f)
-        )
-        Row(modifier = Modifier.width(amountColumnWidth)) {
-            Text(
-                currency,
-                color = color,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(symbolBoxWidth)
-            )
-            // No spacer to keep symbol close to the amount
-            Text(
-                number,
-                color = color,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Suppress("SwallowedException")
-private fun getCurrencySymbol(currencyCode: String): String {
-     return try {
-        java.util.Currency.getInstance(currencyCode).symbol
-    } catch (_: Exception) {
-        currencyCode
-    }
+private fun deleteWidgetBackgroundFiles(filesDir: File, excludeName: String? = null) {
+    filesDir.listFiles { f ->
+        f.name.startsWith("widget_bg_") && f.name != excludeName
+    }?.forEach { it.delete() }
 }
 
 @Preview(showBackground = true, heightDp = 1500)

@@ -557,6 +557,7 @@ private suspend fun performBackupRestore(
     }
 
     payableRepository.rescheduleAllAlarms()
+    com.app.payables.widget.WidgetUtils.notifyAllWidgetsUpdated(context)
 }
 
 @Preview(showBackground = true, heightDp = 1500)

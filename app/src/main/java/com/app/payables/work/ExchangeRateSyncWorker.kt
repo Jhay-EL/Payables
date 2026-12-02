@@ -8,6 +8,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.app.payables.PayablesApplication
 import com.app.payables.util.SettingsManager
+import com.app.payables.widget.WidgetUtils
 
 /**
  * WorkManager worker for syncing exchange rates in the background.
@@ -39,6 +40,7 @@ class ExchangeRateSyncWorker(
             val success = repository.refreshRates(mainCurrency)
             
             if (success) {
+                WidgetUtils.notifyAllWidgetsUpdated(applicationContext)
                 Log.d(TAG, "Exchange rate sync completed successfully")
                 Result.success()
             } else {

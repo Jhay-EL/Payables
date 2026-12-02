@@ -29,11 +29,14 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import com.app.payables.PayablesApplication
 import com.app.payables.data.Currency
 import com.app.payables.data.CurrencyList
 import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
+import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Check
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -169,6 +172,13 @@ fun CurrencyScreen(
                         isSelected = currency.code == selectedCurrencyCode,
                         onSelect = {
                             settingsManager.setDefaultCurrency(currency.code)
+                            WidgetUtils.notifyAllWidgetsUpdated(context)
+                            val app = context.applicationContext as? PayablesApplication
+                            app?.applicationScope?.launch {
+                                if (app.currencyExchangeRepository.ensureRatesUpdated(currency.code)) {
+                                    WidgetUtils.notifyAllWidgetsUpdated(app)
+                                }
+                            }
                             onBack()
                         },
                         isFirst = isFirst,

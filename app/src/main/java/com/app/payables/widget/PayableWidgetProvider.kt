@@ -4,52 +4,27 @@ package com.app.payables.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import com.app.payables.MainActivity
 import com.app.payables.PayablesApplication
 import com.app.payables.R
-import com.app.payables.data.Payable
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.format.TextStyle
-import java.util.Locale
 
-class PayableWidgetProvider : AppWidgetProvider() {
+class PayableWidgetProvider : BasePayableWidgetProvider() {
 
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (appWidgetId in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_payables)
-            setupClickIntent(context, views)
-            appWidgetManager.updateAppWidget(appWidgetId, views)
-
-            val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    updateWithRealData(context, appWidgetManager, appWidgetId)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                } finally {
-                    pendingResult.finish()
-                }
-            }
-        }
+    companion object {
+        private const val MAX_COLLECTION_ITEMS = 50
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == "com.app.payables.ACTION_WIDGET_UPDATE") {
-            val appWidgetManager = AppWidgetManager.getInstance(context)
-            val componentName = ComponentName(context, PayableWidgetProvider::class.java)
-            val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
-            onUpdate(context, appWidgetManager, appWidgetIds)
-        }
+    override val layoutResId: Int = R.layout.widget_payables
+    override val targetAspectRatio: Float = 2f
+    override val targetWidthDp: Float = 250f
+
+    override fun setupPlaceholderClick(context: Context, views: RemoteViews) {
+        setupClickIntent(context, views)
     }
 
     private fun setupClickIntent(context: Context, views: RemoteViews) {
@@ -63,12 +38,17 @@ class PayableWidgetProvider : AppWidgetProvider() {
             appIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+        views.setOnClickPendingIntent(android.R.id.background, pendingIntent)
     }
 
-    private suspend fun updateWithRealData(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+    override suspend fun updateWithRealData(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int
+    ) {
         val views = RemoteViews(context.packageName, R.layout.widget_payables)
         setupClickIntent(context, views)
+        var shouldNotifyLegacyList = false
 
         try {
             val app = context.applicationContext as? PayablesApplication
@@ -78,74 +58,84 @@ class PayableWidgetProvider : AppWidgetProvider() {
             }
 
             val dao = app.database.payableDao()
+            val categoryDao = app.database.categoryDao()
             val ratesByCode = app.database.exchangeRateDao().getAllRatesList().associateBy { it.currencyCode }
             val settings = app.settingsManager
+            val textColor = WidgetUtils.getResolvedTextColor(context, settings)
 
-            applyWidgetStyling(context, views, settings)
+            applyWidgetStyling(context, views, settings, textColor)
 
             val payables = dao.getActivePayablesList()
-            val today = LocalDate.now()
+            val categoryColorsByName = categoryDao.getAllCategoriesList().associate { it.name to it.colorValue }
             val mainCurrency = settings.getDefaultCurrency()
-            val currencySymbol = WidgetUtils.getCurrencySymbol(mainCurrency)
-
-            val sortedPayables = payables.sortedBy {
-                Payable.calculateNextDueDate(
-                    LocalDate.ofEpochDay(it.billingDateMillis / Payable.MILLIS_PER_DAY),
-                    it.billingCycle
-                ).toEpochDay()
-            }
-
             val showTomorrow = settings.getWidgetShowTomorrow()
-            val nextDue = sortedPayables.firstOrNull()
+            val summary = WidgetUtils.buildFourByTwoSummary(
+                payables = payables,
+                mainCurrency = mainCurrency,
+                ratesByCode = ratesByCode,
+                showTomorrow = showTomorrow
+            )
 
-            if (showTomorrow && nextDue != null) {
-                val amount = WidgetUtils.convertPayableAmount(nextDue, mainCurrency, ratesByCode)
-                views.setTextViewText(R.id.text_total_amount, "$currencySymbol ${String.format(Locale.getDefault(), "%.2f", amount)}")
-                views.setTextViewText(R.id.text_total_label, "Next Due")
-                views.setTextViewText(R.id.text_count, payables.size.toString())
-                views.setTextViewText(R.id.text_count_label, "Total Active")
-            } else {
-                val monthEnd = today.plusMonths(1)
-                val thisMonthPayables = payables.filter {
-                    val dueDate = Payable.calculateNextDueDate(
-                        LocalDate.ofEpochDay(it.billingDateMillis / Payable.MILLIS_PER_DAY),
-                        it.billingCycle
-                    )
-                    !dueDate.isBefore(today) && dueDate.isBefore(monthEnd)
-                }
-
-                val totalThisMonth = thisMonthPayables.sumOf {
-                    WidgetUtils.convertPayableAmount(it, mainCurrency, ratesByCode)
-                }
-                val monthName = today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
-
-                views.setTextViewText(R.id.text_total_amount, "$currencySymbol ${String.format(Locale.getDefault(), "%.2f", totalThisMonth)}")
-                views.setTextViewText(R.id.text_total_label, "$monthName ${today.year}")
-                views.setTextViewText(R.id.text_count, thisMonthPayables.size.toString())
-                views.setTextViewText(R.id.text_count_label, "Due Soon")
-            }
+            views.setTextViewText(R.id.text_total_amount, summary.formattedAmount)
+            views.setTextViewText(R.id.text_total_label, summary.primaryLabel)
+            views.setTextViewText(R.id.text_count, summary.count.toString())
+            views.setTextViewText(R.id.text_count_label, summary.countLabel)
 
             val showCount = settings.getWidgetShowCount()
             views.setViewVisibility(R.id.text_count, if (showCount) View.VISIBLE else View.INVISIBLE)
             views.setViewVisibility(R.id.text_count_label, if (showCount) View.VISIBLE else View.INVISIBLE)
 
             val showUpcoming = settings.getWidgetShowUpcoming()
-            views.setViewVisibility(R.id.list_payables, if (showUpcoming) View.VISIBLE else View.GONE)
-
-            val intent = Intent(context, PayableWidgetListService::class.java)
-            views.setRemoteAdapter(R.id.list_payables, intent)
-            views.setEmptyView(R.id.list_payables, R.id.text_empty)
-            views.setViewVisibility(R.id.text_empty, if (payables.isEmpty() && showUpcoming) View.VISIBLE else View.GONE)
+            if (showUpcoming) {
+                views.setViewVisibility(R.id.list_payables, View.VISIBLE)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val itemsBuilder = RemoteViews.RemoteCollectionItems.Builder()
+                        .setHasStableIds(true)
+                        .setViewTypeCount(1)
+                    summary.upcomingPayables.take(MAX_COLLECTION_ITEMS).forEachIndexed { index, item ->
+                        val itemViews = WidgetUtils.buildUpcomingItemRemoteViews(
+                            context = context,
+                            payable = item.payable,
+                            dueDate = item.dueDate,
+                            textColor = textColor,
+                            categoryColorsByName = categoryColorsByName
+                        )
+                        itemsBuilder.addItem(index.toLong(), itemViews)
+                    }
+                    views.setRemoteAdapter(R.id.list_payables, itemsBuilder.build())
+                } else {
+                    @Suppress("DEPRECATION")
+                    val intent = Intent(context, PayableWidgetListService::class.java)
+                    @Suppress("DEPRECATION")
+                    views.setRemoteAdapter(R.id.list_payables, intent)
+                    shouldNotifyLegacyList = true
+                }
+                views.setEmptyView(R.id.list_payables, R.id.text_empty)
+                views.setViewVisibility(
+                    R.id.text_empty,
+                    if (summary.upcomingPayables.isEmpty()) View.VISIBLE else View.GONE
+                )
+            } else {
+                views.setViewVisibility(R.id.list_payables, View.GONE)
+                views.setViewVisibility(R.id.text_empty, View.GONE)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
 
-        appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.list_payables)
         appWidgetManager.updateAppWidget(appWidgetId, views)
+        if (shouldNotifyLegacyList) {
+            @Suppress("DEPRECATION")
+            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.list_payables)
+        }
     }
 
-    private fun applyWidgetStyling(context: Context, views: RemoteViews, settings: com.app.payables.util.SettingsManager) {
-        val textColor = WidgetUtils.getResolvedTextColor(settings)
+    private fun applyWidgetStyling(
+        context: Context,
+        views: RemoteViews,
+        settings: com.app.payables.util.SettingsManager,
+        textColor: Int
+    ) {
         val secondaryColor = WidgetUtils.withAlpha(textColor, 0xCC)
 
         views.setTextColor(R.id.text_total_amount, textColor)
@@ -154,6 +144,12 @@ class PayableWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.text_count_label, secondaryColor)
         views.setTextColor(R.id.text_empty, secondaryColor)
 
-        WidgetUtils.applyBackgroundStyling(context, views, settings)
+        WidgetUtils.applyBackgroundStyling(
+            context = context,
+            views = views,
+            settings = settings,
+            targetAspectRatio = targetAspectRatio,
+            targetWidthDp = targetWidthDp
+        )
     }
 }

@@ -46,6 +46,7 @@ import com.app.payables.ui.CustomColorScreen
 import com.app.payables.ui.CustomIconsScreen
 import androidx.compose.animation.AnimatedContent
 import com.app.payables.theme.AppTransitions
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +54,9 @@ import kotlinx.coroutines.launch
 import com.app.payables.ui.InsightsScreen
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.composeColorToStoredArgb
+import com.app.payables.util.storedColorToComposeColor
+import com.app.payables.widget.WidgetUtils
 
 class MainActivity : ComponentActivity() {
     
@@ -127,9 +131,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val currentRoute = backStack.last()
-                    var customColorTarget by remember { mutableStateOf<CustomColorTarget?>(null) }
-                    var widgetBackgroundColor by remember { mutableStateOf<Color?>(null) }
-                    var widgetTextColor by remember { mutableStateOf<Color?>(null) }
+                    var customColorTargetName by rememberSaveable { mutableStateOf<String?>(null) }
+                    var customColorInitialArgb by rememberSaveable { mutableStateOf<Long?>(null) }
+                    var widgetBackgroundColorArgb by rememberSaveable { mutableStateOf<Long?>(null) }
+                    var widgetTextColorArgb by rememberSaveable { mutableStateOf<Long?>(null) }
 
                     val saveableStateHolder = rememberSaveableStateHolder()
 
@@ -168,8 +173,10 @@ class MainActivity : ComponentActivity() {
                                     onOpenAppearance = { navigateTo(AppRoute.Appearance) },
                                     onOpenCurrency = { navigateTo(AppRoute.Currency) },
                                     onOpenWidget = {
-                                        widgetBackgroundColor = null
-                                        widgetTextColor = null
+                                        widgetBackgroundColorArgb = null
+                                        widgetTextColorArgb = null
+                                        customColorInitialArgb = null
+                                        customColorTargetName = null
                                         navigateTo(AppRoute.Widget)
                                     },
                                     onOpenBackup = { navigateTo(AppRoute.Backup) },
@@ -204,6 +211,7 @@ class MainActivity : ComponentActivity() {
                                     onSelectTheme = { choice ->
                                         themeChoice = choice
                                         settingsManager.setAppTheme(choice.name)
+                                        WidgetUtils.notifyAllWidgetsUpdated(activity)
                                     }
                                 )
                             AppRoute.Currency ->
@@ -213,29 +221,38 @@ class MainActivity : ComponentActivity() {
                             AppRoute.Widget ->
                                 WidgetScreen(
                                     onBack = { back() },
-                                    onOpenCustomColor = {
-                                        customColorTarget = CustomColorTarget.Background
+                                    onOpenCustomColor = { currentColor ->
+                                        customColorTargetName = CustomColorTarget.Background.name
+                                        customColorInitialArgb = composeColorToStoredArgb(currentColor)
                                         navigateTo(AppRoute.CustomColor)
                                     },
-                                    onOpenCustomTextColor = {
-                                        customColorTarget = CustomColorTarget.Text
+                                    onOpenCustomTextColor = { currentColor ->
+                                        customColorTargetName = CustomColorTarget.Text.name
+                                        customColorInitialArgb = composeColorToStoredArgb(currentColor)
                                         navigateTo(AppRoute.CustomColor)
                                     },
-                                    backgroundColor = widgetBackgroundColor,
-                                    onBackgroundColorChange = { c -> widgetBackgroundColor = c },
-                                    textColor = widgetTextColor,
-                                    onTextColorChange = { c -> widgetTextColor = c }
+                                    backgroundColor = widgetBackgroundColorArgb?.let(::storedColorToComposeColor),
+                                    onBackgroundColorChange = { c ->
+                                        widgetBackgroundColorArgb = c?.let(::composeColorToStoredArgb)
+                                    },
+                                    textColor = widgetTextColorArgb?.let(::storedColorToComposeColor),
+                                    onTextColorChange = { c ->
+                                        widgetTextColorArgb = c?.let(::composeColorToStoredArgb)
+                                    }
                                 )
                             AppRoute.CustomColor ->
                                 CustomColorScreen(
                                     onBack = { back() },
                                     onPick = { c ->
-                                        when (customColorTarget) {
-                                            CustomColorTarget.Background -> widgetBackgroundColor = c
-                                            CustomColorTarget.Text -> widgetTextColor = c
-                                            null -> {}
+                                        val argb = composeColorToStoredArgb(c)
+                                        when (customColorTargetName) {
+                                            CustomColorTarget.Background.name -> widgetBackgroundColorArgb = argb
+                                            CustomColorTarget.Text.name -> widgetTextColorArgb = argb
                                         }
-                                    }
+                                    },
+                                    initialColor = customColorInitialArgb?.let(::storedColorToComposeColor)
+                                        ?: Color(0xFF3B82F6),
+                                    showPreview = false
                                 )
                             AppRoute.AddCategory ->
                                 AddCategoryScreen(
