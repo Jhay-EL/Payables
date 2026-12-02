@@ -207,4 +207,54 @@ class PayableLogicTest {
         val matching = WidgetUtils.computeCenterCropRect(srcWidth = 400, srcHeight = 200, targetAspectRatio = 2f)
         assertEquals(WidgetUtils.CropRect(left = 0, top = 0, width = 400, height = 200), matching)
     }
+
+    @Test
+    fun computeTargetBitmapDimensions_andSampleSize_preserveHighResWithinByteBudget() {
+        // Portrait 3000x4000 photo cropped to 2:1 -> 3000x1500 crop region
+        val crop = WidgetUtils.computeCenterCropRect(srcWidth = 3000, srcHeight = 4000, targetAspectRatio = 2f)
+        assertEquals(3000, crop.width)
+        assertEquals(1500, crop.height)
+
+        val rgb565MaxPixels = (750 * 1024) / 2
+        val (targetW, targetH) = WidgetUtils.computeTargetBitmapDimensions(
+            srcWidth = crop.width,
+            srcHeight = crop.height,
+            maxPixels = rgb565MaxPixels,
+            maxWidthPx = 1080
+        )
+        assertTrue(targetW >= 850)
+        assertTrue(targetW * targetH <= rgb565MaxPixels)
+
+        val sampleSize = WidgetUtils.computeInSampleSizeForRegion(
+            regionWidth = crop.width,
+            regionHeight = crop.height,
+            fullWidth = 3000,
+            fullHeight = 4000,
+            reqWidth = targetW,
+            reqHeight = targetH
+        )
+        // Decodes at 1500x750 crop instead of shrinking the whole portrait image down to <= 480px
+        assertEquals(2, sampleSize)
+
+        // Small image is not upscaled beyond its native resolution
+        val (smallW, smallH) = WidgetUtils.computeTargetBitmapDimensions(
+            srcWidth = 400,
+            srcHeight = 200,
+            maxPixels = rgb565MaxPixels,
+            maxWidthPx = 1080
+        )
+        assertEquals(400, smallW)
+        assertEquals(200, smallH)
+
+        // Full-res FileProvider mode uses full display width without Binder cap
+        val fullResDisplayW = 1344
+        val (uriW, uriH) = WidgetUtils.computeTargetBitmapDimensions(
+            srcWidth = crop.width,
+            srcHeight = crop.height,
+            maxPixels = fullResDisplayW * fullResDisplayW,
+            maxWidthPx = fullResDisplayW
+        )
+        assertEquals(1344, uriW)
+        assertEquals(672, uriH)
+    }
 }

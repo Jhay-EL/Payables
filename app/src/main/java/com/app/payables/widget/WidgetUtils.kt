@@ -2,6 +2,7 @@ package com.app.payables.widget
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -10,13 +11,16 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.FileProvider
 import com.app.payables.R
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
@@ -24,6 +28,7 @@ import com.app.payables.theme.resolveAppColorScheme
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.storedColorToArgb
 import java.io.File
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
@@ -32,6 +37,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Shared styling, calculation, formatting, and bitmap helpers for home-screen AppWidgets
@@ -40,8 +46,12 @@ import kotlin.math.roundToInt
 object WidgetUtils {
 
     private const val TAG = "WidgetUtils"
-    private const val MAX_WIDGET_BG_DIM_PX = 480
+    private const val MAX_DECODE_DIM_PX = 2560
+    private const val MAX_WIDGET_BITMAP_BYTES = 750 * 1024
+    private const val WIDGET_BG_CACHE_DIR = "widget_backgrounds"
+    private const val MAX_CACHED_FILES_PER_ASPECT = 2
     const val ACTION_WIDGET_UPDATE = "com.app.payables.ACTION_WIDGET_UPDATE"
+    const val EXTRA_PAYABLE_ID = "widget_payable_id"
 
     data class CropRect(val left: Int, val top: Int, val width: Int, val height: Int)
 
@@ -136,12 +146,27 @@ object WidgetUtils {
         views.setInt(R.id.widget_background_overlay, "setColorFilter", opaqueBg)
         views.setInt(R.id.widget_background_overlay, "setImageAlpha", alpha)
 
-        val bitmap = if (!bgImageUri.isNullOrBlank()) {
-            loadWidgetBackgroundBitmap(context, bgImageUri, blurDp, targetAspectRatio, targetWidthDp)
-        } else {
-            null
+        if (bgImageUri.isNullOrBlank()) {
+            clearCachedBackgroundFiles(context)
+            views.setImageViewUri(R.id.widget_background_image, null)
+            views.setViewVisibility(R.id.widget_background_image, View.GONE)
+            return
         }
 
+        val contentUri = loadWidgetBackgroundContentUri(
+            context = context,
+            uriString = bgImageUri,
+            blurDp = blurDp,
+            targetAspectRatio = targetAspectRatio,
+            targetWidthDp = targetWidthDp
+        )
+        if (contentUri != null) {
+            views.setViewVisibility(R.id.widget_background_image, View.VISIBLE)
+            views.setImageViewUri(R.id.widget_background_image, contentUri)
+            return
+        }
+
+        val bitmap = loadWidgetBackgroundBitmap(context, bgImageUri, blurDp, targetAspectRatio, targetWidthDp)
         if (bitmap != null) {
             views.setViewVisibility(R.id.widget_background_image, View.VISIBLE)
             views.setImageViewBitmap(R.id.widget_background_image, bitmap)
@@ -169,6 +194,11 @@ object WidgetUtils {
 
         val rawColor = categoryColorsByName[payable.category] ?: payable.colorValue
         views.setInt(R.id.item_dot, "setColorFilter", storedColorToArgb(rawColor))
+
+        val fillInIntent = Intent().apply {
+            putExtra(EXTRA_PAYABLE_ID, payable.id)
+        }
+        views.setOnClickFillInIntent(R.id.widget_list_item_root, fillInIntent)
         return views
     }
 
@@ -349,12 +379,220 @@ object WidgetUtils {
         }
     }
 
+    fun computeTargetBitmapDimensions(
+        srcWidth: Int,
+        srcHeight: Int,
+        maxPixels: Int,
+        maxWidthPx: Int
+    ): Pair<Int, Int> {
+        val safeW = srcWidth.coerceAtLeast(1)
+        val safeH = srcHeight.coerceAtLeast(1)
+        val safeMaxPixels = maxPixels.coerceAtLeast(1)
+        val safeMaxWidth = maxWidthPx.coerceAtLeast(1)
+
+        var scale = 1.0
+        if (safeW > safeMaxWidth) {
+            scale = min(scale, safeMaxWidth.toDouble() / safeW.toDouble())
+        }
+        val totalPixels = safeW.toDouble() * safeH.toDouble()
+        if (totalPixels * scale * scale > safeMaxPixels.toDouble()) {
+            scale = min(scale, sqrt(safeMaxPixels.toDouble() / totalPixels))
+        }
+
+        val targetW = (safeW * scale).toInt().coerceIn(1, safeW)
+        val targetH = (safeH * scale).toInt().coerceIn(1, safeH)
+        return targetW to targetH
+    }
+
+    fun computeInSampleSizeForRegion(
+        regionWidth: Int,
+        regionHeight: Int,
+        fullWidth: Int,
+        fullHeight: Int,
+        reqWidth: Int,
+        reqHeight: Int,
+        maxDecodeDim: Int = MAX_DECODE_DIM_PX
+    ): Int {
+        var sampleSize = 1
+        while (max(fullWidth / sampleSize, fullHeight / sampleSize) > maxDecodeDim) {
+            sampleSize *= 2
+        }
+        while (
+            (regionWidth / (sampleSize * 2)) >= reqWidth &&
+            (regionHeight / (sampleSize * 2)) >= reqHeight
+        ) {
+            sampleSize *= 2
+        }
+        return sampleSize
+    }
+
+    private fun isOrientationSwappingDimensions(orientation: Int): Boolean {
+        return orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+            orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+            orientation == ExifInterface.ORIENTATION_TRANSVERSE
+    }
+
+    private fun loadWidgetBackgroundContentUri(
+        context: Context,
+        uriString: String,
+        blurDp: Float,
+        targetAspectRatio: Float?,
+        targetWidthDp: Float
+    ): Uri? {
+        return try {
+            val launcherPackages = queryHomeLauncherPackages(context)
+            if (launcherPackages.isEmpty()) return null
+
+            val displayWidthPx = context.resources.displayMetrics.widthPixels.coerceAtLeast(1080)
+            val widthRatio = (targetWidthDp / 250f).coerceIn(0.65f, 1.0f)
+            val targetMaxWidthPx = (displayWidthPx * widthRatio).roundToInt().coerceIn(720, 1600)
+            val aspectTag = targetAspectRatio?.let { "${(it * 10).roundToInt()}" } ?: "auto"
+            val blurBucket = (blurDp * 10f).roundToInt()
+            val cacheKey = "${uriString}|${blurBucket}|${aspectTag}|${targetMaxWidthPx}|${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S}"
+            val cacheHash = shortSha256(cacheKey)
+
+            val cacheDir = File(context.cacheDir, WIDGET_BG_CACHE_DIR).apply { mkdirs() }
+            val existingFile = cacheDir.listFiles { file ->
+                file.isFile &&
+                    file.length() > 0L &&
+                    file.name.startsWith("widget_bg_${aspectTag}_${cacheHash}.")
+            }?.firstOrNull()
+
+            val targetFile = if (existingFile != null) {
+                existingFile
+            } else {
+                val rendered = renderProcessedBackgroundBitmap(
+                    context = context,
+                    uriString = uriString,
+                    blurDp = blurDp,
+                    targetAspectRatio = targetAspectRatio,
+                    targetWidthDp = targetWidthDp,
+                    maxPixels = targetMaxWidthPx * targetMaxWidthPx,
+                    maxWidthPx = targetMaxWidthPx,
+                    useRgb565 = false
+                ) ?: return null
+
+                val usePng = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || rendered.hasAlpha()
+                val ext = if (usePng) "png" else "jpg"
+                val destFile = File(cacheDir, "widget_bg_${aspectTag}_${cacheHash}.$ext")
+                val tmpFile = File(cacheDir, "widget_bg_${aspectTag}_${cacheHash}.${System.nanoTime()}.tmp")
+
+                try {
+                    tmpFile.outputStream().use { output ->
+                        val format = if (usePng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                        val quality = if (usePng) 100 else 95
+                        if (!rendered.compress(format, quality, output)) {
+                            return null
+                        }
+                    }
+                    if (!tmpFile.renameTo(destFile)) {
+                        tmpFile.copyTo(destFile, overwrite = true)
+                        tmpFile.delete()
+                    }
+                } finally {
+                    rendered.recycle()
+                    if (tmpFile.exists()) tmpFile.delete()
+                }
+
+                pruneOldCachedBackgroundFiles(cacheDir, aspectTag, keepFile = destFile)
+                destFile
+            }
+
+            val authority = "${context.packageName}.fileprovider"
+            val contentUri = FileProvider.getUriForFile(context, authority, targetFile)
+            val grantedLauncher = grantUriPermissionToPackages(context, contentUri, launcherPackages)
+            grantUriPermissionToPackages(context, contentUri, listOf("com.android.systemui"))
+            if (grantedLauncher) contentUri else null
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to prepare FileProvider background URI: ${e.message}")
+            null
+        }
+    }
+
+    private fun queryHomeLauncherPackages(context: Context): Set<String> {
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.queryIntentActivities(
+                homeIntent,
+                PackageManager.ResolveInfoFlags.of(0L)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(homeIntent, 0)
+        }
+        return resolveInfos.mapNotNull { it.activityInfo?.packageName }.toSet()
+    }
+
+    private fun grantUriPermissionToPackages(context: Context, uri: Uri, packages: Collection<String>): Boolean {
+        var grantedAny = false
+        for (pkg in packages) {
+            try {
+                context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                grantedAny = true
+            } catch (_: Exception) {
+                // Ignore missing system packages (e.g., if SystemUI isn't the host)
+            }
+        }
+        return grantedAny
+    }
+
+    private fun clearCachedBackgroundFiles(context: Context) {
+        val cacheDir = File(context.cacheDir, WIDGET_BG_CACHE_DIR)
+        if (!cacheDir.exists()) return
+        cacheDir.listFiles()?.forEach { it.delete() }
+    }
+
+    private fun pruneOldCachedBackgroundFiles(cacheDir: File, aspectTag: String, keepFile: File) {
+        val prefix = "widget_bg_${aspectTag}_"
+        val olderFiles = cacheDir.listFiles { file ->
+            file.isFile &&
+                file.name.startsWith(prefix) &&
+                !file.name.endsWith(".tmp") &&
+                file.name != keepFile.name
+        }?.sortedByDescending { it.lastModified() } ?: return
+
+        // Keep at most 1 previous file in addition to keepFile so in-flight RemoteViews binds don't race.
+        olderFiles.drop((MAX_CACHED_FILES_PER_ASPECT - 1).coerceAtLeast(0)).forEach { it.delete() }
+    }
+
+    private fun shortSha256(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
     private fun loadWidgetBackgroundBitmap(
         context: Context,
         uriString: String,
         blurDp: Float,
         targetAspectRatio: Float?,
         targetWidthDp: Float
+    ): Bitmap? {
+        val useRgb565 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val bytesPerPixel = if (useRgb565) 2 else 4
+        val maxPixels = MAX_WIDGET_BITMAP_BYTES / bytesPerPixel
+        val displayWidthPx = context.resources.displayMetrics.widthPixels.coerceAtLeast(480)
+        return renderProcessedBackgroundBitmap(
+            context = context,
+            uriString = uriString,
+            blurDp = blurDp,
+            targetAspectRatio = targetAspectRatio,
+            targetWidthDp = targetWidthDp,
+            maxPixels = maxPixels,
+            maxWidthPx = displayWidthPx,
+            useRgb565 = useRgb565
+        )
+    }
+
+    private fun renderProcessedBackgroundBitmap(
+        context: Context,
+        uriString: String,
+        blurDp: Float,
+        targetAspectRatio: Float?,
+        targetWidthDp: Float,
+        maxPixels: Int,
+        maxWidthPx: Int,
+        useRgb565: Boolean
     ): Bitmap? {
         return try {
             val uri = Uri.parse(uriString)
@@ -364,10 +602,32 @@ object WidgetUtils {
             }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-            var sampleSize = 1
-            while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > MAX_WIDGET_BG_DIM_PX) {
-                sampleSize *= 2
+            val exifOrientation = readExifOrientation(context, uri)
+            val swapsAxes = isOrientationSwappingDimensions(exifOrientation)
+            val rawOrientedW = if (swapsAxes) bounds.outHeight else bounds.outWidth
+            val rawOrientedH = if (swapsAxes) bounds.outWidth else bounds.outHeight
+
+            val rawCrop = if (targetAspectRatio != null && targetAspectRatio > 0f) {
+                computeCenterCropRect(rawOrientedW, rawOrientedH, targetAspectRatio)
+            } else {
+                CropRect(0, 0, rawOrientedW, rawOrientedH)
             }
+
+            val (reqW, reqH) = computeTargetBitmapDimensions(
+                srcWidth = rawCrop.width,
+                srcHeight = rawCrop.height,
+                maxPixels = maxPixels,
+                maxWidthPx = maxWidthPx
+            )
+
+            val sampleSize = computeInSampleSizeForRegion(
+                regionWidth = rawCrop.width,
+                regionHeight = rawCrop.height,
+                fullWidth = bounds.outWidth,
+                fullHeight = bounds.outHeight,
+                reqWidth = reqW,
+                reqHeight = reqH
+            )
 
             val decodeOpts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
@@ -377,7 +637,6 @@ object WidgetUtils {
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: return null
 
-            val exifOrientation = readExifOrientation(context, uri)
             val oriented = applyExifOrientation(decoded, exifOrientation).also {
                 if (it !== decoded) decoded.recycle()
             }
@@ -395,27 +654,58 @@ object WidgetUtils {
                 oriented
             }
 
-            val blurred = if (blurDp > 0.5f) {
-                fastDownscaleBlur(cropped, blurDp).also {
+            val (finalW, finalH) = computeTargetBitmapDimensions(
+                srcWidth = cropped.width,
+                srcHeight = cropped.height,
+                maxPixels = maxPixels,
+                maxWidthPx = maxWidthPx
+            )
+            val resized = if (cropped.width != finalW || cropped.height != finalH) {
+                Bitmap.createScaledBitmap(cropped, finalW, finalH, true).also {
                     if (it !== cropped) cropped.recycle()
                 }
             } else {
                 cropped
             }
 
-            val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
-            val targetCornerPx = context.resources.getDimension(R.dimen.widget_corner_radius)
-            val widthPx = (targetWidthDp * density).coerceAtLeast(1f)
-            val maxCornerPx = min(blurred.width, blurred.height) / 2f
-            val scaledCornerPx = (targetCornerPx * (blurred.width.toFloat() / widthPx)).coerceIn(0f, maxCornerPx)
+            val blurred = if (blurDp > 0.5f) {
+                fastDownscaleBlur(resized, blurDp).also {
+                    if (it !== resized) resized.recycle()
+                }
+            } else {
+                resized
+            }
 
-            roundCorners(blurred, scaledCornerPx).also {
-                if (it !== blurred) blurred.recycle()
+            if (useRgb565) {
+                convertToDitheredRgb565(blurred).also {
+                    if (it !== blurred) blurred.recycle()
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                blurred
+            } else {
+                val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+                val targetCornerPx = context.resources.getDimension(R.dimen.widget_corner_radius)
+                val widthPx = (targetWidthDp * density).coerceAtLeast(1f)
+                val maxCornerPx = min(blurred.width, blurred.height) / 2f
+                val scaledCornerPx = (targetCornerPx * (blurred.width.toFloat() / widthPx)).coerceIn(0f, maxCornerPx)
+
+                roundCorners(blurred, scaledCornerPx).also {
+                    if (it !== blurred) blurred.recycle()
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Unable to load widget background image: ${e.message}")
             null
         }
+    }
+
+    private fun convertToDitheredRgb565(source: Bitmap): Bitmap {
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.RGB_565)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        val rect = Rect(0, 0, source.width, source.height)
+        canvas.drawBitmap(source, rect, rect, paint)
+        return output
     }
 
     private fun readExifOrientation(context: Context, uri: Uri): Int {

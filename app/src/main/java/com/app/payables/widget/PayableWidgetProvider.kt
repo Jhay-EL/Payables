@@ -17,6 +17,8 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
 
     companion object {
         private const val MAX_COLLECTION_ITEMS = 50
+        private const val WIDGET_CLICK_REQUEST_CODE = 4
+        private const val ITEM_CLICK_REQUEST_CODE = 401
     }
 
     override val layoutResId: Int = R.layout.widget_payables
@@ -34,11 +36,29 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            4,
+            WIDGET_CLICK_REQUEST_CODE,
             appIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         views.setOnClickPendingIntent(android.R.id.background, pendingIntent)
+    }
+
+    private fun setupItemClickTemplate(context: Context, views: RemoteViews) {
+        val templateIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val mutabilityFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE
+        } else {
+            0
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            ITEM_CLICK_REQUEST_CODE,
+            templateIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag
+        )
+        views.setPendingIntentTemplate(R.id.list_payables, pendingIntent)
     }
 
     override suspend fun updateWithRealData(
@@ -88,6 +108,7 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
             val showUpcoming = settings.getWidgetShowUpcoming()
             if (showUpcoming) {
                 views.setViewVisibility(R.id.list_payables, View.VISIBLE)
+                setupItemClickTemplate(context, views)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val itemsBuilder = RemoteViews.RemoteCollectionItems.Builder()
                         .setHasStableIds(true)

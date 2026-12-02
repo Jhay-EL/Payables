@@ -23,7 +23,7 @@
 
 Payables is a modern Android app that helps you manage all your recurring expenses in one place. Get a clear, beautiful overview of where your money is going with smart due date calculations, customizable categories, and powerful filtering options. Managing your finances has never been easier.
 
-**Status:** Available on Google Play | v1.4.5
+**Status:** Available on Google Play | v1.5.0
 
 <br>
 
@@ -248,12 +248,17 @@ This project is built with modern Android development best practices and librari
 - Enhanced Exports (Notes, Website, Description)
 - Dynamic Dashboard Labels
 
-**v1.4.5 (Current – Production Release)**
+**v1.4.5**
 - **Published on Google Play Store**
 - Production-ready build with R8 minification & resource shrinking
 - Full debug symbols for crash reporting
 
-**v1.5+ (Future)**
+**v1.5.0 (Current)**
+- Unified Widget Settings live preview across 4×2, 2×2, and 2×1 widgets
+- Android 15+ `RemoteCollectionItems` support, outline corner clipping, and EXIF/aspect-ratio background cropping
+- Widget Settings reset action, custom color picker continuity, and automatic widget refresh triggers
+
+**v1.6+ (Future)**
 - Multi-device sync
 - Sharing payables with family
 - Bill splitting feature

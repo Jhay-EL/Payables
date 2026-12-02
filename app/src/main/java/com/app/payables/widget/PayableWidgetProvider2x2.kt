@@ -10,7 +10,7 @@ import com.app.payables.R
 class PayableWidgetProvider2x2 : BasePayableWidgetProvider() {
 
     companion object {
-        const val EXTRA_PAYABLE_ID = "widget_payable_id"
+        const val EXTRA_PAYABLE_ID = WidgetUtils.EXTRA_PAYABLE_ID
         private const val EMPTY_REQUEST_CODE = 202
     }
 
