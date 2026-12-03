@@ -45,6 +45,7 @@
 
                 <TextView
                     android:id="@+id/text_total_amount"
+                    android:textColor="@color/widget_default_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="€ 0.00"
@@ -56,6 +57,7 @@
 
                 <TextView
                     android:id="@+id/text_total_label"
+                    android:textColor="@color/widget_default_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="This Month"
@@ -78,6 +80,7 @@
 
                 <TextView
                     android:id="@+id/text_count"
+                    android:textColor="@color/widget_default_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="0"
@@ -87,6 +90,7 @@
 
                 <TextView
                     android:id="@+id/text_count_label"
+                    android:textColor="@color/widget_default_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Total Active"
@@ -116,6 +120,7 @@
             <!-- Empty state message -->
             <TextView
                 android:id="@+id/text_empty"
+                android:textColor="@color/widget_default_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"

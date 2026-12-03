@@ -6,4 +6,7 @@
     <color name="brand_primary_dark">#FF7CB3FF</color>
     <color name="surface_light">#FFFAFBFD</color>
     <color name="surface_dark">#FF111318</color>
+    <color name="widget_default_bg">#FFE7E0EC</color>
+    <color name="widget_default_text">#FF1D1B20</color>
+    <color name="widget_default_divider">#261D1B20</color>
 </resources>

@@ -7,7 +7,7 @@
     android:minHeight="110dp"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
-    android:previewLayout="@layout/widget_payables_2x2"
+    android:previewLayout="@layout/widget_payables_2x2_preview"
     android:resizeMode="none"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
