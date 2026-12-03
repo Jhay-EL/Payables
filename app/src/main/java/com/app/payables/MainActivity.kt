@@ -17,8 +17,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateListOf
+import com.app.payables.theme.AppBackdropSurface
+import com.app.payables.theme.AppGradientPreset
 import com.app.payables.theme.AppTheme
 import com.app.payables.theme.brandPrimary
 import com.app.payables.ui.DashboardScreen
@@ -119,6 +119,14 @@ class MainActivity : ComponentActivity() {
             var useDynamicColor by remember {
                 mutableStateOf(settingsManager.isDynamicColorEnabled())
             }
+            var useGradientBackground by remember {
+                mutableStateOf(settingsManager.isGradientBackgroundEnabled())
+            }
+            var gradientPreset by remember {
+                mutableStateOf(
+                    AppGradientPreset.fromStoredValue(settingsManager.getGradientBackgroundPreset())
+                )
+            }
             var paletteRefreshNonce by remember { mutableIntStateOf(0) }
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -141,9 +149,10 @@ class MainActivity : ComponentActivity() {
                 useDynamicColor = useDynamicColor,
                 paletteRefreshKey = paletteRefreshNonce
             ) {
-                Surface(
+                AppBackdropSurface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    useGradient = useGradientBackground,
+                    gradientPreset = gradientPreset,
                 ) {
                     val backStack = remember { mutableStateListOf(AppRoute.Dashboard) }
 
@@ -257,6 +266,16 @@ class MainActivity : ComponentActivity() {
                                         useDynamicColor = enabled
                                         settingsManager.setUseDynamicColor(enabled)
                                         WidgetUtils.notifyAllWidgetsUpdated(activity)
+                                    },
+                                    useGradientBackground = useGradientBackground,
+                                    onToggleGradientBackground = { enabled ->
+                                        useGradientBackground = enabled
+                                        settingsManager.setGradientBackgroundEnabled(enabled)
+                                    },
+                                    selectedGradientPreset = gradientPreset,
+                                    onSelectGradientPreset = { preset ->
+                                        gradientPreset = preset
+                                        settingsManager.setGradientBackgroundPreset(preset.storageKey)
                                     }
                                 )
                             AppRoute.Currency ->

@@ -2,17 +2,27 @@
 
 package com.app.payables.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brightness3
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Gradient
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SettingsBrightness
@@ -23,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.theme.*
@@ -37,34 +49,35 @@ fun AppearanceScreen(
     selectedTheme: AppThemeChoice = AppThemeChoice.System,
     onSelectTheme: (AppThemeChoice) -> Unit = {},
     useDynamicColor: Boolean = true,
-    onToggleDynamicColor: (Boolean) -> Unit = {}
+    onToggleDynamicColor: (Boolean) -> Unit = {},
+    useGradientBackground: Boolean = true,
+    onToggleGradientBackground: (Boolean) -> Unit = {},
+    selectedGradientPreset: AppGradientPreset = AppGradientPreset.Adaptive,
+    onSelectGradientPreset: (AppGradientPreset) -> Unit = {},
 ) {
     val dims = LocalAppDimensions.current
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val dynamicColorSupported = isDynamicColorSupported()
+    val scrollState = rememberScrollState()
+    val titleState = rememberCollapsingTitleState()
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    // Selection is controlled by caller
-
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Appearance",
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
-        }
+        },
     ) { paddingValues ->
-        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = dims.spacing.md)
+                .verticalScroll(scrollState)
         ) {
             AppHeroTitle(
                 text = "Appearance",
@@ -73,7 +86,7 @@ fun AppearanceScreen(
 
             // Description
             Text(
-                text = "Choose how the app looks, including theme mode and Android system colors.",
+                text = "Choose how the app looks, including theme mode, background gradient, and Android system colors.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = dims.spacing.section)
@@ -134,7 +147,20 @@ fun AppearanceScreen(
                 }
             )
 
-            Spacer(modifier = Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
+            Spacer(modifier = Modifier.height(dims.spacing.section))
+
+            SectionHeader(text = "Background")
+
+            GradientBackgroundCard(
+                checked = useGradientBackground,
+                selectedPreset = selectedGradientPreset,
+                useDarkTheme = useDarkTheme,
+                iconBackgroundColor = iconBackgroundColor,
+                onCheckedChange = onToggleGradientBackground,
+                onSelectPreset = onSelectGradientPreset,
+            )
+
+            Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }
     }
 }
@@ -152,20 +178,269 @@ private fun DynamicColorCard(
     iconBackgroundColor: Color,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val dims = LocalAppDimensions.current
-    val interaction = remember { MutableInteractionSource() }
-    val cardAlpha = if (supported) 1f else 0.5f
-
     val primarySwatch by animateColorAsState(MaterialTheme.colorScheme.primary, label = "swatchPrimary")
     val secondarySwatch by animateColorAsState(MaterialTheme.colorScheme.secondary, label = "swatchSecondary")
     val tertiarySwatch by animateColorAsState(MaterialTheme.colorScheme.tertiary, label = "swatchTertiary")
     val containerSwatch by animateColorAsState(MaterialTheme.colorScheme.primaryContainer, label = "swatchContainer")
 
+    AppearanceToggleCard(
+        title = "System Color Palette",
+        subtitle = if (supported) {
+            "Use the Material color palette configured in Android settings"
+        } else {
+            "Requires Android 12 or higher"
+        },
+        activeLabel = if (checked) "Active: Android Material You" else "Active: Payables Default",
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Palette,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        iconBackgroundColor = iconBackgroundColor,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = supported,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(primarySwatch, secondarySwatch, tertiarySwatch, containerSwatch).forEach { swatch ->
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(swatch)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                            shape = CircleShape
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradientBackgroundCard(
+    checked: Boolean,
+    selectedPreset: AppGradientPreset,
+    useDarkTheme: Boolean,
+    iconBackgroundColor: Color,
+    onCheckedChange: (Boolean) -> Unit,
+    onSelectPreset: (AppGradientPreset) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val previewPalette = remember(colorScheme, useDarkTheme, selectedPreset) {
+        resolveAppGradientPalette(
+            colorScheme = colorScheme,
+            isDarkTheme = useDarkTheme,
+            preset = selectedPreset,
+        ).forSwatchPreview(useDarkTheme)
+    }
+
+    AppearanceToggleCard(
+        title = "Gradient Background",
+        subtitle = "Show an atmospheric radial gradient behind screens",
+        activeLabel = if (checked) "Active: ${selectedPreset.activeLabel}" else "Active: Solid Surface",
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Gradient,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary
+            )
+        },
+        iconBackgroundColor = iconBackgroundColor,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        switchTestTag = "gradient_background_switch",
+        expandedContent = {
+            AnimatedVisibility(
+                visible = checked,
+                enter = expandVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                    fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = shrinkVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                    fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+            ) {
+                GradientPresetGrid(
+                    selectedPreset = selectedPreset,
+                    useDarkTheme = useDarkTheme,
+                    onSelectPreset = onSelectPreset,
+                )
+            }
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 18.dp)
+                .clip(CircleShape)
+                .animatedAppGradientBackground(
+                    enabled = checked,
+                    palette = previewPalette,
+                    label = "gradientPreviewIntensity",
+                )
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    shape = CircleShape
+                )
+        )
+    }
+}
+
+@Composable
+private fun GradientPresetGrid(
+    selectedPreset: AppGradientPreset,
+    useDarkTheme: Boolean,
+    onSelectPreset: (AppGradientPreset) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val presetRows = remember { AppGradientPreset.entries.chunked(3) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+    ) {
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        presetRows.forEachIndexed { rowIndex, rowPresets ->
+            if (rowIndex > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                rowPresets.forEach { preset ->
+                    val swatchPalette = remember(colorScheme, useDarkTheme, preset) {
+                        resolveAppGradientPalette(
+                            colorScheme = colorScheme,
+                            isDarkTheme = useDarkTheme,
+                            preset = preset,
+                        ).forSwatchPreview(useDarkTheme)
+                    }
+                    GradientPresetSwatchTile(
+                        preset = preset,
+                        palette = swatchPalette,
+                        selected = preset == selectedPreset,
+                        onSelect = { onSelectPreset(preset) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradientPresetSwatchTile(
+    preset: AppGradientPreset,
+    palette: AppGradientPalette,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val swatchShape = RoundedCornerShape(14.dp)
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "presetBorder_${preset.storageKey}",
+    )
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onSelect,
+            )
+            .padding(vertical = 2.dp)
+            .testTag("gradient_preset_${preset.storageKey.lowercase()}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(swatchShape)
+                .appGradientBackground(palette)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = borderColor,
+                    shape = swatchShape,
+                )
+        ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = preset.displayName,
+            style = if (selected) {
+                MaterialTheme.typography.labelMediumEmphasized
+            } else {
+                MaterialTheme.typography.labelMedium
+            },
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AppearanceToggleCard(
+    title: String,
+    subtitle: String,
+    activeLabel: String,
+    icon: @Composable () -> Unit,
+    iconBackgroundColor: Color,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    switchTestTag: String? = null,
+    expandedContent: (@Composable ColumnScope.() -> Unit)? = null,
+    previewContent: @Composable () -> Unit,
+) {
+    val dims = LocalAppDimensions.current
+    val interaction = remember { MutableInteractionSource() }
+    val cardAlpha = if (enabled) 1f else 0.5f
+
     AppGroupedCard(
-        onClick = { if (supported) onCheckedChange(!checked) },
+        onClick = { if (enabled) onCheckedChange(!checked) },
         isFirst = true,
         isLast = true,
-        enabled = supported,
+        enabled = enabled,
         modifier = Modifier.graphicsLayer { alpha = cardAlpha },
         interactionSource = interaction,
     ) {
@@ -178,13 +453,7 @@ private fun DynamicColorCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppIconBadge(backgroundColor = iconBackgroundColor) {
-                    Icon(
-                        imageVector = Icons.Filled.Palette,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+                AppIconBadge(backgroundColor = iconBackgroundColor) { icon() }
 
                 Column(
                     modifier = Modifier
@@ -192,16 +461,12 @@ private fun DynamicColorCard(
                         .padding(start = 16.dp, end = 12.dp)
                 ) {
                     Text(
-                        text = "System Color Palette",
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (supported) {
-                            "Use the Material color palette configured in Android settings"
-                        } else {
-                            "Requires Android 12 or higher"
-                        },
+                        text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp)
@@ -211,7 +476,12 @@ private fun DynamicColorCard(
                 AppSwitch(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
-                    enabled = supported
+                    enabled = enabled,
+                    modifier = if (switchTestTag != null) {
+                        Modifier.testTag(switchTestTag)
+                    } else {
+                        Modifier
+                    },
                 )
             }
 
@@ -223,27 +493,15 @@ private fun DynamicColorCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (checked) "Active: Android Material You" else "Active: Payables Default",
+                    text = activeLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(primarySwatch, secondarySwatch, tertiarySwatch, containerSwatch).forEach { swatch ->
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(swatch)
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                    shape = CircleShape
-                                )
-                        )
-                    }
-                }
+                previewContent()
             }
+
+            expandedContent?.invoke(this)
         }
     }
 }
