@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -100,8 +99,6 @@ fun WidgetScreen(
     }
 
     val dims = LocalAppDimensions.current
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     val defaultBgColor = MaterialTheme.colorScheme.primaryContainer
     val defaultTextColor = MaterialTheme.colorScheme.onSurface
@@ -255,27 +252,31 @@ fun WidgetScreen(
         WidgetUtils.notifyAllWidgetsUpdated(app)
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    val scrollState = rememberScrollState()
+    val titleState = rememberCollapsingTitleState()
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Widget Settings",
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
                 actions = {
                     TextButton(
                         onClick = { resetToDefaults() },
                         shapes = ButtonDefaults.shapes(),
-                        enabled = hasAnyCustomization
+                        enabled = hasAnyCustomization,
                     ) {
                         Text("Reset")
                     }
                 },
             )
-        }
+        },
     ) { paddingValues ->
-        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val contentPadding = PaddingValues(
             start = dims.spacing.md,
             end = dims.spacing.md,
@@ -286,9 +287,9 @@ fun WidgetScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
                 .padding(contentPadding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             AppHeroTitle(
                 text = "Widget Settings",
@@ -580,8 +581,8 @@ fun WidgetScreen(
                 )
             }
 
-            // Final spacer so content doesn't sit under the navigation bar
-            Spacer(Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
+            // Bottom edge-to-edge clearance
+            Spacer(Modifier.height(appBarScreenBottomPadding()))
         }
     }
 }

@@ -11,9 +11,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,34 +40,27 @@ fun EraseDataScreen(
     var dialogText by remember { mutableStateOf("") }
     var onConfirm by remember { mutableStateOf({}) }
 
+    val scrollState = rememberScrollState()
     val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Erase Data",
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
-        }
+        },
     ) { paddingValues ->
-        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val contentPadding = PaddingValues(
-            start = dims.spacing.md,
-            end = dims.spacing.md,
-            top = dims.spacing.default,
-            bottom = bottomInset + dims.spacing.navBarContentBottomMargin
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(contentPadding)
-                .verticalScroll(rememberScrollState())
+                .padding(top = paddingValues.calculateTopPadding())
+                .padding(horizontal = dims.spacing.md)
+                .verticalScroll(scrollState)
         ) {
             AppHeroTitle(
                 text = "Erase Data",
@@ -208,6 +201,8 @@ fun EraseDataScreen(
                     },
                     emphasize = true
                 )
+
+                Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
             }
         }
     }

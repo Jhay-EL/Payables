@@ -19,12 +19,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.tooling.preview.Preview
@@ -87,9 +87,6 @@ fun RestoreScreen(
             }
         }
     }
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
-
     // Google Sign-In state
     var isSignedIn by remember { mutableStateOf(googleDriveManager.isSignedIn()) }
     var signedInEmail by remember { mutableStateOf(googleDriveManager.getSignedInEmail()) }
@@ -124,31 +121,27 @@ fun RestoreScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    val scrollState = rememberScrollState()
+    val titleState = rememberCollapsingTitleState()
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Restore",
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
-        }
+        },
     ) { paddingValues ->
-        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val contentPadding = PaddingValues(
-            start = dims.spacing.md,
-            end = dims.spacing.md,
-            top = dims.spacing.default,
-            bottom = bottomInset + dims.spacing.navBarContentBottomMargin
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(contentPadding)
-                .verticalScroll(rememberScrollState())
+                .padding(top = paddingValues.calculateTopPadding())
+                .padding(horizontal = dims.spacing.md)
+                .verticalScroll(scrollState)
         ) {
             AppHeroTitle(
                 text = "Restore",
@@ -382,6 +375,8 @@ fun RestoreScreen(
                     }
                 )
             }
+
+            Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }
     }
 }

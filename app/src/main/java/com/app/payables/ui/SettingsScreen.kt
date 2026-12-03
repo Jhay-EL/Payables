@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.app.payables.theme.*
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 
@@ -38,30 +37,29 @@ fun SettingsScreen(
         derivedStateOf { listState.firstVisibleItemIndex > 0 }
     }
     val titleState = rememberCollapsingTitleState(isScrolledPastTitle = isScrolledPastTitle)
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Settings",
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
-        }
+        },
     ) { paddingValues ->
-        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val contentPadding = PaddingValues(
             start = dims.spacing.md,
             end = dims.spacing.md,
             top = dims.spacing.default,
-            bottom = bottomInset + dims.spacing.navBarContentBottomMargin
+            bottom = appBarScreenBottomPadding(),
         )
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                .padding(top = paddingValues.calculateTopPadding()),
             contentPadding = contentPadding,
             state = listState
         ) {

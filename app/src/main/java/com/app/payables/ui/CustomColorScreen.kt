@@ -27,7 +27,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.theme.*
 import kotlin.math.atan2
@@ -57,8 +56,6 @@ fun CustomColorScreen(
     showPreview: Boolean = true
 ) {
     val dims = LocalAppDimensions.current
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     // Initialize HSV state from initialColor
     val initialHsv = remember(initialColor) {
@@ -82,13 +79,18 @@ fun CustomColorScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    val scrollState = rememberScrollState()
+    val titleState = rememberCollapsingTitleState()
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Custom Color",
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
                 actions = {
                     TextButton(
@@ -97,16 +99,16 @@ fun CustomColorScreen(
                     ) {
                         Text("Save")
                     }
-                }
+                },
             )
-        }
+        },
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = dims.spacing.md)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             AppHeroTitle(
                 text = "Custom Color",
@@ -254,9 +256,8 @@ fun CustomColorScreen(
 
             Spacer(Modifier.height(dims.spacing.section))
 
-            // Ensure content is spaced from the system navigation bar
-            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            Spacer(Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
+            // Ensure content scrolls cleanly to edge
+            Spacer(Modifier.height(appBarScreenBottomPadding()))
         }
     }
 }

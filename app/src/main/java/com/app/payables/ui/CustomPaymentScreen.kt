@@ -20,14 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.TopAppBarDefaults
 import com.app.payables.data.CustomPaymentMethod
 import com.app.payables.data.CustomPaymentMethodRepository
 import com.app.payables.theme.*
@@ -45,10 +42,6 @@ fun CustomPaymentScreen(
     val dims = LocalAppDimensions.current
     val coroutineScope = rememberCoroutineScope()
     var showDeleteDialog by remember { mutableStateOf(false) }
-
-    // Fade-to-top-bar setup
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     // Determine if we're editing or creating
     val isEditing = editingPaymentMethod != null
@@ -134,32 +127,37 @@ fun CustomPaymentScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    val scrollState = rememberScrollState()
+    val titleState = rememberCollapsingTitleState()
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = screenTitle,
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onCancel,
                 actions = {
                     TextButton(
                         onClick = { saveCustomPaymentMethod() },
                         shapes = ButtonDefaults.shapes(),
-                        enabled = canSave
+                        enabled = canSave,
                     ) {
                         Text("Save")
                     }
-                }
+                },
             )
-        }
+        },
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = dims.spacing.md)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             AppHeroTitle(
                 text = screenTitle,
@@ -273,9 +271,8 @@ fun CustomPaymentScreen(
                 }
             }
 
-            // Bottom spacing for navigation bar
-            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            Spacer(Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
+            // Bottom edge-to-edge clearance
+            Spacer(Modifier.height(appBarScreenBottomPadding()))
         }
     }
 

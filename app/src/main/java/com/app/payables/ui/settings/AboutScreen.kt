@@ -22,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -63,8 +62,6 @@ fun AboutScreen(
     val appIconDrawable = remember {
         try { context.packageManager.getApplicationIcon(context.packageName) } catch (_: Exception) { null }
     }
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     var showPrivacyDialog by remember { mutableStateOf(false) }
 
@@ -77,31 +74,27 @@ fun AboutScreen(
         ApiConfigDialog(onDismiss = { showApiDialog = false })
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    val scrollState = rememberScrollState()
+    val titleState = rememberCollapsingTitleState()
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "About",
+                title = "About Payables",
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
-        }
+        },
     ) { paddingValues ->
-        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val contentPadding = PaddingValues(
-            start = dims.spacing.md,
-            end = dims.spacing.md,
-            top = dims.spacing.default,
-            bottom = bottomInset + dims.spacing.navBarContentBottomMargin
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(contentPadding)
-                .verticalScroll(rememberScrollState())
+                .padding(top = paddingValues.calculateTopPadding())
+                .padding(horizontal = dims.spacing.md)
+                .verticalScroll(scrollState)
         ) {
             AppHeroTitle(
                 text = "About Payables",
@@ -229,6 +222,8 @@ fun AboutScreen(
                     },
                     onClick = { showApiDialog = true }
                 )
+
+                Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
             }
         }
     }

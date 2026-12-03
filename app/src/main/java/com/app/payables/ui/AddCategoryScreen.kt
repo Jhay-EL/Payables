@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -37,8 +36,6 @@ fun AddCategoryScreen(
     titleText: String = if (initialCategory == null) "Add Category" else "Edit Category"
 ) {
     val dims = LocalAppDimensions.current
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     var name by remember(initialCategory) { mutableStateOf(TextFieldValue(initialCategory?.name ?: "")) }
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -97,13 +94,17 @@ fun AddCategoryScreen(
         modifier = Modifier.fillMaxSize()
     ) { show ->
         if (!show) {
-            Scaffold(
-                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            val scrollState = rememberScrollState()
+            val titleState = rememberCollapsingTitleState(key = initialCategory?.id)
+            val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            AppTopBarScaffold(
+                scrollBehavior = topBarScrollBehavior,
                 topBar = {
                     AppCollapsingTopBar(
                         title = titleText,
                         topBarAlpha = titleState.topBarAlpha,
-                        scrollBehavior = scrollBehavior,
+                        scrollBehavior = topBarScrollBehavior,
                         onBack = {
                             if (hasChanges) {
                                 showSaveWarning = true
@@ -118,16 +119,16 @@ fun AddCategoryScreen(
                                 onClick = { performSave() },
                                 shapes = ButtonDefaults.shapes(),
                             ) { Text("Save") }
-                        }
+                        },
                     )
-                }
+                },
             ) { paddingValues ->
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(paddingValues)
+                        .padding(top = paddingValues.calculateTopPadding())
                         .padding(horizontal = dims.spacing.md)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scrollState)
                 ) {
                     AppHeroTitle(
                         text = titleText,
@@ -235,8 +236,7 @@ fun AddCategoryScreen(
                         }
                     }
 
-                    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    Spacer(Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
+                    Spacer(Modifier.height(appBarScreenBottomPadding()))
                 }
             }
 
