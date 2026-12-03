@@ -98,93 +98,81 @@ fun PayableScreen(
 
     // Determine label: if we have internal filters active, show "Filtered Total"
     // otherwise use the passed label (which comes from Dashboard logic)
-    val hasActiveInternalFilters = searchQuery.isNotBlank() || 
-                                  (filterState.selectedBillingCycle != null) || 
-                                  filterState.paymentMethods.containsValue(true)
+    val hasFilterCriteria = filterState.selectedBillingCycle != null ||
+        filterState.paymentMethods.containsValue(true)
+    val hasActiveInternalFilters = searchQuery.isNotBlank() || hasFilterCriteria
     
     val displayLabel = if (hasActiveInternalFilters) "Filtered Total" else totalAmountLabel
 
-    Scaffold(
+    val dims = LocalAppDimensions.current
+    val scrollState = rememberScrollState()
+    val scrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    BackHandler(enabled = showSearch) {
+        showSearch = false
+        searchQuery = ""
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    AppTopBarScaffold(
+        scrollBehavior = scrollBehavior,
         topBar = {
-            TopAppBar(
-                title = { 
-                    Text(
-                        text = screenTitle,
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                },
-                navigationIcon = { 
-                    IconButton(
-                        onClick = onBack,
-                        shapes = IconButtonDefaults.shapes(),
-                    ) { 
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") 
-                    } 
-                },
+            AppCompactTopAppBar(
+                title = screenTitle,
+                onBack = onBack,
+                scrollBehavior = scrollBehavior,
                 actions = {
-                    Box {
-                        IconButton(
-                            onClick = { showTopBarMenu = true },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                        }
-                        AppOverflowMenu(
-                            expanded = showTopBarMenu,
-                            onDismissRequest = {
-                                android.util.Log.d("PayableScreenDropdown", "onDismissRequest called")
+                    AppTopBarOverflowMenu(
+                        expanded = showTopBarMenu,
+                        onExpandedChange = { showTopBarMenu = it },
+                        contentDescription = "More options",
+                    ) {
+                        AppOverflowMenuItem(
+                            text = "Search",
+                            onClick = {
                                 showTopBarMenu = false
-                            }
-                        ) {
-                            AppOverflowMenuItem(
-                                text = "Search",
-                                onClick = {
-                                    showTopBarMenu = false
-                                    showSearch = !showSearch
-                                    if (!showSearch) {
-                                        searchQuery = ""
-                                    }
+                                showSearch = !showSearch
+                                if (!showSearch) {
+                                    searchQuery = ""
                                 }
-                            )
-                            AppOverflowMenuItem(
-                                text = "Add Payable",
-                                onClick = {
-                                    showTopBarMenu = false
-                                    onNavigateToAddPayable()
-                                }
-                            )
-                            AppOverflowMenuItem(
-                                text = "Filter",
-                                onClick = {
-                                    showTopBarMenu = false
-                                    showFilterSheet = true
-                                }
-                            )
-                            AppOverflowMenuItem(
-                                text = "Sort",
-                                onClick = {
-                                    showTopBarMenu = false
-                                    showSortSheet = true
-                                }
-                            )
-                        }
+                            },
+                        )
+                        AppOverflowMenuItem(
+                            text = "Add Payable",
+                            onClick = {
+                                showTopBarMenu = false
+                                onNavigateToAddPayable()
+                            },
+                        )
+                        AppOverflowMenuItem(
+                            text = "Filter",
+                            onClick = {
+                                showTopBarMenu = false
+                                showFilterSheet = true
+                            },
+                        )
+                        AppOverflowMenuItem(
+                            text = "Sort",
+                            onClick = {
+                                showTopBarMenu = false
+                                showSortSheet = true
+                            },
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors()
             )
-        }
+        },
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
                 .padding(
-                    start = LocalAppDimensions.current.spacing.md,
-                    end = LocalAppDimensions.current.spacing.md,
-                    top = LocalAppDimensions.current.spacing.md
+                    start = dims.spacing.md,
+                    end = dims.spacing.md,
+                    top = dims.spacing.md,
                 )
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             // Search Bar - appears under top bar with enhanced smooth animation
             AnimatedVisibility(
@@ -196,15 +184,15 @@ fun PayableScreen(
                     SearchBar(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
-                        onClose = { 
+                        onClose = {
                             showSearch = false
                             searchQuery = ""
                         }
                     )
-                    Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
+                    Spacer(modifier = Modifier.height(dims.spacing.lg))
                 }
             }
-            
+
             // Content with Total Payable display
             Column {
                 Text(
@@ -345,9 +333,8 @@ fun PayableScreen(
                 }
             }
 
-            // Bottom spacing for navigation bar
-            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            Spacer(Modifier.height(bottomInset + LocalAppDimensions.current.spacing.navBarContentBottomMargin))
+            // Bottom edge-to-edge clearance
+            Spacer(Modifier.height(appBarScreenBottomPadding()))
         }
     }
     if (showSortSheet) {
@@ -369,10 +356,10 @@ fun PayableScreen(
         )
     }
     
-    // Handle back button when menu is open (highest priority)
-    BackHandler(enabled = showTopBarMenu) {
-        android.util.Log.d("PayableScreenBackHandler", "Closing menu")
-        showTopBarMenu = false
+    // Close search bar cleanly on system back before exiting screen
+    BackHandler(enabled = showSearch) {
+        showSearch = false
+        searchQuery = ""
     }
 }
 
@@ -777,22 +764,22 @@ private fun PayableCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    // Add subtle scale animation when search bar appears
     val scale by animateFloatAsState(
         targetValue = 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
-        )
+        ),
+        label = "payableSearchBarScale",
     )
-    
+
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -802,14 +789,14 @@ private fun SearchBar(
                 scaleX = scale
                 scaleY = scale
             },
-        placeholder = { 
+        placeholder = {
             Text(
                 "Search payables...",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        leadingIcon = { 
+        leadingIcon = {
             Icon(
                 Icons.Default.Search,
                 contentDescription = "Search",

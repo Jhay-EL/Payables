@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import java.util.Locale
 import java.time.LocalDate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
@@ -230,10 +229,10 @@ fun InsightsScreenContent(
         derivedStateOf { listState.firstVisibleItemIndex > 0 }
     }
     val titleState = rememberCollapsingTitleState(isScrolledPastTitle = isScrolledPastTitle)
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val scrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    AppTopBarScaffold(
+        scrollBehavior = scrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Insights",
@@ -241,14 +240,19 @@ fun InsightsScreenContent(
                 scrollBehavior = scrollBehavior,
                 onBack = onBack,
             )
-        }
+        },
     ) { paddingValues ->
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = dims.spacing.md)
+                .padding(top = paddingValues.calculateTopPadding()),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = dims.spacing.md,
+                end = dims.spacing.md,
+                top = dims.spacing.default,
+                bottom = appBarScreenBottomPadding(),
+            ),
         ) {
             item {
                 AppHeroTitle(
@@ -298,11 +302,6 @@ fun InsightsScreenContent(
                     topFivePayables = topFiveMostExpensive,
                     mainCurrency = mainCurrency
                 )
-            }
-
-            item {
-                val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                Spacer(Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
             }
         }
     }

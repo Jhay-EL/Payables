@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -50,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -96,13 +94,59 @@ fun CustomIconsScreen(
     val context = LocalContext.current
     val pagerState = rememberPagerState(pageCount = { CustomIconsTabDestination.entries.size })
     val coroutineScope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val focusManager = LocalFocusManager.current
 
     // Shared library state so icons downloaded from Brand Search appear in Import Icons immediately
     var importedIcons by remember { mutableStateOf(ImportedIconsStore.getIcons(context)) }
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedIcons by remember { mutableStateOf(setOf<String>()) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    // Top-bar brand search state (morphs TopAppBar into AppSearchTopAppBar)
+    var isBrandSearchBarActive by remember { mutableStateOf(false) }
+    var brandSearchQuery by remember { mutableStateOf("") }
+    var brandSearchResults by remember { mutableStateOf<List<BrandSearchResult>>(emptyList()) }
+    var isBrandSearchLoading by remember { mutableStateOf(false) }
+    var isDownloadingLogo by remember { mutableStateOf(false) }
+    var brandErrorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun triggerBrandSearch() {
+        val query = brandSearchQuery.trim()
+        if (query.isEmpty() || isBrandSearchLoading || isDownloadingLogo) return
+        focusManager.clearFocus()
+        isBrandSearchLoading = true
+        brandErrorMessage = null
+        brandSearchResults = emptyList()
+        coroutineScope.launch {
+            when (val outcome = LogoKitService.searchBrandsResult(context, query)) {
+                is BrandSearchOutcome.Success -> {
+                    brandSearchResults = outcome.results
+                    if (outcome.results.isEmpty()) {
+                        brandErrorMessage = "No logos found. Try another brand name."
+                    }
+                }
+                is BrandSearchOutcome.NotFound -> {
+                    brandErrorMessage = "No logos found for \"${outcome.domain}\". Try entering the brand's domain (e.g., example.com)."
+                }
+                is BrandSearchOutcome.MissingApiKey -> {
+                    brandErrorMessage = "No Brandfetch API key configured. Add one in Settings → About → App API."
+                }
+                is BrandSearchOutcome.InvalidApiKey -> {
+                    brandErrorMessage = "Brandfetch API key was rejected (401/403). Update your key in Settings → About → App API."
+                }
+                is BrandSearchOutcome.RateLimitExceeded -> {
+                    brandErrorMessage = "Brandfetch rate limit reached (429). Try again later or add your own key in Settings → About → App API."
+                }
+                is BrandSearchOutcome.NetworkError -> {
+                    brandErrorMessage = "Network error while searching logos. Check your internet connection."
+                }
+                is BrandSearchOutcome.HttpError -> {
+                    brandErrorMessage = "Logo search failed (HTTP ${outcome.statusCode}). Please try again."
+                }
+            }
+            isBrandSearchLoading = false
+        }
+    }
 
     fun refreshImportedIcons() {
         importedIcons = ImportedIconsStore.getIcons(context)
@@ -145,125 +189,135 @@ fun CustomIconsScreen(
         }
     }
 
-    // Exit selection mode if user switches away from Import Icons
+    // Exit selection mode / brand search if user switches tabs
     LaunchedEffect(pagerState.currentPage) {
         if (pagerState.currentPage != CustomIconsTabDestination.ImportIcons.ordinal && isSelectionMode) {
             exitSelectionMode()
         }
+        if (pagerState.currentPage != CustomIconsTabDestination.SearchByBrand.ordinal && isBrandSearchBarActive) {
+            isBrandSearchBarActive = false
+        }
     }
 
-    val topBarContainerColor by animateColorAsState(
-        targetValue = if (isSelectionMode) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "customIconsTopBarColor",
-    )
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+    val topBarMode = when {
+        isSelectionMode -> CustomIconsTopBarMode.Selection
+        isBrandSearchBarActive -> CustomIconsTopBarMode.Search
+        else -> CustomIconsTopBarMode.Normal
+    }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AnimatedContent(
-                targetState = isSelectionMode,
-                transitionSpec = { AppTransitions.contentFade() },
+                targetState = topBarMode,
+                transitionSpec = { AppTransitions.contentFade(clipSize = false) },
                 label = "CustomIconsTopBarMode",
-            ) { selectionActive ->
-                if (selectionActive) {
-                    TopAppBar(
-                        scrollBehavior = scrollBehavior,
-                        title = {
-                            Text(
-                                text = "${selectedIcons.size} selected",
-                                style = MaterialTheme.typography.titleLargeEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { exitSelectionMode() },
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Cancel selection",
-                                )
-                            }
-                        },
-                        actions = {
-                            if (importedIcons.isNotEmpty()) {
+            ) { mode ->
+                when (mode) {
+                    CustomIconsTopBarMode.Selection -> {
+                        AppCompactTopAppBar(
+                            title = "${selectedIcons.size} selected",
+                            onBack = { exitSelectionMode() },
+                            backContentDescription = "Cancel selection",
+                            backIcon = Icons.Filled.Close,
+                            scrollBehavior = topBarScrollBehavior,
+                            colors = appTransparentTopAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                            actions = {
+                                if (importedIcons.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { toggleSelectAll() },
+                                        shapes = IconButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.SelectAll,
+                                            contentDescription = if (selectedIcons.size == importedIcons.size) {
+                                                "Deselect all"
+                                            } else {
+                                                "Select all"
+                                            },
+                                        )
+                                    }
+                                }
                                 IconButton(
-                                    onClick = { toggleSelectAll() },
+                                    onClick = { showDeleteDialog = true },
                                     shapes = IconButtonDefaults.shapes(),
+                                    enabled = selectedIcons.isNotEmpty(),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.SelectAll,
-                                        contentDescription = if (selectedIcons.size == importedIcons.size) {
-                                            "Deselect all"
+                                        imageVector = Icons.Filled.Delete,
+                                        contentDescription = "Delete selected",
+                                        tint = if (selectedIcons.isNotEmpty()) {
+                                            MaterialTheme.colorScheme.error
                                         } else {
-                                            "Select all"
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                                         },
                                     )
                                 }
-                            }
-                            IconButton(
-                                onClick = { showDeleteDialog = true },
-                                shapes = IconButtonDefaults.shapes(),
-                                enabled = selectedIcons.isNotEmpty(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = "Delete selected",
-                                    tint = if (selectedIcons.isNotEmpty()) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                    },
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = topBarContainerColor,
-                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ),
-                    )
-                } else {
-                    TopAppBar(
-                        scrollBehavior = scrollBehavior,
-                        title = {
-                            Text(
-                                text = "Custom Icons",
-                                style = MaterialTheme.typography.titleLargeEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = onBack,
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = topBarContainerColor,
-                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        ),
-                    )
+                            },
+                        )
+                    }
+                    CustomIconsTopBarMode.Search -> {
+                        AppSearchTopAppBar(
+                            query = brandSearchQuery,
+                            onQueryChange = {
+                                brandSearchQuery = it
+                                if (it.isEmpty()) {
+                                    brandErrorMessage = null
+                                    brandSearchResults = emptyList()
+                                }
+                            },
+                            placeholder = "Brand name or domain (e.g., Spotify)",
+                            onClose = { isBrandSearchBarActive = false },
+                            onSubmit = { triggerBrandSearch() },
+                            trailingActions = {
+                                if (brandSearchQuery.isNotBlank()) {
+                                    FilledTonalIconButton(
+                                        onClick = { triggerBrandSearch() },
+                                        shapes = IconButtonDefaults.shapes(),
+                                        enabled = !isBrandSearchLoading && !isDownloadingLogo,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = "Run brand search",
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    CustomIconsTopBarMode.Normal -> {
+                        AppCompactTopAppBar(
+                            title = "Custom Icons",
+                            onBack = onBack,
+                            scrollBehavior = topBarScrollBehavior,
+                            actions = {
+                                if (pagerState.currentPage == CustomIconsTabDestination.SearchByBrand.ordinal) {
+                                    IconButton(
+                                        onClick = { isBrandSearchBarActive = true },
+                                        shapes = IconButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = "Search brands",
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
             }
-        }
+        },
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
         ) {
             // M3 Expressive Connected Mode Switcher
             AnimatedVisibility(
@@ -310,6 +364,14 @@ fun CustomIconsScreen(
             ) { page ->
                 when (CustomIconsTabDestination.entries[page]) {
                     CustomIconsTabDestination.SearchByBrand -> BrandSearchTab(
+                        searchQuery = brandSearchQuery,
+                        searchResults = brandSearchResults,
+                        isLoading = isBrandSearchLoading,
+                        isDownloadingLogo = isDownloadingLogo,
+                        onDownloadingChange = { isDownloadingLogo = it },
+                        errorMessage = brandErrorMessage,
+                        onErrorMessageChange = { brandErrorMessage = it },
+                        onOpenTopSearch = { isBrandSearchBarActive = true },
                         onLogoSaved = { refreshImportedIcons() },
                         onPick = onPick,
                     )
@@ -372,73 +434,42 @@ fun CustomIconsScreen(
     }
 
     BackHandler(enabled = true) {
-        if (isSelectionMode) {
-            exitSelectionMode()
-        } else {
-            onBack()
+        when {
+            isSelectionMode -> exitSelectionMode()
+            isBrandSearchBarActive -> isBrandSearchBarActive = false
+            else -> onBack()
         }
     }
+}
+
+private enum class CustomIconsTopBarMode {
+    Normal,
+    Search,
+    Selection,
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BrandSearchTab(
+    searchQuery: String,
+    searchResults: List<BrandSearchResult>,
+    isLoading: Boolean,
+    isDownloadingLogo: Boolean,
+    onDownloadingChange: (Boolean) -> Unit,
+    errorMessage: String?,
+    onErrorMessageChange: (String?) -> Unit,
+    onOpenTopSearch: () -> Unit,
     onLogoSaved: () -> Unit,
     onPick: (Uri, List<Color>) -> Unit
 ) {
     val dims = LocalAppDimensions.current
     val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
-
-    var searchQuery by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<BrandSearchResult>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
-    var isDownloadingLogo by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    fun triggerSearch() {
-        val query = searchQuery.trim()
-        if (query.isEmpty() || isLoading || isDownloadingLogo) return
-        focusManager.clearFocus()
-        isLoading = true
-        errorMessage = null
-        searchResults = emptyList()
-        coroutineScope.launch {
-            when (val outcome = LogoKitService.searchBrandsResult(context, query)) {
-                is BrandSearchOutcome.Success -> {
-                    searchResults = outcome.results
-                    if (outcome.results.isEmpty()) {
-                        errorMessage = "No logos found. Try another brand name."
-                    }
-                }
-                is BrandSearchOutcome.NotFound -> {
-                    errorMessage = "No logos found for \"${outcome.domain}\". Try entering the brand's domain (e.g., example.com)."
-                }
-                is BrandSearchOutcome.MissingApiKey -> {
-                    errorMessage = "No Brandfetch API key configured. Add one in Settings → About → App API."
-                }
-                is BrandSearchOutcome.InvalidApiKey -> {
-                    errorMessage = "Brandfetch API key was rejected (401/403). Update your key in Settings → About → App API."
-                }
-                is BrandSearchOutcome.RateLimitExceeded -> {
-                    errorMessage = "Brandfetch rate limit reached (429). Try again later or add your own key in Settings → About → App API."
-                }
-                is BrandSearchOutcome.NetworkError -> {
-                    errorMessage = "Network error while searching logos. Check your internet connection."
-                }
-                is BrandSearchOutcome.HttpError -> {
-                    errorMessage = "Logo search failed (HTTP ${outcome.statusCode}). Please try again."
-                }
-            }
-            isLoading = false
-        }
-    }
 
     val totalVariations = remember(searchResults) {
         searchResults.sumOf { brand -> brand.logos.sumOf { it.formats.size } }
     }
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = appBarScreenBottomPadding()
 
     Column(
         modifier = Modifier
@@ -446,55 +477,6 @@ private fun BrandSearchTab(
             .padding(horizontal = dims.spacing.md)
     ) {
         Spacer(Modifier.height(dims.spacing.sm))
-
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Brand name or domain") },
-            placeholder = { Text("e.g., Spotify, apple.com, Nike") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            searchQuery = ""
-                            errorMessage = null
-                            searchResults = emptyList()
-                        },
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { triggerSearch() }),
-        )
-
-        Spacer(Modifier.height(dims.spacing.sm))
-
-        Button(
-            onClick = { triggerSearch() },
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            enabled = searchQuery.isNotBlank() && !isLoading && !isDownloadingLogo,
-        ) {
-            if (isLoading) {
-                AppLoadingIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(dims.spacing.sm))
-            }
-            Text(if (isLoading) "Searching..." else "Search")
-        }
-
-        Spacer(Modifier.height(dims.spacing.md))
 
         if (errorMessage != null) {
             Card(
@@ -517,7 +499,7 @@ private fun BrandSearchTab(
                         tint = MaterialTheme.colorScheme.onErrorContainer,
                     )
                     Text(
-                        text = errorMessage!!,
+                        text = errorMessage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f),
@@ -564,7 +546,7 @@ private fun BrandSearchTab(
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 148.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = bottomInset + 32.dp),
+                    contentPadding = PaddingValues(bottom = bottomClearance),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -580,15 +562,15 @@ private fun BrandSearchTab(
                                         logoUrl = format.src,
                                         onClick = {
                                             if (isDownloadingLogo) return@LogoVariationCard
-                                            isDownloadingLogo = true
-                                            errorMessage = null
+                                            onDownloadingChange(true)
+                                            onErrorMessageChange(null)
                                             coroutineScope.launch {
                                                 val filePath = LogoKitService.downloadAndCacheLogo(
                                                     context,
                                                     format.src,
                                                     brandResult.name,
                                                 )
-                                                isDownloadingLogo = false
+                                                onDownloadingChange(false)
                                                 if (filePath != null) {
                                                     val fileUri = File(filePath).toUri()
                                                     ImportedIconsStore.addIcon(context, fileUri.toString())
@@ -604,7 +586,7 @@ private fun BrandSearchTab(
 
                                                     onPick(fileUri, brandColors)
                                                 } else {
-                                                    errorMessage = "Failed to download logo. Please try another format."
+                                                    onErrorMessageChange("Failed to download logo. Please try another format.")
                                                 }
                                             }
                                         },
@@ -624,7 +606,7 @@ private fun BrandSearchTab(
                         AppContainedLoadingIndicator()
                         Spacer(Modifier.height(dims.spacing.md))
                         Text(
-                            text = "Searching for brands...",
+                            text = if (searchQuery.isNotBlank()) "Searching \"$searchQuery\"..." else "Searching for brands...",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -666,6 +648,19 @@ private fun BrandSearchTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
+                        Spacer(Modifier.height(dims.spacing.lg))
+                        Button(
+                            onClick = onOpenTopSearch,
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(dims.spacing.sm))
+                            Text("Search Brands")
+                        }
                     }
                 }
             }
@@ -812,7 +807,7 @@ private fun CustomIconsTab(
         }
     }
 
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = appBarScreenBottomPadding()
 
     Column(
         modifier = Modifier
@@ -894,7 +889,7 @@ private fun CustomIconsTab(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = dims.spacing.xs,
-                        bottom = bottomInset + 32.dp,
+                        bottom = bottomClearance,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

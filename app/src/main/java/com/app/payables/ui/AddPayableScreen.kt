@@ -26,9 +26,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import android.net.Uri
 import androidx.core.net.toUri
 import com.app.payables.data.CurrencyList
@@ -76,8 +73,6 @@ fun AddPayableScreen(
     val context = LocalContext.current
     val settingsManager = remember { SettingsManager(context) }
     val editKey = editingPayable?.id
-    val titleState = rememberCollapsingTitleState(key = editKey)
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val mainScrollState = rememberScrollState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -392,8 +387,6 @@ fun AddPayableScreen(
             when (state) {
                 AddPayableScreenState.Main -> MainAddPayableContent(
                     dims = dims,
-                    topBarAlpha = titleState.topBarAlpha,
-                    scrollBehavior = scrollBehavior,
                     scrollState = mainScrollState,
                     snackbarHostState = snackbarHostState,
                     onBack = onBack,
@@ -401,7 +394,6 @@ fun AddPayableScreen(
                     canSave = canSave,
                     isSaving = isSaving,
                     isEditMode = editingPayable != null,
-                    onTitleYUpdate = titleState.onWindowYChanged,
                     title = title,
                     onTitleChange = {
                         title = it
@@ -579,102 +571,70 @@ fun AddPayableScreen(
         }
     }
 
-    // Date picker dialogs
+    // Material 3 DatePicker dialogs (bottom Cancel / Save buttons)
     if (showBillingDatePicker) {
-        Dialog(
-            onDismissRequest = { showBillingDatePicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            val datePickerState = rememberDatePickerState(
-                initialSelectedDateMillis = billingDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            )
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text("Select Billing Date") },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { showBillingDatePicker = false },
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close")
-                            }
-                        },
-                        actions = {
-                            TextButton(
-                                onClick = {
-                                    datePickerState.selectedDateMillis?.let { millis ->
-                                        billingDate = LocalDate.ofEpochDay(millis / com.app.payables.data.Payable.MILLIS_PER_DAY)
-                                    }
-                                    showBillingDatePicker = false
-                                },
-                                shapes = ButtonDefaults.shapes(),
-                            ) {
-                                Text("Save")
-                            }
-                        }
-                    )
+        PayableDatePickerDialog(
+            initialDateMillis = billingDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            onDismiss = { showBillingDatePicker = false },
+            onConfirmDateMillis = { millis ->
+                millis?.let {
+                    billingDate = LocalDate.ofEpochDay(it / com.app.payables.data.Payable.MILLIS_PER_DAY)
                 }
-            ) { paddingValues ->
-                DatePicker(
-                    state = datePickerState,
-                    modifier = Modifier.padding(paddingValues)
-                )
-            }
-        }
+            },
+        )
     }
 
     if (showEndDatePicker) {
-        Dialog(
-            onDismissRequest = { showEndDatePicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            val datePickerState = rememberDatePickerState(
-                initialSelectedDateMillis = endDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
-            )
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text("Select End Date") },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { showEndDatePicker = false },
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close")
-                            }
-                        },
-                        actions = {
-                            TextButton(
-                                onClick = {
-                                    datePickerState.selectedDateMillis?.let { millis ->
-                                        endDate = LocalDate.ofEpochDay(millis / com.app.payables.data.Payable.MILLIS_PER_DAY)
-                                    }
-                                    showEndDatePicker = false
-                                },
-                                shapes = ButtonDefaults.shapes(),
-                            ) {
-                                Text("Save")
-                            }
-                        }
-                    )
+        PayableDatePickerDialog(
+            initialDateMillis = endDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+            onDismiss = { showEndDatePicker = false },
+            onConfirmDateMillis = { millis ->
+                millis?.let {
+                    endDate = LocalDate.ofEpochDay(it / com.app.payables.data.Payable.MILLIS_PER_DAY)
                 }
-            ) { paddingValues ->
-                DatePicker(
-                    state = datePickerState,
-                    modifier = Modifier.padding(paddingValues)
-                )
-            }
-        }
+            },
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun PayableDatePickerDialog(
+    initialDateMillis: Long?,
+    onDismiss: () -> Unit,
+    onConfirmDateMillis: (Long?) -> Unit,
+) {
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirmDateMillis(datePickerState.selectedDateMillis)
+                    onDismiss()
+                },
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text("Cancel")
+            }
+        },
+    ) {
+        DatePicker(state = datePickerState)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun MainAddPayableContent(
     dims: AppDimensions,
-    topBarAlpha: Float,
-    scrollBehavior: TopAppBarScrollBehavior,
     scrollState: ScrollState,
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
@@ -682,7 +642,6 @@ private fun MainAddPayableContent(
     canSave: Boolean,
     isSaving: Boolean = false,
     isEditMode: Boolean = false,
-    onTitleYUpdate: (Int) -> Unit,
     title: TextFieldValue,
     onTitleChange: (TextFieldValue) -> Unit,
     amount: TextFieldValue,
@@ -736,15 +695,18 @@ private fun MainAddPayableContent(
     brandColors: List<Color> = emptyList()
 ) {
     val dateFormatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-    
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    val barTitle = if (isEditMode) "Edit Payable" else "New Payable"
+    val titleState = rememberCollapsingTitleState(key = isEditMode)
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             AppCollapsingTopBar(
-                title = if (isEditMode) "Edit Payable" else "New Payable",
-                topBarAlpha = topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                title = barTitle,
+                topBarAlpha = titleState.topBarAlpha,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
                 actions = {
                     TextButton(
@@ -762,17 +724,19 @@ private fun MainAddPayableContent(
                     }
                 },
             )
-        }
+        },
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = dims.spacing.md)
                 .verticalScroll(scrollState)
         ) {
-            // Y reporter for header fade
-            Box(Modifier.windowYReporter { y -> onTitleYUpdate(y) })
+            AppHeroTitle(
+                text = barTitle,
+                state = titleState,
+            )
 
             // Header card similar to screenshot
             val selectedCurrencyData = currencies.find { it.code == selectedCurrency }
@@ -1029,8 +993,7 @@ private fun MainAddPayableContent(
                 label = { Text("Notes (Optional)") }
             )
 
-            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            Spacer(Modifier.height(bottomInset + dims.spacing.navBarContentBottomMargin))
+            Spacer(Modifier.height(appBarScreenBottomPadding()))
         }
     }
 }

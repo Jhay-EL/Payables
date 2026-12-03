@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
@@ -444,16 +445,14 @@ fun DashboardScreen(
     }
 
     val density = LocalDensity.current
-    val isScrolledPastTitle by remember(density) {
+    val isScrolledPastTitle by remember {
         derivedStateOf {
             lazyListState.firstVisibleItemIndex > 0 ||
                 lazyListState.firstVisibleItemScrollOffset > with(density) { 200.dp.toPx() }
         }
     }
     val titleState = rememberCollapsingTitleState(isScrolledPastTitle = isScrolledPastTitle)
-
-    // Material 3 app bar scroll behavior and dynamic color when content under bar
-    val topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     // Complete screen management with smooth page transitions
     AnimatedContent(
@@ -470,8 +469,9 @@ fun DashboardScreen(
         when (screenState) {
             EditScreenState.None -> {
                 // Show Dashboard content
-                Scaffold(
-                    modifier = Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                AppTopBarScaffold(
+                    scrollBehavior = topBarScrollBehavior,
                     snackbarHost = {
                         SnackbarHost(
                             hostState = snackbarHostState,
@@ -495,64 +495,58 @@ fun DashboardScreen(
                                     TextButton(
                                         onClick = { isEditingCategories = false },
                                         shapes = ButtonDefaults.shapes(),
-                                    ) { Text("Done") }
-                                } else {
-                                    IconButton(
-                                        onClick = { showMenu = !showMenu },
-                                        shapes = IconButtonDefaults.shapes(),
                                     ) {
-                                        Icon(Icons.Default.MoreVert, contentDescription = "More")
+                                        Text("Done")
                                     }
-                                    AppOverflowMenu(
+                                } else {
+                                    AppTopBarOverflowMenu(
                                         expanded = showMenu,
-                                        onDismissRequest = {
-                                            android.util.Log.d("DashboardDropdown", "onDismissRequest called")
-                                            showMenu = false
-                                        }
+                                        onExpandedChange = { showMenu = it },
+                                        contentDescription = "More",
                                     ) {
                                         AppOverflowMenuItem(
                                             text = "Add",
                                             onClick = {
                                                 showMenu = false
                                                 showAddSheet = true
-                                            }
+                                            },
                                         )
                                         AppOverflowMenuItem(
                                             text = "Edit",
                                             onClick = {
                                                 showMenu = false
                                                 isEditingCategories = true
-                                            }
+                                            },
                                         )
                                         AppOverflowMenuItem(
                                             text = "Hide Panel",
                                             onClick = {
                                                 showMenu = false
                                                 showHideSheet = true
-                                            }
+                                            },
                                         )
                                         AppOverflowMenuItem(
                                             text = "Settings",
                                             onClick = {
                                                 showMenu = false
                                                 onOpenSettings()
-                                            }
+                                            },
                                         )
                                     }
                                 }
-                            }
+                            },
                         )
-                    }
+                    },
                 ) { paddingValues ->
-                    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val bottomClearance = appBarScreenBottomPadding()
 
                     LazyColumn(
                         state = lazyListState, // Preserve scroll position
                         modifier = modifier
                             .fillMaxSize()
-                            .padding(paddingValues), // Apply padding from Scaffold
+                            .padding(top = paddingValues.calculateTopPadding()),
                         contentPadding = PaddingValues(
-                            bottom = bottomInset + LocalAppDimensions.current.spacing.navBarContentBottomMargin
+                            bottom = bottomClearance,
                         )
                     ) {
                         // Overview Section
@@ -911,13 +905,9 @@ fun DashboardScreen(
         }
     }
 
-    // Combined back handler: menu first, then sub-screens, then edit mode, then double-back exit
+    // Combined back handler: sub-screens first, then edit mode, then double-back exit
     BackHandler(enabled = true) {
         when {
-            showMenu -> {
-                android.util.Log.d("DashboardBackHandler", "Closing menu")
-                showMenu = false
-            }
             currentEditScreen != EditScreenState.None -> {
                 android.util.Log.d("DashboardBackHandler", "Handling navigation: $currentEditScreen")
                 when (currentEditScreen) {
@@ -1019,8 +1009,8 @@ fun DashboardScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverviewSection(
-    titleFadeProgress: Float,
-    onTitlePositionInWindowChange: (Int) -> Unit,
+    titleFadeProgress: Float = 0f,
+    onTitlePositionInWindowChange: (Int) -> Unit = {},
     onAllClick: () -> Unit = {},
     onThisWeekClick: () -> Unit = {},
     onThisMonthClick: () -> Unit = {},
@@ -1370,7 +1360,7 @@ fun LazyListScope.categoriesSection(
     onCategoryClick: (String) -> Unit = {},
     onMoveAccessibility: ((fromIndex: Int, toIndex: Int) -> Unit)? = null,
 ) {
-    // Section Header (Done button renders in TopAppBar actions during edit mode)
+    // Section Header (Done button renders in Top App Bar during edit mode)
     item(key = "categories_header", contentType = "section_header") {
         val dims = LocalAppDimensions.current
         Row(
@@ -1850,7 +1840,9 @@ private fun routeDepthForEditScreen(screen: EditScreenState): Int = when (screen
 @Composable
 fun DashboardScreenPreview() {
     AppTheme {
-        DashboardScreenContent()
+        AppBackdropSurface(modifier = Modifier.fillMaxSize()) {
+            DashboardScreenContent()
+        }
     }
 }
 
@@ -1868,33 +1860,52 @@ private fun DashboardScreenContent() {
         )
     }
 
-    Scaffold(
+    var showMenu by remember { mutableStateOf(false) }
+    val previewListState = rememberLazyListState()
+    val scrollBehavior = rememberPinnedTopBarScrollBehavior()
+    val isPreviewScrolledPastTitle by remember {
+        derivedStateOf { previewListState.firstVisibleItemIndex > 0 }
+    }
+    val titleState = rememberCollapsingTitleState(
+        isScrolledPastTitle = isPreviewScrolledPastTitle,
+    )
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    AppTopBarScaffold(
+        scrollBehavior = scrollBehavior,
         topBar = {
-            TopAppBar(
-                title = { Text("Payables") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-                ),
+            AppCollapsingTopBar(
+                title = "Payables",
+                topBarAlpha = titleState.topBarAlpha,
+                scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(onClick = { }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More")
+                    AppTopBarOverflowMenu(
+                        expanded = showMenu,
+                        onExpandedChange = { showMenu = it },
+                        contentDescription = "More",
+                    ) {
+                        AppOverflowMenuItem(text = "Add", onClick = { showMenu = false })
+                        AppOverflowMenuItem(text = "Edit", onClick = { showMenu = false })
+                        AppOverflowMenuItem(text = "Hide Panel", onClick = { showMenu = false })
+                        AppOverflowMenuItem(text = "Settings", onClick = { showMenu = false })
                     }
-                }
+                },
             )
-        }
+        },
     ) { paddingValues ->
         LazyColumn(
+            state = previewListState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                .padding(top = paddingValues.calculateTopPadding()),
             contentPadding = PaddingValues(
-                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + dims.spacing.navBarContentBottomMargin
+                bottom = appBarScreenBottomPadding(),
             )
         ) {
             item {
                 OverviewSection(
-                    titleFadeProgress = 0f,
-                    onTitlePositionInWindowChange = { },
+                    titleFadeProgress = titleState.fadeProgress,
+                    onTitlePositionInWindowChange = titleState.onWindowYChanged,
                     onAllClick = { },
                     onThisWeekClick = { },
                     onThisMonthClick = { },

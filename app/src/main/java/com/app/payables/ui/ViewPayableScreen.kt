@@ -9,19 +9,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
@@ -52,15 +50,9 @@ fun ViewPayableScreen(
 ) {
     val dims = LocalAppDimensions.current
     
-    // Menu state
-    var showTopBarMenu by remember { mutableStateOf(false) }
-
-    // Delete confirmation dialog state
+    // Delete confirmation and top bar overflow menu state
     var showDeleteDialog by remember { mutableStateOf(false) }
-    
-    // Fade-to-top-bar setup
-    val titleState = rememberCollapsingTitleState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    var showTopBarMenu by remember { mutableStateOf(false) }
 
     val customPaymentMethods by customPaymentMethodRepository?.getAllCustomPaymentMethods()
         ?.collectAsState(initial = emptyList())
@@ -70,35 +62,31 @@ fun ViewPayableScreen(
         customPaymentMethods.find { it.name == payable.paymentMethod }
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+    val scrollState = rememberScrollState()
+    val titleState = rememberCollapsingTitleState()
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = payable.name,
                 topBarAlpha = titleState.topBarAlpha,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
                 actions = {
-                    IconButton(
-                        onClick = { showTopBarMenu = !showTopBarMenu },
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                    }
-
-                    AppOverflowMenu(
+                    AppTopBarOverflowMenu(
                         expanded = showTopBarMenu,
-                        onDismissRequest = {
-                            android.util.Log.d("ViewPayableDropdown", "onDismissRequest called")
-                            showTopBarMenu = false
-                        }
+                        onExpandedChange = { showTopBarMenu = it },
+                        contentDescription = "More options",
                     ) {
                         AppOverflowMenuItem(
                             text = "Edit",
                             onClick = {
                                 showTopBarMenu = false
                                 onEdit()
-                            }
+                            },
                         )
                         if (!payable.isFinished) {
                             AppOverflowMenuItem(
@@ -106,7 +94,7 @@ fun ViewPayableScreen(
                                 onClick = {
                                     showTopBarMenu = false
                                     if (payable.isPaused) onUnpause() else onPause()
-                                }
+                                },
                             )
                         }
                         if (!payable.isPaused) {
@@ -115,7 +103,7 @@ fun ViewPayableScreen(
                                 onClick = {
                                     showTopBarMenu = false
                                     if (payable.isFinished) onUnfinish() else onFinish()
-                                }
+                                },
                             )
                         }
                         AppOverflowMenuItem(
@@ -123,30 +111,32 @@ fun ViewPayableScreen(
                             onClick = {
                                 showTopBarMenu = false
                                 showDeleteDialog = true
-                            }
+                            },
                         )
                     }
-                }
+                },
             )
-        }
+        },
     ) { paddingValues ->
         @Suppress("COMPOSABLE_INVOCATION_KIND_NOT_INFERRED")
-        BoxWithConstraints(modifier = Modifier.padding(paddingValues)) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = paddingValues.calculateTopPadding()),
+        ) {
             val viewportHeight = this.maxHeight
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
             ) {
-                // Icon and Title Section with padding
+                // Icon and Title Section sitting cleanly beneath TopAppBar
                 Column(
                     modifier = Modifier.padding(horizontal = dims.spacing.md)
                 ) {
-                    // Y reporter for fade effect
                     Box(Modifier.windowYReporter(titleState.onWindowYChanged))
 
-                    // Content with fade-up transform
                     Column {
                         Spacer(modifier = Modifier.height(dims.spacing.md))
 
@@ -457,9 +447,8 @@ fun ViewPayableScreen(
                             }
                         }
 
-                        // Bottom spacing for navigation bar
-                        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                        Spacer(Modifier.height(bottomInset))
+                        // Bottom edge-to-edge clearance
+                        Spacer(Modifier.height(appBarScreenBottomPadding()))
                     }
                 }
             }
@@ -492,12 +481,6 @@ fun ViewPayableScreen(
                 }
             }
         )
-    }
-    
-    // Handle back button when menu is open (highest priority)
-    BackHandler(enabled = showTopBarMenu) {
-        android.util.Log.d("ViewPayableBackHandler", "Closing menu")
-        showTopBarMenu = false
     }
 }
 
