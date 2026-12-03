@@ -19,6 +19,8 @@ data class Spacing(
     val section: Dp = 24.dp,
     // Extra margin applied in addition to navigation bar inset
     val navBarContentBottomMargin: Dp = 4.dp,
+    // Material 3 Expressive Top App Bar bottom clearance
+    val appBarBottomClearance: Dp = 24.dp,
 )
 
 data class Radii(

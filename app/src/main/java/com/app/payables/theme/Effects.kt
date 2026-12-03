@@ -1,9 +1,11 @@
 package com.app.payables.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,11 +14,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
@@ -101,9 +109,178 @@ fun rememberExpressiveGroupedCardShape(
     )
 }
 
+private data class RadialGlowBrushes(
+    val topStartBrush: Brush,
+    val upperEndBrush: Brush,
+    val bottomEndBrush: Brush,
+)
+
+internal fun hasVisibleBackdropGlow(palette: AppGradientPalette): Boolean =
+    palette.topStartGlow.alpha > 0.001f ||
+        palette.upperEndGlow.alpha > 0.001f ||
+        palette.bottomEndGlow.alpha > 0.001f
+
+private fun createMeshBrushes(
+    palette: AppGradientPalette,
+    meshSize: Size,
+    layoutDirection: LayoutDirection,
+): RadialGlowBrushes {
+    val maxDim = maxOf(meshSize.width, meshSize.height)
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val topStartX = meshSize.width * if (isRtl) 0.86f else 0.14f
+    val upperEndX = meshSize.width * if (isRtl) 0.08f else 0.92f
+    val bottomEndX = meshSize.width * if (isRtl) 0.24f else 0.76f
+    return RadialGlowBrushes(
+        topStartBrush = createRadialMeshGlowBrush(
+            color = palette.topStartGlow,
+            center = Offset(topStartX, meshSize.height * 0.06f),
+            radius = maxDim * 0.85f,
+        ),
+        upperEndBrush = createRadialMeshGlowBrush(
+            color = palette.upperEndGlow,
+            center = Offset(upperEndX, meshSize.height * 0.24f),
+            radius = maxDim * 0.72f,
+        ),
+        bottomEndBrush = createRadialMeshGlowBrush(
+            color = palette.bottomEndGlow,
+            center = Offset(bottomEndX, meshSize.height * 0.96f),
+            radius = maxDim * 0.68f,
+        ),
+    )
+}
+
+/**
+ * Renders the app-wide Material 3 atmospheric radial mesh backdrop using [palette].
+ * Smooth four-stop radial falloffs are cached with [drawWithCache] to avoid Mach banding
+ * and eliminate per-frame allocations across screen transitions and scrolling.
+ */
+fun Modifier.appGradientBackground(
+    palette: AppGradientPalette,
+): Modifier = this.drawWithCache {
+    val maxDim = maxOf(size.width, size.height)
+    if (maxDim <= 0f || !hasVisibleBackdropGlow(palette)) {
+        return@drawWithCache onDrawBehind {
+            drawRect(color = palette.base)
+        }
+    }
+
+    val brushes = createMeshBrushes(palette, size, layoutDirection)
+    onDrawBehind {
+        drawRect(color = palette.base)
+        drawRect(brush = brushes.topStartBrush)
+        drawRect(brush = brushes.upperEndBrush)
+        drawRect(brush = brushes.bottomEndBrush)
+    }
+}
+
+private fun createRadialMeshGlowBrush(
+    color: Color,
+    center: Offset,
+    radius: Float,
+): Brush = Brush.radialGradient(
+    colorStops = arrayOf(
+        0.0f to color,
+        0.35f to color.copy(alpha = color.alpha * 0.56f),
+        0.68f to color.copy(alpha = color.alpha * 0.18f),
+        1.0f to Color.Transparent,
+    ),
+    center = center,
+    radius = radius,
+)
+
+/**
+ * Animates and remembers the effective [AppGradientPalette], scaling glows smoothly to zero
+ * when [enabled] is `false`.
+ */
+@Composable
+fun rememberAnimatedBackdropPalette(
+    enabled: Boolean,
+    palette: AppGradientPalette,
+    label: String = "backdropGlowIntensity",
+): AppGradientPalette {
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val colorSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val glowIntensity by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0f,
+        animationSpec = effectsSpec,
+        label = label,
+    )
+    val animatedBase by animateColorAsState(
+        targetValue = palette.base,
+        animationSpec = colorSpec,
+        label = "${label}Base",
+    )
+    val animatedTopStart by animateColorAsState(
+        targetValue = palette.topStartGlow,
+        animationSpec = colorSpec,
+        label = "${label}TopStart",
+    )
+    val animatedUpperEnd by animateColorAsState(
+        targetValue = palette.upperEndGlow,
+        animationSpec = colorSpec,
+        label = "${label}UpperEnd",
+    )
+    val animatedBottomEnd by animateColorAsState(
+        targetValue = palette.bottomEndGlow,
+        animationSpec = colorSpec,
+        label = "${label}BottomEnd",
+    )
+    if (glowIntensity <= 0.001f) {
+        return remember(animatedBase) {
+            AppGradientPalette(
+                base = animatedBase,
+                topStartGlow = Color.Transparent,
+                upperEndGlow = Color.Transparent,
+                bottomEndGlow = Color.Transparent,
+            )
+        }
+    }
+    val animatedPalette = remember(animatedBase, animatedTopStart, animatedUpperEnd, animatedBottomEnd) {
+        AppGradientPalette(
+            base = animatedBase,
+            topStartGlow = animatedTopStart,
+            upperEndGlow = animatedUpperEnd,
+            bottomEndGlow = animatedBottomEnd,
+        )
+    }
+    return remember(animatedPalette, glowIntensity) {
+        if (glowIntensity >= 0.999f) animatedPalette else animatedPalette.withGlowIntensity(glowIntensity)
+    }
+}
+
+/**
+ * Applies [palette] via [appGradientBackground] when glow stops are visible, or falls back to
+ * a plain background fill when settled off so no gradient shader work runs.
+ */
+fun Modifier.appGradientBackgroundOrSolid(palette: AppGradientPalette): Modifier =
+    if (hasVisibleBackdropGlow(palette)) {
+        this.appGradientBackground(palette)
+    } else {
+        this.background(palette.base)
+    }
+
+/**
+ * Animates between [palette]'s adaptive radial mesh gradient when [enabled] is `true` and a solid
+ * [AppGradientPalette.base] fill when [enabled] is `false`, skipping gradient shader work once
+ * settled off.
+ */
+@Composable
+fun Modifier.animatedAppGradientBackground(
+    enabled: Boolean,
+    palette: AppGradientPalette,
+    label: String = "backdropGlowIntensity",
+): Modifier {
+    val effectivePalette = rememberAnimatedBackdropPalette(
+        enabled = enabled,
+        palette = palette,
+        label = label,
+    )
+    return this.appGradientBackgroundOrSolid(effectivePalette)
+}
+
 /**
  * Reports the current window Y position of the composable on every global positioning pass.
- * Useful for driving scroll-position-aware hero title and top-bar fade transitions.
+ * Drives scroll-position-aware [AppHeroTitle] and [AppCollapsingTopBar] fade transitions.
  */
 fun Modifier.windowYReporter(onPositionChanged: (Int) -> Unit): Modifier =
     this.onGloballyPositioned { coordinates ->

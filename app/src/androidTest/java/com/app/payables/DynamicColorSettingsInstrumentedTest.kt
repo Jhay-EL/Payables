@@ -12,6 +12,7 @@ import com.app.payables.theme.DarkColors
 import com.app.payables.theme.LightColors
 import com.app.payables.theme.expressiveCardContainerColor
 import com.app.payables.theme.resolveAppColorScheme
+import com.app.payables.theme.resolveAppGradientPalette
 import com.app.payables.util.SettingsManager
 import com.app.payables.widget.WidgetUtils
 import org.junit.Assert.assertEquals
@@ -39,6 +40,21 @@ class DynamicColorSettingsInstrumentedTest {
             assertTrue(SettingsManager(context).isDynamicColorEnabled())
         } finally {
             settings.setUseDynamicColor(original)
+        }
+    }
+
+    @Test
+    fun settingsManager_persistsGradientPresetPreference() {
+        val settings = SettingsManager(context)
+        val original = settings.getGradientBackgroundPreset()
+        try {
+            settings.setGradientBackgroundPreset("Sunset")
+            assertEquals("Sunset", SettingsManager(context).getGradientBackgroundPreset())
+
+            settings.setGradientBackgroundPreset("Ocean")
+            assertEquals("Ocean", SettingsManager(context).getGradientBackgroundPreset())
+        } finally {
+            settings.setGradientBackgroundPreset(original)
         }
     }
 
@@ -155,6 +171,39 @@ class DynamicColorSettingsInstrumentedTest {
             settings.setAppTheme(originalTheme)
             if (hadBg) settings.setWidgetBackgroundColor(originalBg)
             if (hadText) settings.setWidgetTextColor(originalText)
+        }
+    }
+
+    @Test
+    fun resolveAppGradientPalette_adaptsDynamicAndStaticColorSchemes() {
+        val dynamicLight = resolveAppGradientPalette(
+            colorScheme = resolveAppColorScheme(context, darkTheme = false, useDynamicColor = true),
+            isDarkTheme = false,
+        )
+        val dynamicDark = resolveAppGradientPalette(
+            colorScheme = resolveAppColorScheme(context, darkTheme = true, useDynamicColor = true),
+            isDarkTheme = true,
+        )
+
+        assertEquals(dynamicLightColorScheme(context).background, dynamicLight.base)
+        assertEquals(dynamicDarkColorScheme(context).background, dynamicDark.base)
+        assertNotEquals(dynamicLight.topStartGlow, dynamicDark.topStartGlow)
+        assertTrue(dynamicLight.topStartGlow.alpha > 0.5f)
+        assertTrue(dynamicDark.topStartGlow.alpha in 0.1f..0.25f)
+    }
+
+    @Test
+    fun settingsManager_persistsGradientBackgroundPreference() {
+        val settings = SettingsManager(context)
+        val original = settings.isGradientBackgroundEnabled()
+        try {
+            settings.setGradientBackgroundEnabled(false)
+            assertFalse(SettingsManager(context).isGradientBackgroundEnabled())
+
+            settings.setGradientBackgroundEnabled(true)
+            assertTrue(SettingsManager(context).isGradientBackgroundEnabled())
+        } finally {
+            settings.setGradientBackgroundEnabled(original)
         }
     }
 }

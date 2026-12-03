@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.app.payables.theme.AppDimensions
+import com.app.payables.theme.AppGradientPreset
 import com.app.payables.theme.AppShapes
 import com.app.payables.theme.AppTransitions
 import com.app.payables.theme.AppTypography
@@ -31,6 +32,7 @@ import com.app.payables.theme.isDynamicColorSupported
 import com.app.payables.theme.menuItemText
 import com.app.payables.theme.optionBadgeBackgroundColor
 import com.app.payables.theme.pressedGroupedCardShape
+import com.app.payables.theme.resolveAppGradientPalette
 import com.app.payables.theme.resolveStaticColorScheme
 import com.app.payables.theme.shouldUseDynamicColor
 import com.app.payables.theme.topSheetShape
@@ -247,14 +249,9 @@ class ThemeColorLogicTest {
     }
 
     @Test
-    fun computeTopBarAlphaFromContentFade_clampsProperly() {
-        assertEquals(0f, computeTopBarAlphaFromContentFade(-0.5f), 0.001f)
-        assertEquals(0f, computeTopBarAlphaFromContentFade(0f), 0.001f)
-        assertEquals(0f, computeTopBarAlphaFromContentFade(0.89f), 0.001f)
-        assertEquals(0f, computeTopBarAlphaFromContentFade(0.9f), 0.001f)
-        assertEquals(0.5f, computeTopBarAlphaFromContentFade(0.95f), 0.01f)
-        assertEquals(1f, computeTopBarAlphaFromContentFade(1f), 0.001f)
-        assertEquals(1f, computeTopBarAlphaFromContentFade(1.4f), 0.001f)
+    fun appDimensions_defineTopAppBarClearanceTokens() {
+        val dims = AppDimensions()
+        assertEquals(24.dp, dims.spacing.appBarBottomClearance)
     }
 
     @Test
@@ -312,5 +309,95 @@ class ThemeColorLogicTest {
         assertEquals(800f, AppTransitions.EXPRESSIVE_FAST_SPATIAL_STIFFNESS, 0.001f)
         assertEquals(1.0f, AppTransitions.EXPRESSIVE_DEFAULT_EFFECTS_DAMPING, 0.001f)
         assertEquals(1600f, AppTransitions.EXPRESSIVE_DEFAULT_EFFECTS_STIFFNESS, 0.001f)
+    }
+
+    @Test
+    fun resolveAppGradientPalette_adaptsLightAndDarkStopsWithCalibratedAlphas() {
+        val lightPalette = resolveAppGradientPalette(colorScheme = LightColors, isDarkTheme = false)
+        assertEquals(LightColors.background, lightPalette.base)
+        assertEquals(LightColors.primaryContainer.copy(alpha = 0.68f), lightPalette.topStartGlow)
+        assertEquals(LightColors.tertiaryContainer.copy(alpha = 0.52f), lightPalette.upperEndGlow)
+        assertEquals(LightColors.secondaryContainer.copy(alpha = 0.34f), lightPalette.bottomEndGlow)
+
+        val darkPalette = resolveAppGradientPalette(colorScheme = DarkColors, isDarkTheme = true)
+        assertEquals(DarkColors.background, darkPalette.base)
+        assertEquals(DarkColors.primary.copy(alpha = 0.16f), darkPalette.topStartGlow)
+        assertEquals(DarkColors.tertiary.copy(alpha = 0.11f), darkPalette.upperEndGlow)
+        assertEquals(DarkColors.secondary.copy(alpha = 0.07f), darkPalette.bottomEndGlow)
+
+        assertNotEquals(lightPalette, darkPalette)
+        assertTrue(lightPalette.topStartGlow.alpha > lightPalette.upperEndGlow.alpha)
+        assertTrue(lightPalette.upperEndGlow.alpha > lightPalette.bottomEndGlow.alpha)
+        assertTrue(darkPalette.topStartGlow.alpha in 0.05f..0.25f)
+        assertTrue(darkPalette.upperEndGlow.alpha in 0.05f..0.25f)
+        assertTrue(darkPalette.bottomEndGlow.alpha in 0.03f..0.20f)
+    }
+
+    @Test
+    fun appGradientPalette_withGlowIntensityScalesAndClampsSafely() {
+        val darkPalette = resolveAppGradientPalette(colorScheme = DarkColors, isDarkTheme = true)
+
+        val muted = darkPalette.withGlowIntensity(0f)
+        assertEquals(darkPalette.base, muted.base)
+        assertEquals(0f, muted.topStartGlow.alpha, 0.0001f)
+        assertEquals(0f, muted.upperEndGlow.alpha, 0.0001f)
+        assertEquals(0f, muted.bottomEndGlow.alpha, 0.0001f)
+
+        assertEquals(darkPalette, darkPalette.withGlowIntensity(1f))
+        assertEquals(darkPalette, darkPalette.withGlowIntensity(1.5f))
+        assertEquals(muted, darkPalette.withGlowIntensity(-0.5f))
+    }
+
+    @Test
+    fun gradientPresets_parseFromStorageAndResolveDistinctLightAndDarkPalettes() {
+        assertEquals(AppGradientPreset.Adaptive, AppGradientPreset.fromStoredValue(null))
+        assertEquals(AppGradientPreset.Adaptive, AppGradientPreset.fromStoredValue("unknown_preset"))
+        AppGradientPreset.entries.forEach { preset ->
+            assertEquals(preset, AppGradientPreset.fromStoredValue(preset.storageKey))
+            assertEquals(preset, AppGradientPreset.fromStoredValue(preset.name))
+        }
+
+        val lightPalettes = AppGradientPreset.entries.map { preset ->
+            resolveAppGradientPalette(LightColors, isDarkTheme = false, preset = preset).also { palette ->
+                assertEquals(LightColors.background, palette.base)
+                assertTrue(palette.topStartGlow.alpha in 0.50f..0.85f)
+                assertTrue(palette.upperEndGlow.alpha in 0.40f..0.70f)
+                assertTrue(palette.bottomEndGlow.alpha in 0.25f..0.50f)
+                assertEquals(palette, palette.forSwatchPreview(isDarkTheme = false))
+            }
+        }
+        assertEquals(AppGradientPreset.entries.size, lightPalettes.toSet().size)
+
+        val darkPalettes = AppGradientPreset.entries.map { preset ->
+            resolveAppGradientPalette(DarkColors, isDarkTheme = true, preset = preset).also { palette ->
+                assertEquals(DarkColors.background, palette.base)
+                assertTrue(palette.topStartGlow.alpha in 0.05f..0.25f)
+                assertTrue(palette.upperEndGlow.alpha in 0.05f..0.25f)
+                assertTrue(palette.bottomEndGlow.alpha in 0.03f..0.20f)
+                val preview = palette.forSwatchPreview(isDarkTheme = true)
+                assertTrue(preview.topStartGlow.alpha > palette.topStartGlow.alpha)
+                assertTrue(preview.topStartGlow.alpha <= 0.55f)
+            }
+        }
+        assertEquals(AppGradientPreset.entries.size, darkPalettes.toSet().size)
+    }
+
+    @Test
+    fun computeTopBarAlphaFromContentFade_waitsUntilThresholdAndClamps() {
+        assertEquals(0f, computeTopBarAlphaFromContentFade(0f), 0.0001f)
+        assertEquals(0f, computeTopBarAlphaFromContentFade(0.5f), 0.0001f)
+        assertEquals(0f, computeTopBarAlphaFromContentFade(0.9f), 0.0001f)
+        assertEquals(0.5f, computeTopBarAlphaFromContentFade(0.95f), 0.001f)
+        assertEquals(1f, computeTopBarAlphaFromContentFade(1f), 0.0001f)
+        assertEquals(1f, computeTopBarAlphaFromContentFade(1.4f), 0.0001f)
+        assertEquals(0f, computeTopBarAlphaFromContentFade(-0.2f), 0.0001f)
+    }
+
+    @Test
+    fun titleDimensions_preserveClassicHeroSpacing() {
+        val dims = AppDimensions()
+        assertEquals(32.dp, dims.titleDimensions.payablesTitleTopPadding)
+        assertEquals(16.dp, dims.titleDimensions.payablesTitleHorizontalPadding)
+        assertEquals(64.dp, dims.titleDimensions.payablesTitleToOverviewSpacing)
     }
 }

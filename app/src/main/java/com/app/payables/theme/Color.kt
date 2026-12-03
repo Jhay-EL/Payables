@@ -180,3 +180,194 @@ val DarkColors = darkColorScheme(
     onTertiaryFixed = Color(0xFF1A164B),
     onTertiaryFixedVariant = Color(0xFF3A3594),
 )
+
+/**
+ * Available app-wide gradient background presets selectable on the Appearance screen.
+ * [Adaptive] derives its stops from the active Material 3 [ColorScheme], while the remaining
+ * presets provide curated light and dark atmospheric mesh palettes over `colorScheme.background`.
+ */
+enum class AppGradientPreset(
+    val storageKey: String,
+    val displayName: String,
+    val activeLabel: String,
+) {
+    Adaptive(
+        storageKey = "Adaptive",
+        displayName = "Adaptive",
+        activeLabel = "Adaptive Gradient",
+    ),
+    Ocean(
+        storageKey = "Ocean",
+        displayName = "Ocean",
+        activeLabel = "Ocean Gradient",
+    ),
+    Aurora(
+        storageKey = "Aurora",
+        displayName = "Aurora",
+        activeLabel = "Aurora Gradient",
+    ),
+    Sunset(
+        storageKey = "Sunset",
+        displayName = "Sunset",
+        activeLabel = "Sunset Gradient",
+    ),
+    Violet(
+        storageKey = "Violet",
+        displayName = "Violet",
+        activeLabel = "Violet Gradient",
+    ),
+    Rose(
+        storageKey = "Rose",
+        displayName = "Rose",
+        activeLabel = "Rose Gradient",
+    );
+
+    companion object {
+        fun fromStoredValue(value: String?): AppGradientPreset =
+            entries.firstOrNull { it.storageKey == value || it.name == value } ?: Adaptive
+    }
+}
+
+/**
+ * Adaptive four-stop palette for the app-wide Material 3 atmospheric radial mesh backdrop.
+ * Dark mode draws from bright tonal roles (`primary`, `tertiary`, `secondary`) at calibrated low
+ * alpha so dark dynamic-color wallpapers still produce visible depth, whereas light mode uses
+ * airy container roles (`*Container`) over [base].
+ */
+@androidx.compose.runtime.Immutable
+data class AppGradientPalette(
+    val base: Color,
+    val topStartGlow: Color,
+    val upperEndGlow: Color,
+    val bottomEndGlow: Color,
+) {
+    /**
+     * Returns a copy of this palette with every glow stop's alpha scaled by [factor] (`0f..1f`).
+     */
+    fun withGlowIntensity(factor: Float): AppGradientPalette {
+        val clamped = factor.coerceIn(0f, 1f)
+        return copy(
+            topStartGlow = topStartGlow.copy(alpha = topStartGlow.alpha * clamped),
+            upperEndGlow = upperEndGlow.copy(alpha = upperEndGlow.alpha * clamped),
+            bottomEndGlow = bottomEndGlow.copy(alpha = bottomEndGlow.alpha * clamped),
+        )
+    }
+
+    /**
+     * Boosts low-alpha dark-mode glows for compact swatch thumbnails so each preset's hue stays
+     * visually distinct inside small preview tiles without altering the subtle full-screen backdrop.
+     */
+    fun forSwatchPreview(isDarkTheme: Boolean): AppGradientPalette {
+        if (!isDarkTheme) return this
+        return copy(
+            topStartGlow = topStartGlow.copy(alpha = (topStartGlow.alpha * 2.6f).coerceAtMost(0.55f)),
+            upperEndGlow = upperEndGlow.copy(alpha = (upperEndGlow.alpha * 2.6f).coerceAtMost(0.42f)),
+            bottomEndGlow = bottomEndGlow.copy(alpha = (bottomEndGlow.alpha * 2.6f).coerceAtMost(0.32f)),
+        )
+    }
+}
+
+private data class GradientStopTrio(
+    val topStart: Color,
+    val upperEnd: Color,
+    val bottomEnd: Color,
+)
+
+private val GradientLightPresets: Map<AppGradientPreset, GradientStopTrio> = mapOf(
+    AppGradientPreset.Ocean to GradientStopTrio(
+        topStart = Color(0xFFBAE6FD).copy(alpha = 0.72f),
+        upperEnd = Color(0xFFA5F3FC).copy(alpha = 0.54f),
+        bottomEnd = Color(0xFFBFDBFE).copy(alpha = 0.38f),
+    ),
+    AppGradientPreset.Aurora to GradientStopTrio(
+        topStart = Color(0xFFA7F3D0).copy(alpha = 0.68f),
+        upperEnd = Color(0xFFC7D2FE).copy(alpha = 0.54f),
+        bottomEnd = Color(0xFF99F6E4).copy(alpha = 0.36f),
+    ),
+    AppGradientPreset.Sunset to GradientStopTrio(
+        topStart = Color(0xFFFED7AA).copy(alpha = 0.72f),
+        upperEnd = Color(0xFFFECDD3).copy(alpha = 0.54f),
+        bottomEnd = Color(0xFFFDE68A).copy(alpha = 0.38f),
+    ),
+    AppGradientPreset.Violet to GradientStopTrio(
+        topStart = Color(0xFFDDD6FE).copy(alpha = 0.72f),
+        upperEnd = Color(0xFFE9D5FF).copy(alpha = 0.54f),
+        bottomEnd = Color(0xFFC7D2FE).copy(alpha = 0.38f),
+    ),
+    AppGradientPreset.Rose to GradientStopTrio(
+        topStart = Color(0xFFFBCFE8).copy(alpha = 0.72f),
+        upperEnd = Color(0xFFFECDD3).copy(alpha = 0.54f),
+        bottomEnd = Color(0xFFE9D5FF).copy(alpha = 0.36f),
+    ),
+)
+
+private val GradientDarkPresets: Map<AppGradientPreset, GradientStopTrio> = mapOf(
+    AppGradientPreset.Ocean to GradientStopTrio(
+        topStart = Color(0xFF38BDF8).copy(alpha = 0.18f),
+        upperEnd = Color(0xFF2DD4BF).copy(alpha = 0.13f),
+        bottomEnd = Color(0xFF3B82F6).copy(alpha = 0.09f),
+    ),
+    AppGradientPreset.Aurora to GradientStopTrio(
+        topStart = Color(0xFF34D399).copy(alpha = 0.17f),
+        upperEnd = Color(0xFF818CF8).copy(alpha = 0.13f),
+        bottomEnd = Color(0xFF22D3EE).copy(alpha = 0.08f),
+    ),
+    AppGradientPreset.Sunset to GradientStopTrio(
+        topStart = Color(0xFFFB923C).copy(alpha = 0.18f),
+        upperEnd = Color(0xFFF472B6).copy(alpha = 0.13f),
+        bottomEnd = Color(0xFFFBBF24).copy(alpha = 0.08f),
+    ),
+    AppGradientPreset.Violet to GradientStopTrio(
+        topStart = Color(0xFFA78BFA).copy(alpha = 0.19f),
+        upperEnd = Color(0xFFC084FC).copy(alpha = 0.13f),
+        bottomEnd = Color(0xFF818CF8).copy(alpha = 0.09f),
+    ),
+    AppGradientPreset.Rose to GradientStopTrio(
+        topStart = Color(0xFFF472B6).copy(alpha = 0.18f),
+        upperEnd = Color(0xFFFB7185).copy(alpha = 0.13f),
+        bottomEnd = Color(0xFFC084FC).copy(alpha = 0.08f),
+    ),
+)
+
+/**
+ * Resolves the [AppGradientPalette] from the active Material 3 [colorScheme], [isDarkTheme],
+ * and selected [preset].
+ */
+fun resolveAppGradientPalette(
+    colorScheme: ColorScheme,
+    isDarkTheme: Boolean,
+    preset: AppGradientPreset = AppGradientPreset.Adaptive,
+): AppGradientPalette {
+    val stops = if (preset == AppGradientPreset.Adaptive) {
+        null
+    } else if (isDarkTheme) {
+        GradientDarkPresets[preset]
+    } else {
+        GradientLightPresets[preset]
+    }
+
+    if (stops != null) {
+        return AppGradientPalette(
+            base = colorScheme.background,
+            topStartGlow = stops.topStart,
+            upperEndGlow = stops.upperEnd,
+            bottomEndGlow = stops.bottomEnd,
+        )
+    }
+
+    return if (isDarkTheme) {
+        AppGradientPalette(
+            base = colorScheme.background,
+            topStartGlow = colorScheme.primary.copy(alpha = 0.16f),
+            upperEndGlow = colorScheme.tertiary.copy(alpha = 0.11f),
+            bottomEndGlow = colorScheme.secondary.copy(alpha = 0.07f),
+        )
+    } else {
+        AppGradientPalette(
+            base = colorScheme.background,
+            topStartGlow = colorScheme.primaryContainer.copy(alpha = 0.68f),
+            upperEndGlow = colorScheme.tertiaryContainer.copy(alpha = 0.52f),
+            bottomEndGlow = colorScheme.secondaryContainer.copy(alpha = 0.34f),
+        )
+    }
+}

@@ -214,6 +214,8 @@ class SettingsManager(context: Context) {
         // Appearance & Dashboard Settings
         const val KEY_APP_THEME = "app_theme"
         const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
+        const val KEY_USE_GRADIENT_BACKGROUND = "use_gradient_background"
+        const val KEY_GRADIENT_BACKGROUND_PRESET = "gradient_background_preset"
         const val KEY_HIDE_CATEGORIES = "dashboard_hide_categories"
         const val KEY_HIDE_PAUSED_FINISHED = "dashboard_hide_paused_finished"
         const val KEY_HIDE_INSIGHTS = "dashboard_hide_insights"
@@ -234,6 +236,22 @@ class SettingsManager(context: Context) {
 
     fun isDynamicColorEnabled(): Boolean {
         return prefs.getBoolean(KEY_USE_DYNAMIC_COLOR, true)
+    }
+
+    fun setGradientBackgroundEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_USE_GRADIENT_BACKGROUND, enabled) }
+    }
+
+    fun isGradientBackgroundEnabled(): Boolean {
+        return prefs.getBoolean(KEY_USE_GRADIENT_BACKGROUND, true)
+    }
+
+    fun setGradientBackgroundPreset(presetName: String) {
+        prefs.edit { putString(KEY_GRADIENT_BACKGROUND_PRESET, presetName) }
+    }
+
+    fun getGradientBackgroundPreset(): String {
+        return prefs.getString(KEY_GRADIENT_BACKGROUND_PRESET, "Adaptive") ?: "Adaptive"
     }
 
     fun setDashboardHideCategories(hide: Boolean) {

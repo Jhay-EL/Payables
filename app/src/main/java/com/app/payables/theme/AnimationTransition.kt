@@ -117,6 +117,10 @@ object AppTransitions {
         )
 
     /** Expressive cross-fade transition for inline content swaps (e.g., header vs search input). */
-    fun contentFade(): ContentTransform =
-        fadeIn(animationSpec = effectsFadeSpec()) togetherWith fadeOut(animationSpec = effectsFadeSpec())
+    fun contentFade(clipSize: Boolean = true): ContentTransform =
+        ContentTransform(
+            targetContentEnter = fadeIn(animationSpec = effectsFadeSpec()),
+            initialContentExit = fadeOut(animationSpec = effectsFadeSpec()),
+            sizeTransform = SizeTransform(clip = clipSize),
+        )
 }
