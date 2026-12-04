@@ -64,6 +64,7 @@
 
 # ==================== General ====================
 -keep class com.app.payables.data.Payable { *; }
+-keep class com.app.payables.data.PriceHistoryEntry { *; }
 -keep class com.app.payables.data.Category { *; }
 -keep class com.app.payables.data.BackupData { *; }
 -keep class com.app.payables.data.ExchangeRate { *; }
