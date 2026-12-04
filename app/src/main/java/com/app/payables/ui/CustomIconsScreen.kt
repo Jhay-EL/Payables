@@ -15,7 +15,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -30,8 +29,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
@@ -52,10 +49,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.data.ImportedIconsStore
@@ -68,7 +65,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import android.graphics.Color as AndroidColor
 
 private enum class CustomIconsTabDestination(val label: String) {
     SearchByBrand("Search by Brand"),
@@ -84,30 +80,29 @@ private enum class IconSurfaceTone {
 private val LightBackdropPlateColor = Color(0xFFEAEFF8)
 private val DarkBackdropPlateColor = Color(0xFF1C212C)
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CustomIconsScreen(
     onBack: () -> Unit,
-    onPick: (Uri, List<Color>) -> Unit = { _, _ -> }
+    onPick: (Uri, List<Color>) -> Unit = { _, _ -> },
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
-    val pagerState = rememberPagerState(pageCount = { CustomIconsTabDestination.entries.size })
+    val pagerState = rememberPagerState { CustomIconsTabDestination.entries.size }
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
     // Shared library state so icons downloaded from Brand Search appear in Import Icons immediately
     var importedIcons by remember { mutableStateOf(ImportedIconsStore.getIcons(context)) }
-    var isSelectionMode by remember { mutableStateOf(false) }
+    var isSelectionMode by remember { mutableStateOf(value = false) }
     var selectedIcons by remember { mutableStateOf(setOf<String>()) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(value = false) }
 
     // Top-bar brand search state (morphs TopAppBar into AppSearchTopAppBar)
-    var isBrandSearchBarActive by remember { mutableStateOf(false) }
+    var isBrandSearchBarActive by remember { mutableStateOf(value = false) }
     var brandSearchQuery by remember { mutableStateOf("") }
     var brandSearchResults by remember { mutableStateOf<List<BrandSearchResult>>(emptyList()) }
-    var isBrandSearchLoading by remember { mutableStateOf(false) }
-    var isDownloadingLogo by remember { mutableStateOf(false) }
+    var isBrandSearchLoading by remember { mutableStateOf(value = false) }
+    var isDownloadingLogo by remember { mutableStateOf(value = false) }
     var brandErrorMessage by remember { mutableStateOf<String?>(null) }
 
     fun triggerBrandSearch() {
@@ -191,10 +186,10 @@ fun CustomIconsScreen(
 
     // Exit selection mode / brand search if user switches tabs
     LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage != CustomIconsTabDestination.ImportIcons.ordinal && isSelectionMode) {
+        if ((pagerState.currentPage != CustomIconsTabDestination.ImportIcons.ordinal) && isSelectionMode) {
             exitSelectionMode()
         }
-        if (pagerState.currentPage != CustomIconsTabDestination.SearchByBrand.ordinal && isBrandSearchBarActive) {
+        if ((pagerState.currentPage != CustomIconsTabDestination.SearchByBrand.ordinal) && isBrandSearchBarActive) {
             isBrandSearchBarActive = false
         }
     }
@@ -206,7 +201,6 @@ fun CustomIconsScreen(
         else -> CustomIconsTopBarMode.Normal
     }
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
@@ -229,7 +223,7 @@ fun CustomIconsScreen(
                             ),
                             actions = {
                                 if (importedIcons.isNotEmpty()) {
-                                    IconButton(
+                                    AppIconButton(
                                         onClick = { toggleSelectAll() },
                                         shapes = IconButtonDefaults.shapes(),
                                     ) {
@@ -243,7 +237,7 @@ fun CustomIconsScreen(
                                         )
                                     }
                                 }
-                                IconButton(
+                                AppIconButton(
                                     onClick = { showDeleteDialog = true },
                                     shapes = IconButtonDefaults.shapes(),
                                     enabled = selectedIcons.isNotEmpty(),
@@ -276,7 +270,7 @@ fun CustomIconsScreen(
                             onSubmit = { triggerBrandSearch() },
                             trailingActions = {
                                 if (brandSearchQuery.isNotBlank()) {
-                                    FilledTonalIconButton(
+                                    AppFilledTonalIconButton(
                                         onClick = { triggerBrandSearch() },
                                         shapes = IconButtonDefaults.shapes(),
                                         enabled = !isBrandSearchLoading && !isDownloadingLogo,
@@ -297,7 +291,7 @@ fun CustomIconsScreen(
                             scrollBehavior = topBarScrollBehavior,
                             actions = {
                                 if (pagerState.currentPage == CustomIconsTabDestination.SearchByBrand.ordinal) {
-                                    IconButton(
+                                    AppIconButton(
                                         onClick = { isBrandSearchBarActive = true },
                                         shapes = IconButtonDefaults.shapes(),
                                     ) {
@@ -317,7 +311,7 @@ fun CustomIconsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding())
+                .padding(top = paddingValues.calculateTopPadding()),
         ) {
             // M3 Expressive Connected Mode Switcher
             AnimatedVisibility(
@@ -352,7 +346,7 @@ fun CustomIconsScreen(
                     showCheckmarkOnSelected = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = dims.spacing.md, vertical = dims.spacing.sm)
+                        .padding(horizontal = spacing.md, vertical = spacing.sm)
                         .height(48.dp),
                 )
             }
@@ -394,8 +388,7 @@ fun CustomIconsScreen(
                             isSelectionMode = true
                             selectedIcons = setOf(iconUriString)
                         },
-                        onPick = { uri -> onPick(uri, emptyList()) },
-                    )
+                    ) { uri -> onPick(uri, emptyList()) }
                 }
             }
         }
@@ -403,27 +396,29 @@ fun CustomIconsScreen(
 
     if (showDeleteDialog) {
         val dismissDialog = { showDeleteDialog = false }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = dismissDialog,
             title = { Text("Delete Icons") },
             text = {
                 Text(
-                    "Delete ${selectedIcons.size} selected icon${if (selectedIcons.size > 1) "s" else ""}? This cannot be undone."
+                    "Delete ${selectedIcons.size} selected icon${if (selectedIcons.size > 1) "s" else ""}? This cannot be undone.",
                 )
             },
             confirmButton = {
-                TextButton(
+                AppTextButton(
                     onClick = {
                         dismissDialog()
                         deleteSelectedIcons()
                     },
                     shapes = ButtonDefaults.shapes(),
+                    tintColor = MaterialTheme.colorScheme.errorContainer,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(
+                AppTextButton(
                     onClick = dismissDialog,
                     shapes = ButtonDefaults.shapes(),
                 ) {
@@ -448,7 +443,6 @@ private enum class CustomIconsTopBarMode {
     Selection,
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BrandSearchTab(
     searchQuery: String,
@@ -460,37 +454,65 @@ private fun BrandSearchTab(
     onErrorMessageChange: (String?) -> Unit,
     onOpenTopSearch: () -> Unit,
     onLogoSaved: () -> Unit,
-    onPick: (Uri, List<Color>) -> Unit
+    onPick: (Uri, List<Color>) -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing, radii, iconSizes, cardDimensions) = LocalAppDimensions.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     val totalVariations = remember(searchResults) {
-        searchResults.sumOf { brand -> brand.logos.sumOf { it.formats.size } }
+        var count = 0
+        for ((_, _, logos) in searchResults) {
+            for ((_, _, formats) in logos) {
+                count += formats.size
+            }
+        }
+        count
     }
     val bottomClearance = appBarScreenBottomPadding()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = dims.spacing.md)
+            .padding(horizontal = spacing.md),
     ) {
-        Spacer(Modifier.height(dims.spacing.sm))
+        Spacer(Modifier.height(spacing.sm))
 
         if (errorMessage != null) {
+            val useFrostedGlass = LocalUseFrostedGlassCards.current
+            val errorShape = MaterialTheme.shapes.large
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (useFrostedGlass) {
+                            Modifier.frostedGlassCard(
+                                shape = errorShape,
+                                customTintColor = MaterialTheme.colorScheme.errorContainer,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+                shape = errorShape,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    containerColor = if (useFrostedGlass) {
+                        Color.Transparent
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    },
                 ),
+                elevation = if (useFrostedGlass) {
+                    zeroCardElevation()
+                } else {
+                    CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+                },
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(dims.spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(dims.spacing.sm),
+                        .padding(spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -506,7 +528,7 @@ private fun BrandSearchTab(
                     )
                 }
             }
-            Spacer(Modifier.height(dims.spacing.md))
+            Spacer(Modifier.height(spacing.md))
         }
 
         when {
@@ -515,13 +537,13 @@ private fun BrandSearchTab(
                     LinearWavyProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = dims.spacing.sm)
+                            .padding(bottom = spacing.sm),
                     )
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = dims.spacing.sm),
+                        .padding(bottom = spacing.sm),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -550,47 +572,48 @@ private fun BrandSearchTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    searchResults.forEachIndexed { brandIdx, brandResult ->
-                        brandResult.logos.forEachIndexed { logoIdx, logo ->
-                            logo.formats.forEachIndexed { formatIdx, format ->
-                                item(key = "${brandIdx}_${logoIdx}_${formatIdx}_${brandResult.domain}_${format.src}") {
+                    searchResults.forEachIndexed { brandIdx, (brandName, domain, logos, brandColorsList) ->
+                        logos.forEachIndexed { logoIdx, (logoType, logoTheme, formats) ->
+                            formats.forEachIndexed { formatIdx, (src, format) ->
+                                item(key = "${brandIdx}_${logoIdx}_${formatIdx}_${domain}_$src") {
                                     LogoVariationCard(
-                                        brandName = brandResult.name,
-                                        logoType = logo.type,
-                                        logoTheme = logo.theme,
-                                        logoFormat = format.format,
-                                        logoUrl = format.src,
-                                        onClick = {
-                                            if (isDownloadingLogo) return@LogoVariationCard
-                                            onDownloadingChange(true)
-                                            onErrorMessageChange(null)
-                                            coroutineScope.launch {
-                                                val filePath = LogoKitService.downloadAndCacheLogo(
-                                                    context,
-                                                    format.src,
-                                                    brandResult.name,
-                                                )
-                                                onDownloadingChange(false)
-                                                if (filePath != null) {
-                                                    val fileUri = File(filePath).toUri()
-                                                    ImportedIconsStore.addIcon(context, fileUri.toString())
-                                                    onLogoSaved()
+                                        brandName = brandName,
+                                        logoType = logoType,
+                                        logoTheme = logoTheme,
+                                        logoFormat = format,
+                                        logoUrl = src,
+                                    ) {
+                                        if (isDownloadingLogo) return@LogoVariationCard
+                                        onDownloadingChange(true)
+                                        onErrorMessageChange(null)
+                                        coroutineScope.launch {
+                                            val filePath = LogoKitService.downloadAndCacheLogo(
+                                                context,
+                                                src,
+                                                brandName,
+                                            )
+                                            onDownloadingChange(false)
+                                            if (filePath != null) {
+                                                val fileUri = File(filePath).toUri()
+                                                ImportedIconsStore.addIcon(context, fileUri.toString())
+                                                onLogoSaved()
 
-                                                    val brandColors = brandResult.colors.mapNotNull { brandColor ->
+                                                val brandColors = buildList {
+                                                    for ((hex) in brandColorsList) {
                                                         try {
-                                                            Color(AndroidColor.parseColor(brandColor.hex))
+                                                            add(Color(hex.toColorInt()))
                                                         } catch (_: Exception) {
-                                                            null
+                                                            // Ignore invalid hex color
                                                         }
                                                     }
-
-                                                    onPick(fileUri, brandColors)
-                                                } else {
-                                                    onErrorMessageChange("Failed to download logo. Please try another format.")
                                                 }
+
+                                                onPick(fileUri, brandColors)
+                                            } else {
+                                                onErrorMessageChange("Failed to download logo. Please try another format.")
                                             }
-                                        },
-                                    )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -604,7 +627,7 @@ private fun BrandSearchTab(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         AppContainedLoadingIndicator()
-                        Spacer(Modifier.height(dims.spacing.md))
+                        Spacer(Modifier.height(spacing.md))
                         Text(
                             text = if (searchQuery.isNotBlank()) "Searching \"$searchQuery\"..." else "Searching for brands...",
                             style = MaterialTheme.typography.bodyMedium,
@@ -620,12 +643,12 @@ private fun BrandSearchTab(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = dims.spacing.lg),
+                        modifier = Modifier.padding(horizontal = spacing.lg),
                     ) {
                         AppIconBadge(
                             backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            size = dims.iconSizes.heroBadgeContainer,
-                            cornerRadius = dims.radii.largeIncreased,
+                            size = iconSizes.heroBadgeContainer,
+                            cornerRadius = radii.largeIncreased,
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Search,
@@ -634,22 +657,22 @@ private fun BrandSearchTab(
                                 modifier = Modifier.size(28.dp),
                             )
                         }
-                        Spacer(Modifier.height(dims.spacing.md))
+                        Spacer(Modifier.height(spacing.md))
                         Text(
                             text = "Find brand logos",
                             style = MaterialTheme.typography.titleMediumEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(dims.spacing.xs))
+                        Spacer(Modifier.height(spacing.xs))
                         Text(
                             text = "Search by brand name or website domain to fetch logos and matching brand colors.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(dims.spacing.lg))
-                        Button(
+                        Spacer(Modifier.height(spacing.lg))
+                        AppButton(
                             onClick = onOpenTopSearch,
                             shapes = ButtonDefaults.shapes(),
                         ) {
@@ -658,7 +681,7 @@ private fun BrandSearchTab(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(dims.spacing.sm))
+                            Spacer(Modifier.width(spacing.sm))
                             Text("Search Brands")
                         }
                     }
@@ -675,9 +698,9 @@ private fun LogoVariationCard(
     logoTheme: String,
     logoFormat: String,
     logoUrl: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (_, radii, _, cardDimensions) = LocalAppDimensions.current
     val isDarkTheme = LocalIsDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -687,18 +710,40 @@ private fun LogoVariationCard(
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
+    val cardShape = MaterialTheme.shapes.largeIncreased
     Card(
         onClick = onClick,
-        shape = MaterialTheme.shapes.largeIncreased,
+        shape = cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = LocalDashboardTheme.current.cardContainerColor,
+            containerColor = if (useFrostedGlass) {
+                Color.Transparent
+            } else {
+                LocalDashboardTheme.current.cardContainerColor
+            },
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        border = if (useFrostedGlass) {
+            null
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        },
+        elevation = if (useFrostedGlass) {
+            zeroCardElevation()
+        } else {
+            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+        },
         interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
             .height(210.dp)
-            .pressableCard(interactionSource = interactionSource),
+            .pressableCard(interactionSource = interactionSource)
+            .then(
+                if (useFrostedGlass) {
+                    Modifier.frostedGlassCard(shape = cardShape)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Column(
             modifier = Modifier
@@ -709,7 +754,7 @@ private fun LogoVariationCard(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(dims.radii.md))
+                    .clip(RoundedCornerShape(radii.md))
                     .background(previewContainerColor)
                     .padding(14.dp),
                 contentAlignment = Alignment.Center,
@@ -751,7 +796,7 @@ private fun LogoVariationCard(
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(dims.radii.chip),
+                    shape = RoundedCornerShape(radii.chip),
                 ) {
                     Text(
                         text = logoFormat.uppercase(),
@@ -777,15 +822,15 @@ private fun CustomIconsTab(
     onRefreshIcons: () -> Unit,
     onToggleSelect: (String) -> Unit,
     onEnterSelection: (String) -> Unit,
-    onPick: (Uri) -> Unit
+    onPick: (Uri) -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing, radii) = LocalAppDimensions.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var isImporting by remember { mutableStateOf(false) }
+    var isImporting by remember { mutableStateOf(value = false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         uri?.let { sourceUri ->
             isImporting = true
@@ -812,7 +857,7 @@ private fun CustomIconsTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = dims.spacing.md)
+            .padding(horizontal = spacing.md),
     ) {
         when {
             isImporting -> {
@@ -822,7 +867,7 @@ private fun CustomIconsTab(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         AppContainedLoadingIndicator()
-                        Spacer(Modifier.height(dims.spacing.md))
+                        Spacer(Modifier.height(spacing.md))
                         Text(
                             text = "Importing icon...",
                             style = MaterialTheme.typography.bodyMedium,
@@ -838,12 +883,12 @@ private fun CustomIconsTab(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = dims.spacing.lg),
+                        modifier = Modifier.padding(horizontal = spacing.lg),
                     ) {
                         AppIconBadge(
                             backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                             size = 72.dp,
-                            cornerRadius = dims.radii.groupOuter,
+                            cornerRadius = radii.groupOuter,
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.AddPhotoAlternate,
@@ -852,22 +897,22 @@ private fun CustomIconsTab(
                                 modifier = Modifier.size(32.dp),
                             )
                         }
-                        Spacer(Modifier.height(dims.spacing.md))
+                        Spacer(Modifier.height(spacing.md))
                         Text(
                             text = "No saved icons yet",
                             style = MaterialTheme.typography.titleMediumEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(dims.spacing.xs))
+                        Spacer(Modifier.height(spacing.xs))
                         Text(
                             text = "Import an image from your device or save a logo from Search by Brand.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(dims.spacing.lg))
-                        Button(
+                        Spacer(Modifier.height(spacing.lg))
+                        AppButton(
                             onClick = { imagePickerLauncher.launch("image/*") },
                             shapes = ButtonDefaults.shapes(),
                         ) {
@@ -876,7 +921,7 @@ private fun CustomIconsTab(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(dims.spacing.sm))
+                            Spacer(Modifier.width(spacing.sm))
                             Text("Import from Device")
                         }
                     }
@@ -888,7 +933,7 @@ private fun CustomIconsTab(
                     columns = GridCells.Adaptive(minSize = 104.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        top = dims.spacing.xs,
+                        top = spacing.xs,
                         bottom = bottomClearance,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -899,9 +944,7 @@ private fun CustomIconsTab(
                             key = "import_from_device_card",
                             span = { GridItemSpan(maxLineSpan) },
                         ) {
-                            ImportFromDeviceCard(
-                                onClick = { imagePickerLauncher.launch("image/*") },
-                            )
+                            ImportFromDeviceCard { imagePickerLauncher.launch("image/*") }
                         }
                     }
 
@@ -912,13 +955,13 @@ private fun CustomIconsTab(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = dims.spacing.xs),
+                                .padding(top = spacing.xs),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(dims.spacing.sm),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                             ) {
                                 Text(
                                     text = "Saved Icons",
@@ -930,7 +973,7 @@ private fun CustomIconsTab(
                                     shape = CircleShape,
                                 ) {
                                     Text(
-                                        text = "${uniqueIcons.size}",
+                                        text = uniqueIcons.size.toString(),
                                         style = MaterialTheme.typography.labelMediumEmphasized,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -949,9 +992,9 @@ private fun CustomIconsTab(
                         val isSelected = selectedIcons.contains(iconUriString)
                         IconPreviewCard(
                             uri = iconUriString.toUri(),
+                            modifier = Modifier.animateItem(),
                             isSelected = isSelected,
                             isSelectionMode = isSelectionMode,
-                            modifier = Modifier.animateItem(),
                             onClick = {
                                 if (isSelectionMode) {
                                     onToggleSelect(iconUriString)
@@ -959,14 +1002,13 @@ private fun CustomIconsTab(
                                     onPick(iconUriString.toUri())
                                 }
                             },
-                            onLongClick = {
-                                if (!isSelectionMode) {
-                                    onEnterSelection(iconUriString)
-                                } else {
-                                    onToggleSelect(iconUriString)
-                                }
-                            },
-                        )
+                        ) {
+                            if (!isSelectionMode) {
+                                onEnterSelection(iconUriString)
+                            } else {
+                                onToggleSelect(iconUriString)
+                            }
+                        }
                     }
                 }
             }
@@ -978,7 +1020,7 @@ private fun CustomIconsTab(
 private fun ImportFromDeviceCard(
     onClick: () -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing, radii, iconSizes) = LocalAppDimensions.current
     AppGroupedCard(
         onClick = onClick,
         isFirst = true,
@@ -987,26 +1029,26 @@ private fun ImportFromDeviceCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = dims.spacing.md, vertical = 14.dp),
+                .padding(horizontal = spacing.md, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIconBadge(
                 backgroundColor = MaterialTheme.colorScheme.primaryContainer,
-                size = dims.iconSizes.badgeContainer,
-                cornerRadius = dims.radii.badge,
+                size = iconSizes.badgeContainer,
+                cornerRadius = radii.badge,
             ) {
                 Icon(
                     imageVector = Icons.Filled.AddPhotoAlternate,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(dims.iconSizes.md),
+                    modifier = Modifier.size(iconSizes.md),
                 )
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = dims.spacing.md),
+                    .padding(horizontal = spacing.md),
             ) {
                 Text(
                     text = "Import from device",
@@ -1097,11 +1139,11 @@ private fun detectIconSurfaceTone(uri: Uri, isDarkTheme: Boolean): IconSurfaceTo
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return IconSurfaceTone.Default
+        if ((bounds.outWidth <= 0) || (bounds.outHeight <= 0)) return IconSurfaceTone.Default
 
         val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
         var sampleSize = 1
-        while (maxDim / sampleSize > 48) {
+        while ((maxDim / sampleSize) > 48) {
             sampleSize *= 2
         }
 
@@ -1143,8 +1185,8 @@ private fun detectIconSurfaceTone(uri: Uri, isDarkTheme: Boolean): IconSurfaceTo
             val lightRatio = lightNeutralCount.toFloat() / visibleCount
 
             when {
-                isDarkTheme && darkRatio >= 0.60f -> IconSurfaceTone.LightPlate
-                !isDarkTheme && lightRatio >= 0.60f -> IconSurfaceTone.DarkPlate
+                isDarkTheme && (darkRatio >= 0.60f) -> IconSurfaceTone.LightPlate
+                !isDarkTheme && (lightRatio >= 0.60f) -> IconSurfaceTone.DarkPlate
                 else -> IconSurfaceTone.Default
             }
         } finally {
@@ -1155,17 +1197,16 @@ private fun detectIconSurfaceTone(uri: Uri, isDarkTheme: Boolean): IconSurfaceTo
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun IconPreviewCard(
     uri: Uri,
+    modifier: Modifier = Modifier,
     isSelected: Boolean = false,
     isSelectionMode: Boolean = false,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onLongClick: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
+    val (_, radii) = LocalAppDimensions.current
     val isDarkTheme = LocalIsDarkTheme.current
     val surfaceTone = rememberIconSurfaceTone(uri = uri, isDarkTheme = isDarkTheme)
     val interactionSource = remember { MutableInteractionSource() }
@@ -1183,9 +1224,9 @@ private fun IconPreviewCard(
 
     val cornerRadius by animateDpAsState(
         targetValue = when {
-            isPressed -> dims.radii.groupPressed
-            isSelected -> dims.radii.lg
-            else -> dims.radii.largeIncreased
+            isPressed -> radii.groupPressed
+            isSelected -> radii.lg
+            else -> radii.largeIncreased
         },
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "iconCardRadius",
@@ -1211,11 +1252,12 @@ private fun IconPreviewCard(
         label = "iconCardBorderColor",
     )
 
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
     val cardShape = RoundedCornerShape(cornerRadius)
 
     Surface(
         shape = cardShape,
-        color = cardContainerColor,
+        color = if (useFrostedGlass) Color.Transparent else cardContainerColor,
         border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, borderColor),
         modifier = modifier
             .aspectRatio(1f)
@@ -1223,7 +1265,21 @@ private fun IconPreviewCard(
                 scaleX = cardScale
                 scaleY = cardScale
             }
-            .clip(cardShape)
+            .then(
+                if (useFrostedGlass) {
+                    Modifier.frostedGlassCard(
+                        shape = cardShape,
+                        customTintColor = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
+                        } else {
+                            null
+                        },
+                        drawBorder = false,
+                    )
+                } else {
+                    Modifier.clip(cardShape)
+                },
+            )
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -1241,7 +1297,7 @@ private fun IconPreviewCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(14.dp)
-                            .clip(RoundedCornerShape(dims.radii.md)),
+                            .clip(RoundedCornerShape(radii.md)),
                     )
                 }
                 IconSurfaceTone.LightPlate, IconSurfaceTone.DarkPlate -> {
@@ -1254,7 +1310,7 @@ private fun IconPreviewCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(10.dp)
-                            .clip(RoundedCornerShape(dims.radii.md))
+                            .clip(RoundedCornerShape(radii.md))
                             .background(plateColor)
                             .padding(8.dp),
                         contentAlignment = Alignment.Center,
@@ -1292,7 +1348,7 @@ private fun IconPreviewCard(
                                 )
                             } else {
                                 Modifier
-                            }
+                            },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
