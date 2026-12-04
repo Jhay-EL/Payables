@@ -11,6 +11,8 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -252,8 +256,19 @@ fun NotificationScreen(
     rememberTitleMagnetEffect(scrollState = scrollState)
     val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+    val frostedDialogsEnabled = rememberFrostedSheetsAndDialogsEnabled()
+    val backgroundBlurRadius by animateDpAsState(
+        targetValue = if (showTimePicker && frostedDialogsEnabled) 20.dp else 0.dp,
+        animationSpec = tween(durationMillis = 180),
+        label = "notificationTimePickerBackgroundBlur",
+    )
 
     AppTopBarScaffold(
+        modifier = if (backgroundBlurRadius > 0.dp) {
+            Modifier.blur(backgroundBlurRadius, BlurredEdgeTreatment.Rectangle)
+        } else {
+            Modifier
+        },
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
