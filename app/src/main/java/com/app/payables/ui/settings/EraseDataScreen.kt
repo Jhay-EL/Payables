@@ -9,25 +9,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
 import com.app.payables.data.ImportedIconsStore
 import com.app.payables.theme.*
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EraseDataScreen(
     onBack: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val application = context.applicationContext as? PayablesApplication
@@ -35,13 +30,15 @@ fun EraseDataScreen(
     val categoryRepository = application?.categoryRepository
     val customPaymentMethodRepository = application?.customPaymentMethodRepository
 
-    var showDialog by remember { mutableStateOf(false) }
+    var showDialog by remember { mutableStateOf(value = false) }
     var dialogTitle by remember { mutableStateOf("") }
     var dialogText by remember { mutableStateOf("") }
     var onConfirm by remember { mutableStateOf({}) }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     AppTopBarScaffold(
@@ -49,7 +46,7 @@ fun EraseDataScreen(
         topBar = {
             AppCollapsingTopBar(
                 title = "Erase Data",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
@@ -59,19 +56,22 @@ fun EraseDataScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
-                .verticalScroll(scrollState)
+                .padding(horizontal = spacing.md)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                ),
         ) {
             AppHeroTitle(
                 text = "Erase Data",
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             Text(
                 text = "Select what to remove. This action cannot be undone.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.section)
+                modifier = Modifier.padding(bottom = spacing.section),
             )
 
             Column {
@@ -90,7 +90,7 @@ fun EraseDataScreen(
                             }
                         }
                         showDialog = true
-                    }
+                    },
                 )
                 EraseOptionCard(
                     title = "Remove Finished Payables",
@@ -106,7 +106,7 @@ fun EraseDataScreen(
                             }
                         }
                         showDialog = true
-                    }
+                    },
                 )
                 EraseOptionCard(
                     title = "Remove Paused Payables",
@@ -122,10 +122,10 @@ fun EraseDataScreen(
                             }
                         }
                         showDialog = true
-                    }
+                    },
                 )
 
-                Spacer(modifier = Modifier.height(dims.spacing.section))
+                Spacer(modifier = Modifier.height(spacing.section))
 
                 SectionHeader("Resources & Metadata")
                 EraseOptionCard(
@@ -143,7 +143,7 @@ fun EraseDataScreen(
                             }
                         }
                         showDialog = true
-                    }
+                    },
                 )
                 EraseOptionCard(
                     title = "Remove custom categories",
@@ -159,7 +159,7 @@ fun EraseDataScreen(
                             }
                         }
                         showDialog = true
-                    }
+                    },
                 )
                 EraseOptionCard(
                     title = "Remove custom icons",
@@ -175,10 +175,10 @@ fun EraseDataScreen(
                             }
                         }
                         showDialog = true
-                    }
+                    },
                 )
 
-                Spacer(modifier = Modifier.height(dims.spacing.section))
+                Spacer(modifier = Modifier.height(spacing.section))
 
                 SectionHeader("Danger Zone")
                 EraseOptionCard(
@@ -199,7 +199,7 @@ fun EraseDataScreen(
                         }
                         showDialog = true
                     },
-                    emphasize = true
+                    emphasize = true,
                 )
 
                 Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
@@ -208,29 +208,31 @@ fun EraseDataScreen(
     }
 
     if (showDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(text = dialogTitle) },
             text = { Text(text = dialogText) },
             confirmButton = {
-                TextButton(
+                AppTextButton(
                     onClick = {
                         onConfirm()
                         showDialog = false
                     },
                     shapes = ButtonDefaults.shapes(),
+                    tintColor = MaterialTheme.colorScheme.errorContainer,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Confirm", color = MaterialTheme.colorScheme.error)
+                    Text("Confirm")
                 }
             },
             dismissButton = {
-                TextButton(
+                AppTextButton(
                     onClick = { showDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 }
@@ -248,7 +250,7 @@ private fun EraseOptionCard(
     isFirst: Boolean,
     isLast: Boolean,
     onClick: () -> Unit,
-    emphasize: Boolean = false
+    emphasize: Boolean = false,
 ) {
     val titleColor = if (emphasize) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     val badgeBg = MaterialTheme.colorScheme.errorContainer
@@ -258,6 +260,7 @@ private fun EraseOptionCard(
         onClick = onClick,
         isFirst = isFirst,
         isLast = isLast,
+        frostedTintColor = if (emphasize) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f) else null,
         colors = if (emphasize) {
             appSegmentedListItemColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),

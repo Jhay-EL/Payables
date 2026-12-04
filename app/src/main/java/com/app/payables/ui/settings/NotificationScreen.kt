@@ -11,14 +11,11 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LockOpen
@@ -29,13 +26,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,15 +44,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationScreen(
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showPermissionSettingsDialog by remember { mutableStateOf(false) }
-    var pendingEnableAfterSettings by remember { mutableStateOf(false) }
+    val (spacing) = LocalAppDimensions.current
+    var showTimePicker by remember { mutableStateOf(value = false) }
+    var showPermissionSettingsDialog by remember { mutableStateOf(value = false) }
+    var pendingEnableAfterSettings by remember { mutableStateOf(value = false) }
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -67,7 +63,7 @@ fun NotificationScreen(
     fun computeEffectivePushEnabled(
         hasPerm: Boolean,
         systemEnabled: Boolean,
-        channelEnabled: Boolean
+        channelEnabled: Boolean,
     ): Boolean {
         return settingsManager.isPushNotificationsEnabled() && hasPerm && systemEnabled && channelEnabled
     }
@@ -81,8 +77,8 @@ fun NotificationScreen(
             computeEffectivePushEnabled(
                 hasPerm = hasPostPermission,
                 systemEnabled = areSystemNotificationsEnabled,
-                channelEnabled = isChannelEnabled
-            )
+                channelEnabled = isChannelEnabled,
+            ),
         )
     }
     var showOnLockscreen by remember { mutableStateOf(settingsManager.getShowOnLockscreen()) }
@@ -95,7 +91,7 @@ fun NotificationScreen(
 
     fun enableNotificationsAndReschedule() {
         pushEnabled = true
-        settingsManager.setPushNotificationsEnabled(true)
+        settingsManager.setPushNotificationsEnabled(enabled = true)
         notificationManager.createNotificationChannel()
         app?.applicationScope?.launch(Dispatchers.IO) {
             app.payableRepository.rescheduleAllAlarms()
@@ -104,7 +100,7 @@ fun NotificationScreen(
 
     fun disableNotificationsAndCancel() {
         pushEnabled = false
-        settingsManager.setPushNotificationsEnabled(false)
+        settingsManager.setPushNotificationsEnabled(enabled = false)
         app?.applicationScope?.launch(Dispatchers.IO) {
             app.payableRepository.cancelAllAlarms()
         }
@@ -130,7 +126,7 @@ fun NotificationScreen(
                     pushEnabled = computeEffectivePushEnabled(
                         hasPerm = hasPostPermission,
                         systemEnabled = areSystemNotificationsEnabled,
-                        channelEnabled = isChannelEnabled
+                        channelEnabled = isChannelEnabled,
                     )
                 }
 
@@ -143,7 +139,7 @@ fun NotificationScreen(
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
+        contract = ActivityResultContracts.RequestPermission(),
     ) { isGranted ->
         hasPostPermission = isGranted
         areSystemNotificationsEnabled = notificationManager.areSystemNotificationsEnabled()
@@ -155,11 +151,11 @@ fun NotificationScreen(
             disableNotificationsAndCancel()
             val activity = context as? Activity
             val permanentlyDenied = !isGranted &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                activity != null &&
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) &&
+                (activity != null) &&
                 !ActivityCompat.shouldShowRequestPermissionRationale(
                     activity,
-                    android.Manifest.permission.POST_NOTIFICATIONS
+                    android.Manifest.permission.POST_NOTIFICATIONS,
                 )
             if (permanentlyDenied || (isGranted && (!areSystemNotificationsEnabled || !isChannelEnabled))) {
                 showPermissionSettingsDialog = true
@@ -187,7 +183,7 @@ fun NotificationScreen(
     }
 
     if (showPermissionSettingsDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showPermissionSettingsDialog = false },
             title = { Text("Enable Notifications in Settings") },
             text = {
@@ -196,11 +192,11 @@ fun NotificationScreen(
                         "The Payable Reminders notification channel is muted in your device settings. Enable it to receive payment reminders."
                     } else {
                         "Notifications are disabled in system settings. Open app notification settings to allow payment reminders."
-                    }
+                    },
                 )
             },
             confirmButton = {
-                TextButton(
+                AppTextButton(
                     onClick = {
                         showPermissionSettingsDialog = false
                         pendingEnableAfterSettings = true
@@ -216,13 +212,13 @@ fun NotificationScreen(
                 }
             },
             dismissButton = {
-                TextButton(
+                AppTextButton(
                     onClick = { showPermissionSettingsDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -231,7 +227,7 @@ fun NotificationScreen(
         val timePickerState = rememberTimePickerState(
             initialHour = savedHour,
             initialMinute = savedMinute,
-            is24Hour = is24Hour
+            is24Hour = is24Hour,
         )
         TimePickerDialog(
             onCancel = { showTimePicker = false },
@@ -247,12 +243,14 @@ fun NotificationScreen(
                     app.payableRepository.rescheduleAllAlarms()
                 }
             },
-            timePickerState = timePickerState
+            timePickerState = timePickerState,
         )
     }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     AppTopBarScaffold(
@@ -260,7 +258,7 @@ fun NotificationScreen(
         topBar = {
             AppCollapsingTopBar(
                 title = "Notifications",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
@@ -270,12 +268,15 @@ fun NotificationScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
-                .verticalScroll(scrollState)
+                .padding(horizontal = spacing.md)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                ),
         ) {
             AppHeroTitle(
                 text = "Notifications",
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             // Description
@@ -283,7 +284,7 @@ fun NotificationScreen(
                 text = "Enable push notifications to receive reminders for all active payables before they're due.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.section)
+                modifier = Modifier.padding(bottom = spacing.section),
             )
 
             // Surface system-level permission / channel / exact-alarm issues with quick recovery
@@ -296,24 +297,24 @@ fun NotificationScreen(
                     },
                     message = "Android is currently blocking reminders for Payables. Open system settings to re-enable them.",
                     actionLabel = "Open Settings",
-                    onAction = {
-                        pendingEnableAfterSettings = true
-                        if (!isChannelEnabled && areSystemNotificationsEnabled) {
-                            openNotificationChannelSettings(context)
-                        } else {
-                            openAppNotificationSettings(context)
-                        }
+                ) {
+                    pendingEnableAfterSettings = true
+                    if (!isChannelEnabled && areSystemNotificationsEnabled) {
+                        openNotificationChannelSettings(context)
+                    } else {
+                        openAppNotificationSettings(context)
                     }
-                )
-                Spacer(modifier = Modifier.height(dims.spacing.md))
+                }
+                Spacer(modifier = Modifier.height(spacing.md))
             } else if (pushEnabled && !canScheduleExactAlarms) {
                 SystemNotificationWarningCard(
                     title = "Exact alarms not permitted",
                     message = "Reminders will still be delivered, but battery optimizations may delay exact timing.",
                     actionLabel = "Allow Exact Alarms",
-                    onAction = { openExactAlarmSettings(context) }
-                )
-                Spacer(modifier = Modifier.height(dims.spacing.md))
+                ) {
+                    openExactAlarmSettings(context)
+                }
+                Spacer(modifier = Modifier.height(spacing.md))
             }
 
             SectionHeader("Push notifications")
@@ -321,40 +322,37 @@ fun NotificationScreen(
                 pushEnabled = pushEnabled,
                 showOnLockscreen = showOnLockscreen,
                 onTogglePush = ::handlePushToggle,
-                onToggleLockscreen = { enabled ->
-                    showOnLockscreen = enabled
-                    settingsManager.setShowOnLockscreen(enabled)
-                }
-            )
+            ) { enabled ->
+                showOnLockscreen = enabled
+                settingsManager.setShowOnLockscreen(enabled)
+            }
 
             // Lockscreen note
             Text(
                 text = "Note: Make sure \"Sensitive notifications\" is enabled in your device's lockscreen settings for notifications to appear when locked.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.padding(top = dims.spacing.sm, start = dims.spacing.xs, end = dims.spacing.xs)
+                modifier = Modifier.padding(top = spacing.sm, start = spacing.xs, end = spacing.xs),
             )
 
-            Spacer(modifier = Modifier.height(dims.spacing.section))
+            Spacer(modifier = Modifier.height(spacing.section))
 
             SectionHeader("Alerts")
             AlertTimeCard(
                 selectedTime = selectedTime,
                 enabled = pushEnabled,
-                onClick = { if (pushEnabled) showTimePicker = true }
-            )
+            ) { if (pushEnabled) showTimePicker = true }
             ReminderPreferenceCard(
                 selectedDays = reminderPreference,
                 enabled = pushEnabled,
-                onSelect = { days ->
-                    reminderPreference = days
-                    settingsManager.setReminderPreference(days)
+            ) { days ->
+                reminderPreference = days
+                settingsManager.setReminderPreference(days)
 
-                    app?.applicationScope?.launch(Dispatchers.IO) {
-                        app.payableRepository.rescheduleAllAlarms()
-                    }
+                app?.applicationScope?.launch(Dispatchers.IO) {
+                    app.payableRepository.rescheduleAllAlarms()
                 }
-            )
+            }
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }
@@ -401,7 +399,7 @@ private fun openNotificationChannelSettings(context: Context) {
 private fun openExactAlarmSettings(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-            data = Uri.parse("package:${context.packageName}")
+            data = "package:${context.packageName}".toUri()
         }
         try {
             context.startActivity(intent)
@@ -411,7 +409,7 @@ private fun openExactAlarmSettings(context: Context) {
     }
 }
 
-private fun openAppDetailsSettings(context: Context) {
+internal fun openAppDetailsSettings(context: Context) {
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
         data = Uri.fromParts("package", context.packageName, null)
     }
@@ -419,13 +417,13 @@ private fun openAppDetailsSettings(context: Context) {
 }
 
 @Composable
-private fun SystemNotificationWarningCard(
+internal fun SystemNotificationWarningCard(
     title: String,
     message: String,
     actionLabel: String,
-    onAction: () -> Unit
+    onAction: () -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
 
     AppGroupedStaticCard(
         isFirst = true,
@@ -435,34 +433,34 @@ private fun SystemNotificationWarningCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card)
+                .padding(spacing.card),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
+                    tint = MaterialTheme.colorScheme.error,
                 )
-                Spacer(modifier = Modifier.width(dims.spacing.sm))
+                Spacer(modifier = Modifier.width(spacing.sm))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = dims.spacing.xs)
+                modifier = Modifier.padding(top = spacing.xs),
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = dims.spacing.xs),
-                horizontalArrangement = Arrangement.End
+                    .padding(top = spacing.xs),
+                horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(
+                AppTextButton(
                     onClick = onAction,
                     shapes = ButtonDefaults.shapes(),
                 ) {
@@ -478,15 +476,14 @@ private fun SectionHeader(text: String) {
     AppSectionHeader(text = text)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationSettingsGroup(
     pushEnabled: Boolean,
     showOnLockscreen: Boolean,
     onTogglePush: (Boolean) -> Unit,
-    onToggleLockscreen: (Boolean) -> Unit
+    onToggleLockscreen: (Boolean) -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val pushInteraction = remember { MutableInteractionSource() }
     val lockscreenInteraction = remember { MutableInteractionSource() }
 
@@ -500,8 +497,8 @@ private fun NotificationSettingsGroup(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIconBadge(
                 backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
@@ -512,7 +509,7 @@ private fun NotificationSettingsGroup(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 16.dp)
+                    .padding(start = 16.dp),
             ) {
                 Text(text = "Push Notifications", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
@@ -521,13 +518,13 @@ private fun NotificationSettingsGroup(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
             AppSwitch(
                 checked = pushEnabled,
-                onCheckedChange = onTogglePush
+                onCheckedChange = onTogglePush,
             )
         }
     }
@@ -546,8 +543,8 @@ private fun NotificationSettingsGroup(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIconBadge(
                 backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = ICON_BADGE_ALPHA),
@@ -555,19 +552,19 @@ private fun NotificationSettingsGroup(
                 Icon(
                     Icons.Filled.LockOpen,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary
+                    tint = MaterialTheme.colorScheme.secondary,
                 )
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 16.dp)
+                    .padding(start = 16.dp),
             ) {
                 Text(
                     text = "Show on lockscreen",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = if (pushEnabled) "Display notifications on your lockscreen"
@@ -576,27 +573,26 @@ private fun NotificationSettingsGroup(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
             AppSwitch(
                 checked = showOnLockscreen,
                 onCheckedChange = { if (pushEnabled) onToggleLockscreen(it) },
-                enabled = pushEnabled
+                enabled = pushEnabled,
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlertTimeCard(
     selectedTime: String,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val interaction = remember { MutableInteractionSource() }
     val cardAlpha = if (enabled) 1f else 0.5f
 
@@ -611,8 +607,8 @@ private fun AlertTimeCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIconBadge(
                 backgroundColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = ICON_BADGE_ALPHA),
@@ -623,7 +619,7 @@ private fun AlertTimeCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 16.dp)
+                    .padding(start = 16.dp),
             ) {
                 Text(text = "Time", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
@@ -632,7 +628,7 @@ private fun AlertTimeCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -641,39 +637,38 @@ private fun AlertTimeCard(
                     text = selectedTime,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = dims.spacing.sm)
+                    modifier = Modifier.padding(end = spacing.sm),
                 )
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "Set time",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReminderPreferenceCard(
     selectedDays: Int,
     enabled: Boolean,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
 ) {
     val options = mapOf(
         "On due date" to 0,
         "1 day before" to 1,
         "2 days before" to 2,
         "3 days before" to 3,
-        "1 week before" to 7
+        "1 week before" to 7,
     )
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(value = false) }
     LaunchedEffect(enabled) {
         if (!enabled) expanded = false
     }
-    val selectedText = options.entries.find { it.value == selectedDays }?.key ?: "On due date"
+    val selectedText = options.entries.find { (_, value) -> value == selectedDays }?.key ?: "On due date"
 
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val interaction = remember { MutableInteractionSource() }
     val cardAlpha = if (enabled) 1f else 0.5f
 
@@ -688,8 +683,8 @@ private fun ReminderPreferenceCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIconBadge(
                 backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
@@ -700,7 +695,7 @@ private fun ReminderPreferenceCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 16.dp)
+                    .padding(start = 16.dp),
             ) {
                 Text(text = "Remind me", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
@@ -709,7 +704,7 @@ private fun ReminderPreferenceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -719,19 +714,18 @@ private fun ReminderPreferenceCard(
                         text = selectedText,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = dims.spacing.sm)
+                        modifier = Modifier.padding(end = spacing.sm),
                     )
                     Icon(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "Set reminder preference",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                DropdownMenu(
+                AppDropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
                     shape = MaterialTheme.shapes.large,
-                    containerColor = LocalDashboardTheme.current.menuContainerColor,
                 ) {
                     options.forEach { (text, days) ->
                         DropdownMenuItem(
@@ -744,7 +738,7 @@ private fun ReminderPreferenceCard(
                             onClick = {
                                 onSelect(days)
                                 expanded = false
-                            }
+                            },
                         )
                     }
                 }
@@ -753,14 +747,13 @@ private fun ReminderPreferenceCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimePickerDialog(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
-    timePickerState: TimePickerState
+    timePickerState: TimePickerState,
 ) {
-    androidx.compose.material3.TimePickerDialog(
+    AppTimePickerDialog(
         onDismissRequest = onCancel,
         title = {
             Text(
@@ -769,13 +762,13 @@ private fun TimePickerDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            AppTextButton(
                 onClick = onConfirm,
                 shapes = ButtonDefaults.shapes(),
             ) { Text("OK") }
         },
         dismissButton = {
-            TextButton(
+            AppTextButton(
                 onClick = onCancel,
                 shapes = ButtonDefaults.shapes(),
             ) { Text("Cancel") }

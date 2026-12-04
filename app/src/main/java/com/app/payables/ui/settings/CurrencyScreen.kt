@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -32,21 +31,28 @@ import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyScreen(
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
 
     val context = LocalContext.current
     val settingsManager = remember { SettingsManager(context) }
     var searchQuery by remember { mutableStateOf("") }
-    var isSearchActive by remember { mutableStateOf(false) }
+    var isSearchActive by remember { mutableStateOf(value = false) }
     val results = remember(searchQuery) { CurrencyList.search(searchQuery) }
     val selectedCurrencyCode = settingsManager.getDefaultCurrency()
     val listState = rememberLazyListState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(lazyListState = listState)
+    rememberTitleMagnetEffect(
+        lazyListState = listState,
+        enabled = !isSearchActive,
+    )
+    val titleFlingBehavior = rememberTitleFlingBehavior(
+        lazyListState = listState,
+        enabled = !isSearchActive,
+    )
     val scrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     BackHandler(enabled = isSearchActive) {
@@ -54,13 +60,13 @@ fun CurrencyScreen(
         searchQuery = ""
     }
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     AppTopBarScaffold(
         scrollBehavior = scrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Currency",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
+                forceTitleVisible = isSearchActive,
                 scrollBehavior = scrollBehavior,
                 onBack = onBack,
             )
@@ -70,20 +76,8 @@ fun CurrencyScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md),
+                .padding(horizontal = spacing.md),
         ) {
-            AppHeroTitle(
-                text = "Currency",
-                state = titleState,
-            )
-
-            Text(
-                text = "Set the app default currency",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.section),
-            )
-
             AnimatedContent(
                 targetState = isSearchActive,
                 transitionSpec = { AppTransitions.contentFade() },
@@ -96,6 +90,7 @@ fun CurrencyScreen(
                         onValueChange = { searchQuery = it },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(top = spacing.sm, bottom = spacing.sm)
                             .focusRequester(focusRequester),
                         singleLine = true,
                         shape = CircleShape,
@@ -118,54 +113,74 @@ fun CurrencyScreen(
                         focusRequester.requestFocus()
                     }
                 } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = dims.spacing.cardToHeader),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        SectionHeader()
-                        IconButton(
-                            onClick = { isSearchActive = true },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = "Search")
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(0.dp))
                 }
             }
 
             LazyColumn(
                 state = listState,
+                flingBehavior = titleFlingBehavior,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = dims.spacing.sm,
+                    top = spacing.sm,
                     bottom = appBarScreenBottomPadding(),
                 ),
             ) {
+                if (!isSearchActive) {
+                    item(key = "currency_header") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AppHeroTitle(
+                                text = "Currency",
+                                titleTransitionState = titleTransitionState,
+                            )
 
-            itemsIndexed(results, key = { _, c -> c.code }) { index, currency ->
-                val isFirst = index == 0
-                val isLast = index == results.lastIndex
-                CurrencyRow(
-                    currency = currency,
-                    isSelected = currency.code == selectedCurrencyCode,
-                    onSelect = {
-                        settingsManager.setDefaultCurrency(currency.code)
-                        WidgetUtils.notifyAllWidgetsUpdated(context)
-                        val app = context.applicationContext as? PayablesApplication
-                        app?.applicationScope?.launch {
-                            if (app.currencyExchangeRepository.ensureRatesUpdated(currency.code)) {
-                                WidgetUtils.notifyAllWidgetsUpdated(app)
+                            Text(
+                                text = "Set the app default currency",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = spacing.section),
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = spacing.cardToHeader),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                SectionHeader()
+                                AppIconButton(
+                                    onClick = { isSearchActive = true },
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = "Search")
+                                }
                             }
                         }
-                        onBack()
-                    },
-                    isFirst = isFirst,
-                    isLast = isLast
-                )
-            }
+                    }
+                }
+
+                itemsIndexed(results, key = { _, (code) -> code }) { index, currency ->
+                    val isFirst = index == 0
+                    val isLast = index == results.lastIndex
+                    CurrencyRow(
+                        currency = currency,
+                        isSelected = currency.code == selectedCurrencyCode,
+                        onSelect = {
+                            settingsManager.setDefaultCurrency(currency.code)
+                            WidgetUtils.notifyAllWidgetsUpdated(context)
+                            val app = context.applicationContext as? PayablesApplication
+                            app?.applicationScope?.launch {
+                                if (app.currencyExchangeRepository.ensureRatesUpdated(currency.code)) {
+                                    WidgetUtils.notifyAllWidgetsUpdated(app)
+                                }
+                            }
+                            onBack()
+                        },
+                        isFirst = isFirst,
+                        isLast = isLast,
+                    )
+                }
             }
         }
     }

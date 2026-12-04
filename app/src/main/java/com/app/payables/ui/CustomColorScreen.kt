@@ -37,11 +37,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.text.font.FontWeight
 import coil.compose.AsyncImage
 import android.net.Uri
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomColorScreen(
     onBack: () -> Unit = {},
@@ -53,9 +51,9 @@ fun CustomColorScreen(
     previewAmount: String = "$ 0.00",
     previewBadge: String = "Due Today",
     previewIcon: Uri? = null,
-    showPreview: Boolean = true
+    showPreview: Boolean = true,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
 
     // Initialize HSV state from initialColor
     val initialHsv = remember(initialColor) {
@@ -80,20 +78,21 @@ fun CustomColorScreen(
     }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Custom Color",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
                 actions = {
-                    TextButton(
+                    AppTextButton(
                         onClick = onBack,
                         shapes = ButtonDefaults.shapes(),
                     ) {
@@ -107,12 +106,15 @@ fun CustomColorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
-                .verticalScroll(scrollState)
+                .padding(horizontal = spacing.md)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                ),
         ) {
             AppHeroTitle(
                 text = "Custom Color",
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             Spacer(Modifier.height(24.dp))
@@ -121,7 +123,7 @@ fun CustomColorScreen(
                 Text(
                     text = "Payable Card Preview",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(16.dp))
 
@@ -132,7 +134,7 @@ fun CustomColorScreen(
                     subtitle = previewSubtitle,
                     badge = previewBadge,
                     customIcon = previewIcon,
-                    backgroundColor = color
+                    backgroundColor = color,
                 )
                 
                 Spacer(Modifier.height(48.dp))
@@ -146,19 +148,28 @@ fun CustomColorScreen(
                     .align(Alignment.CenterHorizontally),
                 hue = hue,
                 saturation = sat,
-                onChange = { h, s ->
-                    hue = h
-                    sat = s
-                    onPick(Color.hsv(h, s, value))
-                }
-            )
+            ) { h, s ->
+                hue = h
+                sat = s
+                onPick(Color.hsv(h, s, value))
+            }
 
             Spacer(Modifier.height(32.dp))
             Text("Brightness", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Slider(value = value, onValueChange = {
-                value = it
-                onPick(Color.hsv(hue, sat, it))
-            })
+            val brightnessSliderState = rememberSliderState(value = value)
+            LaunchedEffect(value) {
+                if (brightnessSliderState.value != value) {
+                    brightnessSliderState.value = value
+                }
+            }
+            Slider(
+                state = brightnessSliderState,
+                onValueChange = { newValue ->
+                    brightnessSliderState.value = newValue
+                    value = newValue
+                    onPick(Color.hsv(hue, sat, newValue))
+                },
+            )
 
             Spacer(Modifier.height(24.dp))
 
@@ -168,13 +179,13 @@ fun CustomColorScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .background(color, MaterialTheme.shapes.small)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), MaterialTheme.shapes.small)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), MaterialTheme.shapes.small),
                 )
                 OutlinedTextField(
                     value = hex,
@@ -192,7 +203,7 @@ fun CustomColorScreen(
                     singleLine = true,
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("#RRGGBB or #AARRGGBB") }
+                    placeholder = { Text("#RRGGBB or #AARRGGBB") },
                 )
             }
 
@@ -203,58 +214,56 @@ fun CustomColorScreen(
                 Text(
                     text = "Brand Colors",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(brandColors) { brandColor ->
                         ColorSwatch(
                             color = brandColor,
                             isSelected = color == brandColor,
-                            onClick = {
-                                val hsv = FloatArray(3)
-                                android.graphics.Color.colorToHSV(brandColor.toArgb(), hsv)
-                                hue = hsv[0]
-                                sat = hsv[1]
-                                value = hsv[2]
-                                onPick(brandColor)
-                            }
-                        )
+                        ) {
+                            val hsv = FloatArray(3)
+                            android.graphics.Color.colorToHSV(brandColor.toArgb(), hsv)
+                            hue = hsv[0]
+                            sat = hsv[1]
+                            value = hsv[2]
+                            onPick(brandColor)
+                        }
                     }
                 }
-                Spacer(Modifier.height(dims.spacing.section))
+                Spacer(Modifier.height(spacing.section))
             }
 
             // Preset Colors section - at bottom
             Text(
                 text = "Preset Colors",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(8.dp))
             val presetColors = DefaultColorPickerPresets
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(presetColors) { presetColor ->
                     ColorSwatch(
                         color = presetColor,
                         isSelected = color == presetColor,
-                        onClick = {
-                            val hsv = FloatArray(3)
-                            android.graphics.Color.colorToHSV(presetColor.toArgb(), hsv)
-                            hue = hsv[0]
-                            sat = hsv[1]
-                            value = hsv[2]
-                            onPick(presetColor)
-                        }
-                    )
+                    ) {
+                        val hsv = FloatArray(3)
+                        android.graphics.Color.colorToHSV(presetColor.toArgb(), hsv)
+                        hue = hsv[0]
+                        sat = hsv[1]
+                        value = hsv[2]
+                        onPick(presetColor)
+                    }
                 }
             }
 
-            Spacer(Modifier.height(dims.spacing.section))
+            Spacer(Modifier.height(spacing.section))
 
             // Ensure content scrolls cleanly to edge
             Spacer(Modifier.height(appBarScreenBottomPadding()))
@@ -267,7 +276,7 @@ private fun HSVWheel(
     modifier: Modifier,
     hue: Float,
     saturation: Float,
-    onChange: (Float, Float) -> Unit
+    onChange: (Float, Float) -> Unit,
 ) {
     Canvas(
         modifier = modifier
@@ -286,7 +295,7 @@ private fun HSVWheel(
                     val (h, s) = pointToHS(change.position, center, radius)
                     onChange(h, s)
                 }
-            }
+            },
     ) {
         val radius = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -295,26 +304,26 @@ private fun HSVWheel(
         drawCircle(
             brush = Brush.sweepGradient(
                 0f to Color.hsv(0f, 1f, 1f),
-                1f / 6f to Color.hsv(60f, 1f, 1f),
-                2f / 6f to Color.hsv(120f, 1f, 1f),
-                3f / 6f to Color.hsv(180f, 1f, 1f),
-                4f / 6f to Color.hsv(240f, 1f, 1f),
-                5f / 6f to Color.hsv(300f, 1f, 1f),
-                1f to Color.hsv(360f, 1f, 1f)
+                (1f / 6f) to Color.hsv(60f, 1f, 1f),
+                (2f / 6f) to Color.hsv(120f, 1f, 1f),
+                (3f / 6f) to Color.hsv(180f, 1f, 1f),
+                (4f / 6f) to Color.hsv(240f, 1f, 1f),
+                (5f / 6f) to Color.hsv(300f, 1f, 1f),
+                1f to Color.hsv(360f, 1f, 1f),
             ),
             radius = radius,
-            center = center
+            center = center,
         )
         // Desaturate towards center (white overlay)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(Color.White, Color.Transparent),
                 center = center,
-                radius = radius
+                radius = radius,
             ),
             radius = radius,
             center = center,
-            blendMode = BlendMode.SrcOver
+            blendMode = BlendMode.SrcOver,
         )
         // Thumb
         val thumb = hsToPoint(hue, saturation, center, radius)
@@ -337,8 +346,8 @@ private fun hsToPoint(h: Float, s: Float, center: Offset, radius: Float): Offset
     val rad = Math.toRadians(h.toDouble()).toFloat()
     val r = s * radius
     return Offset(
-        x = center.x + r * kotlin.math.cos(rad),
-        y = center.y + r * kotlin.math.sin(rad)
+        x = center.x + (r * kotlin.math.cos(rad)),
+        y = center.y + (r * kotlin.math.sin(rad)),
     )
 }
 
@@ -353,7 +362,7 @@ private fun colorToHexNoAlpha(color: Color): String {
 private fun ColorSwatch(
     color: Color,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val borderColor = if (isSelected) {
         MaterialTheme.colorScheme.primary
@@ -367,7 +376,7 @@ private fun ColorSwatch(
             .clickable(onClick = onClick),
         shape = CircleShape,
         color = color,
-        border = BorderStroke(width = if (isSelected) 3.dp else 1.dp, color = borderColor)
+        border = BorderStroke(width = if (isSelected) 3.dp else 1.dp, color = borderColor),
     ) {
         // Empty content - just the colored surface
     }
@@ -402,24 +411,37 @@ private fun HeaderCard(
     subtitle: String,
     badge: String,
     customIcon: Uri? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp)
+    backgroundColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
 ) {
     // Calculate if the background is bright or dark to determine text color
-    val contrast = contrastColorsFor(backgroundColor)
-    val textColor = contrast.primary
-    val secondaryTextColor = contrast.secondary
-    val iconTint = contrast.secondary
-    val dims = LocalAppDimensions.current
-    val dashboardTheme = LocalDashboardTheme.current
+    val (textColor, secondaryTextColor) = contrastColorsFor(backgroundColor)
+    val (spacing, _, iconSizes, cardDimensions) = LocalAppDimensions.current
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
+    val cardShape = RoundedCornerShape(LocalDashboardTheme.current.groupTopCornerRadius)
     Card(
         modifier = Modifier
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(dashboardTheme.groupTopCornerRadius),
+            .fillMaxWidth()
+            .then(
+                if (useFrostedGlass) {
+                    Modifier.frostedGlassCard(
+                        shape = cardShape,
+                        customTintColor = backgroundColor,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        shape = cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = backgroundColor
-        )
+            containerColor = if (useFrostedGlass) Color.Transparent else backgroundColor,
+        ),
+        elevation = if (useFrostedGlass) {
+            zeroCardElevation()
+        } else {
+            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+        },
     ) {
-        Column(modifier = Modifier.padding(dims.spacing.card)) {
+        Column(modifier = Modifier.padding(spacing.card)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Icon aligned to center of content
                 if (customIcon != null) {
@@ -429,7 +451,7 @@ private fun HeaderCard(
                         model = imageModel,
                         contentDescription = "Brand Logo",
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        onError = {
+                        onError = { (_) ->
                             val currentModel = imageModel.toString()
                             if (currentModel.contains("/symbol")) {
                                 imageModel = currentModel.replace("/symbol", "/icon")
@@ -438,15 +460,15 @@ private fun HeaderCard(
                             }
                         },
                         modifier = Modifier
-                            .height(dims.iconSizes.heroBadgeContainer)
+                            .height(iconSizes.heroBadgeContainer)
                             .widthIn(min = 40.dp, max = 120.dp)
-                            .wrapContentWidth()
+                            .wrapContentWidth(),
                     )
                 } else {
                     // Default icon with background container
                     AppIconBadge(
                         backgroundColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                        size = dims.iconSizes.heroBadgeContainer,
+                        size = iconSizes.heroBadgeContainer,
                     ) {
                         Icon(Icons.Filled.Dashboard, contentDescription = null)
                     }
@@ -465,7 +487,7 @@ private fun HeaderCard(
 
                     // Badge row
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Event, contentDescription = null, tint = iconTint)
+                        Icon(Icons.Filled.Event, contentDescription = null, tint = secondaryTextColor)
                         Spacer(Modifier.width(8.dp))
                         Text(badge, style = MaterialTheme.typography.bodyMedium, color = secondaryTextColor)
                     }
@@ -475,7 +497,7 @@ private fun HeaderCard(
                 Box(
                     modifier = Modifier
                         .background(textColor.copy(alpha = 0.16f), MaterialTheme.shapes.medium)
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) { Text(amountLabel, style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(), color = textColor) }
             }
         }

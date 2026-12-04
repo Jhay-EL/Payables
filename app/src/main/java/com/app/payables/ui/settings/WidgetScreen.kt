@@ -1,10 +1,19 @@
 package com.app.payables.ui.settings
 
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
@@ -23,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,14 +43,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.PayablesApplication
 import com.app.payables.data.ExchangeRate
@@ -58,10 +67,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.time.Duration.Companion.milliseconds
 
 private enum class WidgetSize { FourByTwo, TwoByTwo, TwoByOne }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetScreen(
     onBack: () -> Unit = {},
@@ -70,10 +79,22 @@ fun WidgetScreen(
     backgroundColor: Color? = null,
     onBackgroundColorChange: ((Color?) -> Unit)? = null,
     textColor: Color? = null,
-    onTextColorChange: ((Color?) -> Unit)? = null
+    onTextColorChange: ((Color?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+    var hasUnrestrictedBackground by remember { mutableStateOf(isWidgetBackgroundUnrestricted(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUnrestrictedBackground = isWidgetBackgroundUnrestricted(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val app = context.applicationContext as PayablesApplication
     val settingsManager = app.settingsManager
     val repository = app.payableRepository
@@ -86,7 +107,7 @@ fun WidgetScreen(
     val mainCurrency = remember { settingsManager.getDefaultCurrency() }
 
     val categoryColorsMap: Map<String, Color> by remember(categories) {
-        derivedStateOf { categories.associate { it.name to it.color } }
+        derivedStateOf { categories.associateBy(keySelector = { (name) -> name }) { (_, _, color) -> color } }
     }
 
     LaunchedEffect(mainCurrency) {
@@ -95,10 +116,10 @@ fun WidgetScreen(
 
     val exchangeRates by currencyExchangeRepository.getAllRates().collectAsState(initial = emptyList())
     val exchangeRatesMap: Map<String, ExchangeRate> by remember(exchangeRates) {
-        derivedStateOf { exchangeRates.associateBy { it.currencyCode } }
+        derivedStateOf { exchangeRates.associateBy { (currencyCode) -> currencyCode } }
     }
 
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
 
     val defaultBgColor = MaterialTheme.colorScheme.primaryContainer
     val defaultTextColor = MaterialTheme.colorScheme.onSurface
@@ -112,7 +133,7 @@ fun WidgetScreen(
                 storedColorToComposeColor(settingsManager.getWidgetBackgroundColor())
             } else {
                 defaultBgColor
-            }
+            },
         )
     }
     var textColorLocal by remember {
@@ -121,7 +142,7 @@ fun WidgetScreen(
                 storedColorToComposeColor(settingsManager.getWidgetTextColor())
             } else {
                 defaultTextColor
-            }
+            },
         )
     }
     var transparency by remember { mutableFloatStateOf(settingsManager.getWidgetTransparency()) }
@@ -132,9 +153,9 @@ fun WidgetScreen(
     var showPayablesCount by remember { mutableStateOf(settingsManager.getWidgetShowCount()) }
 
     var updateTick by remember { mutableIntStateOf(0) }
-    var pendingBroadcast by remember { mutableStateOf(false) }
-    var pendingTransparencySave by remember { mutableStateOf(false) }
-    var pendingBlurSave by remember { mutableStateOf(false) }
+    var pendingBroadcast by remember { mutableStateOf(value = false) }
+    var pendingTransparencySave by remember { mutableStateOf(value = false) }
+    var pendingBlurSave by remember { mutableStateOf(value = false) }
 
     fun flushPendingSliderSaves() {
         if (pendingTransparencySave) {
@@ -156,7 +177,7 @@ fun WidgetScreen(
     LaunchedEffect(backgroundColor) {
         if (backgroundColor != null) {
             val newArgb = composeColorToStoredArgb(backgroundColor)
-            if (!settingsManager.hasWidgetBackgroundColor() || settingsManager.getWidgetBackgroundColor() != newArgb) {
+            if (!settingsManager.hasWidgetBackgroundColor() || (settingsManager.getWidgetBackgroundColor() != newArgb)) {
                 settingsManager.setWidgetBackgroundColor(newArgb)
                 hasCustomBgColor = true
                 scheduleWidgetUpdate()
@@ -167,7 +188,7 @@ fun WidgetScreen(
     LaunchedEffect(textColor) {
         if (textColor != null) {
             val newArgb = composeColorToStoredArgb(textColor)
-            if (!settingsManager.hasWidgetTextColor() || settingsManager.getWidgetTextColor() != newArgb) {
+            if (!settingsManager.hasWidgetTextColor() || (settingsManager.getWidgetTextColor() != newArgb)) {
                 settingsManager.setWidgetTextColor(newArgb)
                 hasCustomTextColor = true
                 scheduleWidgetUpdate()
@@ -178,7 +199,7 @@ fun WidgetScreen(
     // Debounce slider persistence and widget refresh broadcasts
     LaunchedEffect(updateTick) {
         if (updateTick > 0) {
-            delay(500)
+            delay(500.milliseconds)
             flushPendingSliderSaves()
             pendingBroadcast = false
             WidgetUtils.notifyAllWidgetsUpdated(app)
@@ -198,8 +219,10 @@ fun WidgetScreen(
 
     // Widget size selector (affects preview aspect ratio and width)
     var widgetSize by remember { mutableStateOf(WidgetSize.FourByTwo) }
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val maxContentWidth = screenWidth - (dims.spacing.md * 2)
+    val density = LocalDensity.current
+    val windowInfo = LocalWindowInfo.current
+    val screenWidth = with(density) { windowInfo.containerSize.width.toDp() }
+    val maxContentWidth = screenWidth - (spacing.md * 2)
     val sharedHeight = maxContentWidth / 2f
 
     // Controlled vs uncustomized theme-default vs locally chosen color
@@ -223,9 +246,9 @@ fun WidgetScreen(
 
     val hasAnyCustomization = hasCustomBgColor ||
         hasCustomTextColor ||
-        transparency != 0.15f ||
-        backgroundBlur != 0f ||
-        customBackground != null ||
+        (transparency != 0.15f) ||
+        (backgroundBlur != 0f) ||
+        (customBackground != null) ||
         !showTomorrow ||
         !showUpcoming ||
         !showPayablesCount
@@ -253,20 +276,21 @@ fun WidgetScreen(
     }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = "Widget Settings",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
                 actions = {
-                    TextButton(
+                    AppTextButton(
                         onClick = { resetToDefaults() },
                         shapes = ButtonDefaults.shapes(),
                         enabled = hasAnyCustomization,
@@ -278,10 +302,10 @@ fun WidgetScreen(
         },
     ) { paddingValues ->
         val contentPadding = PaddingValues(
-            start = dims.spacing.md,
-            end = dims.spacing.md,
+            start = spacing.md,
+            end = spacing.md,
             top = 0.dp,
-            bottom = 0.dp
+            bottom = 0.dp,
         )
 
         Column(
@@ -289,11 +313,14 @@ fun WidgetScreen(
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
                 .padding(contentPadding)
-                .verticalScroll(scrollState)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                ),
         ) {
             AppHeroTitle(
                 text = "Widget Settings",
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -309,7 +336,7 @@ fun WidgetScreen(
                                     fadeOut(animationSpec = tween(durationMillis = 160))
                             )
                         ).using(SizeTransform(clip = false))
-                    }
+                    },
                 ) { size ->
                     val aspect = when (size) {
                         WidgetSize.FourByTwo -> 2f
@@ -337,12 +364,12 @@ fun WidgetScreen(
                         payables = payables,
                         mainCurrency = mainCurrency,
                         exchangeRatesMap = exchangeRatesMap,
-                        categoryColorsMap = categoryColorsMap
+                        categoryColorsMap = categoryColorsMap,
                     )
                 }
             }
 
-            Spacer(Modifier.height(dims.spacing.md))
+            Spacer(Modifier.height(spacing.md))
 
             // Widget size connected button group
             AppConnectedButtonGroup(
@@ -356,10 +383,19 @@ fun WidgetScreen(
                         WidgetSize.TwoByOne -> "2×1"
                     }
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(Modifier.height(dims.spacing.section))
+            Spacer(Modifier.height(spacing.section))
+
+            if (!hasUnrestrictedBackground) {
+                SystemNotificationWarningCard(
+                    title = "Keep widget active when closed",
+                    message = "Battery optimization or sleeping-app limits are active. Allow unrestricted background activity so your widget stays active after closing the app.",
+                    actionLabel = "Allow Unrestricted",
+                ) { openUnrestrictedBatterySettings(context) }
+                Spacer(Modifier.height(spacing.section))
+            }
 
             // Customization
             SectionHeader(text = "Customization")
@@ -367,7 +403,7 @@ fun WidgetScreen(
                 CustomizationCard(
                     title = "Custom background image",
                     isFirst = true,
-                    isLast = false
+                    isLast = false,
                 ) {
                     val imageContext = LocalContext.current
                     val contentResolver = imageContext.contentResolver
@@ -379,7 +415,7 @@ fun WidgetScreen(
                             try {
                                 contentResolver.takePersistableUriPermission(
                                     uri,
-                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
                                 )
                                 hasPersistableGrant = true
                             } catch (_: SecurityException) {
@@ -389,13 +425,13 @@ fun WidgetScreen(
                                 val copiedUri = withContext(Dispatchers.IO) {
                                     val destFile = File(
                                         imageContext.filesDir,
-                                        "widget_bg_${System.currentTimeMillis()}.img"
+                                        "widget_bg_${System.currentTimeMillis()}.img",
                                     )
                                     val copied = try {
                                         contentResolver.openInputStream(uri)?.use { input ->
                                             destFile.outputStream().use { output -> input.copyTo(output) }
                                         }
-                                        destFile.exists() && destFile.length() > 0L
+                                        destFile.exists() && (destFile.length() > 0L)
                                     } catch (_: Exception) {
                                         destFile.delete()
                                         false
@@ -403,7 +439,7 @@ fun WidgetScreen(
                                     if (copied) {
                                         deleteWidgetBackgroundFiles(
                                             imageContext.filesDir,
-                                            excludeName = destFile.name
+                                            excludeName = destFile.name,
                                         )
                                         Uri.fromFile(destFile).toString()
                                     } else if (hasPersistableGrant) {
@@ -420,7 +456,7 @@ fun WidgetScreen(
                                     Toast.makeText(
                                         imageContext,
                                         "Unable to load selected image",
-                                        Toast.LENGTH_SHORT
+                                        Toast.LENGTH_SHORT,
                                     ).show()
                                 }
                             }
@@ -428,14 +464,14 @@ fun WidgetScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
+                        AppButton(
                             onClick = {
                                 imagePicker.launch(arrayOf("image/*"))
                             },
                             shapes = ButtonDefaults.shapes(),
                         ) { Text(if (customBackground != null) "Change image" else "Choose image") }
                         if (customBackground != null) {
-                            Button(
+                            AppButton(
                                 onClick = {
                                     deleteWidgetBackgroundFiles(imageContext.filesDir)
                                     customBackground = null
@@ -445,8 +481,8 @@ fun WidgetScreen(
                                 shapes = ButtonDefaults.shapes(),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                )
+                                    contentColor = MaterialTheme.colorScheme.onError,
+                                ),
                             ) { Text("Remove image") }
                         }
                     }
@@ -455,38 +491,56 @@ fun WidgetScreen(
                 CustomizationCard(
                     title = "Background blur",
                     isFirst = false,
-                    isLast = false
+                    isLast = false,
                 ) {
-                    Slider(
+                    val blurSliderState = rememberSliderState(
                         value = backgroundBlur,
+                        trackRange = 0f..25f,
+                    )
+                    LaunchedEffect(backgroundBlur) {
+                        if (blurSliderState.value != backgroundBlur) {
+                            blurSliderState.value = backgroundBlur
+                        }
+                    }
+                    Slider(
+                        state = blurSliderState,
                         onValueChange = {
+                            blurSliderState.value = it
                             backgroundBlur = it
                             pendingBlurSave = true
                             scheduleWidgetUpdate()
                         },
-                        valueRange = 0f..25f
                     )
                 }
 
                 CustomizationCard(
                     title = "Transparency",
                     isFirst = false,
-                    isLast = false
+                    isLast = false,
                 ) {
-                    Slider(
+                    val transparencySliderState = rememberSliderState(
                         value = transparency,
+                    )
+                    LaunchedEffect(transparency) {
+                        if (transparencySliderState.value != transparency) {
+                            transparencySliderState.value = transparency
+                        }
+                    }
+                    Slider(
+                        state = transparencySliderState,
                         onValueChange = {
+                            transparencySliderState.value = it
                             transparency = it
                             pendingTransparencySave = true
                             scheduleWidgetUpdate()
-                        }
+                        },
                     )
                 }
 
                 CustomizationCard(
                     title = "Background color",
                     isFirst = false,
-                    isLast = false
+                    isLast = false,
                 ) {
                     ColorSwatchesRow(
                         options = listOf(
@@ -494,18 +548,17 @@ fun WidgetScreen(
                             MaterialTheme.colorScheme.surfaceContainer,
                             MaterialTheme.colorScheme.primaryContainer,
                             MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.colorScheme.tertiaryContainer
+                            MaterialTheme.colorScheme.tertiaryContainer,
                         ),
                         selected = currentBackgroundColor,
                         onSelect = { setBackgroundColor(it) },
-                        onOpenCustom = { onOpenCustomColor(currentBackgroundColor) }
-                    )
+                    ) { onOpenCustomColor(currentBackgroundColor) }
                 }
 
                 CustomizationCard(
                     title = "Text color",
                     isFirst = false,
-                    isLast = true
+                    isLast = true,
                 ) {
                     ColorSwatchesRow(
                         options = listOf(
@@ -513,33 +566,32 @@ fun WidgetScreen(
                             MaterialTheme.colorScheme.primary,
                             MaterialTheme.colorScheme.secondary,
                             MaterialTheme.colorScheme.tertiary,
-                            MaterialTheme.colorScheme.inversePrimary
+                            MaterialTheme.colorScheme.inversePrimary,
                         ),
                         selected = currentTextColor,
                         onSelect = { setTextColor(it) },
-                        onOpenCustom = { onOpenCustomTextColor(currentTextColor) }
-                    )
+                    ) { onOpenCustomTextColor(currentTextColor) }
                 }
             }
 
-            Spacer(Modifier.height(dims.spacing.section))
+            Spacer(Modifier.height(spacing.section))
 
             // Options
             SectionHeader(text = "Options")
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader)
+                modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Info,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Changes in this section apply only to the 4×2 widget.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Column {
@@ -553,7 +605,6 @@ fun WidgetScreen(
                         scheduleWidgetUpdate()
                     },
                     isFirst = true,
-                    isLast = false
                 )
                 OptionToggleCard(
                     title = "Show Upcoming",
@@ -565,7 +616,6 @@ fun WidgetScreen(
                         scheduleWidgetUpdate()
                     },
                     isFirst = false,
-                    isLast = false
                 )
                 OptionToggleCard(
                     title = "Show Payables Count",
@@ -577,8 +627,10 @@ fun WidgetScreen(
                         scheduleWidgetUpdate()
                     },
                     isFirst = false,
-                    isLast = true
                 )
+                BackgroundActivityStatusCard(
+                    isUnrestricted = hasUnrestrictedBackground,
+                ) { openUnrestrictedBatterySettings(context) }
             }
 
             // Bottom edge-to-edge clearance
@@ -593,13 +645,12 @@ private fun SectionHeader(text: String) {
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomizationCard(
     title: String,
     isFirst: Boolean,
     isLast: Boolean,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     AppGroupedStaticCard(
         isFirst = isFirst,
@@ -618,9 +669,9 @@ private fun ColorSwatchesRow(
     options: List<Color>,
     selected: Color,
     onSelect: (Color) -> Unit,
-    onOpenCustom: (() -> Unit)? = null
+    onOpenCustom: (() -> Unit)? = null,
 ) {
-    val dims = LocalAppDimensions.current
+    val (_, radii, _, cardDimensions) = LocalAppDimensions.current
     val selectedArgb = composeColorToStoredArgb(selected)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         options.forEach { option ->
@@ -631,25 +682,25 @@ private fun ColorSwatchesRow(
             }
             Box(
                 modifier = Modifier
-                .size(dims.cardDimensions.swatchSize)
-                .background(option, RoundedCornerShape(dims.radii.swatch))
-                .border(width = 2.dp, color = border, shape = RoundedCornerShape(dims.radii.swatch))
-                .clickable { onSelect(option) },
+                    .size(cardDimensions.swatchSize)
+                    .background(option, RoundedCornerShape(radii.swatch))
+                    .border(width = 2.dp, color = border, shape = RoundedCornerShape(radii.swatch))
+                    .clickable { onSelect(option) },
             )
         }
         if (onOpenCustom != null) {
             // Custom color button
             Box(
                 modifier = Modifier
-                .size(dims.cardDimensions.swatchSize)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(dims.radii.swatch))
-                .border(
-                    width = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(dims.radii.swatch)
-                )
-                .clickable { onOpenCustom() },
-                contentAlignment = Alignment.Center
+                    .size(cardDimensions.swatchSize)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(radii.swatch))
+                    .border(
+                        width = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(radii.swatch),
+                    )
+                    .clickable { onOpenCustom() },
+                contentAlignment = Alignment.Center,
             ) {
                 Text("+", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
             }
@@ -657,7 +708,6 @@ private fun ColorSwatchesRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OptionToggleCard(
     title: String,
@@ -665,33 +715,32 @@ private fun OptionToggleCard(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     isFirst: Boolean,
-    isLast: Boolean
 ) {
     val interaction = remember { MutableInteractionSource() }
     AppGroupedCard(
         onClick = { onCheckedChange(!checked) },
         isFirst = isFirst,
-        isLast = isLast,
+        isLast = false,
         interactionSource = interaction,
     ) {
         Row(
             modifier = Modifier
-            .fillMaxWidth()
-            .padding(LocalAppDimensions.current.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxWidth()
+                .padding(LocalAppDimensions.current.spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (subtitle != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -715,7 +764,7 @@ private fun WidgetLivePreview(
     payables: List<Payable> = emptyList(),
     mainCurrency: String = "EUR",
     exchangeRatesMap: Map<String, ExchangeRate> = emptyMap(),
-    categoryColorsMap: Map<String, Color> = emptyMap()
+    categoryColorsMap: Map<String, Color> = emptyMap(),
 ) {
     val innerShape = RoundedCornerShape(LocalAppDimensions.current.radii.groupOuter)
     val today = LocalDate.now()
@@ -724,7 +773,7 @@ private fun WidgetLivePreview(
         modifier = modifier
             .aspectRatio(aspectRatio)
             .clip(innerShape)
-            .then(if (backgroundImageUri == null) Modifier.background(cardColor) else Modifier)
+            .then(if (backgroundImageUri == null) Modifier.background(cardColor) else Modifier),
     ) {
         // Full-bleed background image if provided
         if (backgroundImageUri != null) {
@@ -734,7 +783,7 @@ private fun WidgetLivePreview(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .blur(backgroundBlur.dp, BlurredEdgeTreatment.Rectangle)
+                    .blur(backgroundBlur.dp, BlurredEdgeTreatment.Rectangle),
             )
             // Dim overlay using cardColor alpha
             Box(modifier = Modifier.matchParentSize().background(cardColor))
@@ -744,59 +793,59 @@ private fun WidgetLivePreview(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(16.dp),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             when (widgetSize) {
                 WidgetSize.FourByTwo -> {
-                    val summary = WidgetUtils.buildFourByTwoSummary(
+                    val (formattedAmount, primaryLabel, count, countLabel, upcomingPayables) = WidgetUtils.buildFourByTwoSummary(
                         payables = payables,
                         mainCurrency = mainCurrency,
                         ratesByCode = exchangeRatesMap,
                         showTomorrow = showTomorrow,
-                        today = today
+                        today = today,
                     )
-                    val visibleUpcoming = summary.upcomingPayables.take(5)
+                    val visibleUpcoming = upcomingPayables.take(5)
 
                     Row(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         // Left Column: Amount at top, Count at bottom
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column {
                                 Text(
-                                    text = summary.formattedAmount,
+                                    text = formattedAmount,
                                     color = textColor,
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = summary.primaryLabel,
+                                    text = primaryLabel,
                                     color = textColor.copy(alpha = 0.8f),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
 
                             Column(modifier = Modifier.alpha(if (showPayablesCount) 1f else 0f)) {
                                 Text(
-                                    text = "${summary.count}",
+                                    text = count.toString(),
                                     color = textColor,
                                     style = MaterialTheme.typography.headlineLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = summary.countLabel,
+                                    text = countLabel,
                                     color = textColor.copy(alpha = 0.8f),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
                         }
@@ -809,7 +858,7 @@ private fun WidgetLivePreview(
                                 modifier = Modifier
                                     .weight(1.4f)
                                     .fillMaxHeight(),
-                                verticalArrangement = Arrangement.Top
+                                verticalArrangement = Arrangement.Top,
                             ) {
                                 visibleUpcoming.forEachIndexed { index, (payable, dueDate) ->
                                     val daysUntil = ChronoUnit.DAYS.between(today, dueDate)
@@ -820,12 +869,12 @@ private fun WidgetLivePreview(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .size(8.dp)
-                                                .background(categoryColor, RoundedCornerShape(4.dp))
+                                                .background(categoryColor, RoundedCornerShape(4.dp)),
                                         )
 
                                         Spacer(Modifier.width(8.dp))
@@ -837,7 +886,7 @@ private fun WidgetLivePreview(
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f),
                                         )
 
                                         Spacer(Modifier.width(8.dp))
@@ -845,7 +894,7 @@ private fun WidgetLivePreview(
                                         Text(
                                             text = WidgetUtils.formatDueText(daysUntil),
                                             color = textColor.copy(alpha = 0.5f),
-                                            style = MaterialTheme.typography.bodySmall
+                                            style = MaterialTheme.typography.bodySmall,
                                         )
                                     }
 
@@ -856,8 +905,8 @@ private fun WidgetLivePreview(
                                                 .height(1.dp)
                                                 .background(
                                                     textColor.copy(alpha = 0.15f),
-                                                    RoundedCornerShape(0.5.dp)
-                                                )
+                                                    RoundedCornerShape(0.5.dp),
+                                                ),
                                         )
                                     }
                                 }
@@ -866,7 +915,7 @@ private fun WidgetLivePreview(
                                     Text(
                                         text = "No upcoming payables",
                                         color = textColor.copy(alpha = 0.8f),
-                                        style = MaterialTheme.typography.bodyMedium
+                                        style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }
                             }
@@ -875,46 +924,46 @@ private fun WidgetLivePreview(
                 }
 
                 WidgetSize.TwoByTwo -> {
-                    val summary = WidgetUtils.buildNextDueSummary(
+                    val (payable, _, daysUntil, formattedAmount) = WidgetUtils.buildNextDueSummary(
                         payables = payables,
                         mainCurrency = mainCurrency,
                         ratesByCode = exchangeRatesMap,
-                        today = today
+                        today = today,
                     )
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         Text(
-                            text = summary.formattedAmount,
+                            text = formattedAmount,
                             color = textColor,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.TopEnd)
+                            modifier = Modifier.align(Alignment.TopEnd),
                         )
 
                         Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                            if (summary.payable != null && summary.daysUntil != null) {
+                            if ((payable != null) && (daysUntil != null)) {
                                 Text(
-                                    text = summary.payable.title,
+                                    text = payable.title,
                                     color = textColor,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = WidgetUtils.formatDueText(summary.daysUntil, capitalizeUnit = true),
+                                    text = WidgetUtils.formatDueText(daysUntil, capitalizeUnit = true),
                                     color = textColor.copy(alpha = 0.8f),
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
                                 )
                             } else {
                                 Text(
                                     text = "No Payables",
                                     color = textColor,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
                         }
@@ -922,19 +971,19 @@ private fun WidgetLivePreview(
                 }
 
                 WidgetSize.TwoByOne -> {
-                    val summary = WidgetUtils.buildNextDueSummary(
+                    val (payable, _, daysUntil, formattedAmount) = WidgetUtils.buildNextDueSummary(
                         payables = payables,
                         mainCurrency = mainCurrency,
                         ratesByCode = exchangeRatesMap,
-                        today = today
+                        today = today,
                     )
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        val label = if (summary.payable != null && summary.daysUntil != null) {
-                            WidgetUtils.formatDueText(summary.daysUntil, withDuePrefix = true)
+                        val label = if ((payable != null) && (daysUntil != null)) {
+                            WidgetUtils.formatDueText(daysUntil, withDuePrefix = true)
                         } else {
                             "No Payables"
                         }
@@ -942,16 +991,16 @@ private fun WidgetLivePreview(
                             text = label,
                             color = textColor.copy(alpha = 0.8f),
                             fontWeight = FontWeight.Medium,
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelLarge,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = summary.formattedAmount,
+                            text = formattedAmount,
                             color = textColor,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -962,8 +1011,77 @@ private fun WidgetLivePreview(
 
 private fun deleteWidgetBackgroundFiles(filesDir: File, excludeName: String? = null) {
     filesDir.listFiles { f ->
-        f.name.startsWith("widget_bg_") && f.name != excludeName
+        f.name.startsWith("widget_bg_") && (f.name != excludeName)
     }?.forEach { it.delete() }
+}
+
+private fun isWidgetBackgroundUnrestricted(context: Context): Boolean {
+    return try {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val ignoringBatteryOpts = powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val bgRestricted = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) &&
+            (activityManager?.isBackgroundRestricted == true)
+        ignoringBatteryOpts && !bgRestricted
+    } catch (_: Exception) {
+        true
+    }
+}
+
+@SuppressLint("BatteryLife")
+private fun openUnrestrictedBatterySettings(context: Context) {
+    val packageUri = "package:${context.packageName}".toUri()
+    val intents = listOf(
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri),
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+    )
+    for (candidate in intents) {
+        try {
+            context.startActivity(candidate)
+            return
+        } catch (_: Exception) {
+            // Try next fallback settings target
+        }
+    }
+    try {
+        openAppDetailsSettings(context)
+    } catch (_: Exception) {
+        // Ignore if no Settings handler exists
+    }
+}
+
+@Composable
+private fun BackgroundActivityStatusCard(
+    isUnrestricted: Boolean,
+    onClick: () -> Unit,
+) {
+    AppGroupedCard(
+        onClick = onClick,
+        isFirst = false,
+        isLast = true,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LocalAppDimensions.current.spacing.card),
+        ) {
+            Text(
+                text = "Background activity",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (isUnrestricted) {
+                    "Unrestricted — widget stays active even when app is closed"
+                } else {
+                    "Optimized or restricted — tap to allow unrestricted background access"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Preview(showBackground = true, heightDp = 1500)
@@ -972,22 +1090,22 @@ private fun WidgetScreenPreview() {
     AppTheme(darkTheme = true, useDynamicColor = false) {
         // Preview with mock data - can't use real PayablesApplication in preview
         val mockPayables = listOf(
-            com.app.payables.data.Payable.create(
+            Payable.create(
                 id = "preview-1",
                 title = "Netflix",
                 amount = "15.99",
-                billingDate = java.time.LocalDate.now().plusDays(1),
+                billingDate = LocalDate.now().plusDays(1),
                 currency = "EUR",
-                billingCycle = "Monthly"
+                billingCycle = "Monthly",
             ),
-            com.app.payables.data.Payable.create(
+            Payable.create(
                 id = "preview-2",
                 title = "Spotify",
                 amount = "9.99",
-                billingDate = java.time.LocalDate.now().plusDays(3),
+                billingDate = LocalDate.now().plusDays(3),
                 currency = "EUR",
-                billingCycle = "Monthly"
-            )
+                billingCycle = "Monthly",
+            ),
         )
         WidgetLivePreviewStandalone(
             payables = mockPayables,
@@ -997,14 +1115,14 @@ private fun WidgetScreenPreview() {
             showTomorrow = true,
             showUpcoming = true,
             showPayablesCount = true,
-            mainCurrency = "EUR"
+            mainCurrency = "EUR",
         )
     }
 }
 
 @Composable
 private fun WidgetLivePreviewStandalone(
-    payables: List<com.app.payables.data.Payable>,
+    payables: List<Payable>,
     widgetSize: WidgetSize,
     textColor: Color,
     cardColor: Color,
@@ -1012,7 +1130,7 @@ private fun WidgetLivePreviewStandalone(
     showUpcoming: Boolean,
     showPayablesCount: Boolean,
     mainCurrency: String = "EUR",
-    categoryColorsMap: Map<String, Color> = emptyMap()
+    categoryColorsMap: Map<String, Color> = emptyMap(),
 ) {
     WidgetLivePreview(
         modifier = Modifier.width(300.dp),
@@ -1029,6 +1147,6 @@ private fun WidgetLivePreviewStandalone(
         showPayablesCount = showPayablesCount,
         payables = payables,
         mainCurrency = mainCurrency,
-        categoryColorsMap = categoryColorsMap
+        categoryColorsMap = categoryColorsMap,
     )
 }

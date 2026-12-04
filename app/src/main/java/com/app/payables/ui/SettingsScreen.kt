@@ -9,16 +9,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.app.payables.theme.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit = {},
@@ -29,14 +26,13 @@ fun SettingsScreen(
     onOpenBackup: () -> Unit = {},
     onOpenRestore: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
-    onOpenEraseData: () -> Unit = {}
+    onOpenEraseData: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val listState = rememberLazyListState()
-    val isScrolledPastTitle by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 }
-    }
-    val titleState = rememberCollapsingTitleState(isScrolledPastTitle = isScrolledPastTitle)
+    val titleTransitionState = rememberTitleTransitionState(lazyListState = listState)
+    rememberTitleMagnetEffect(lazyListState = listState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(lazyListState = listState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     AppTopBarScaffold(
@@ -44,16 +40,16 @@ fun SettingsScreen(
         topBar = {
             AppCollapsingTopBar(
                 title = "Settings",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
         },
     ) { paddingValues ->
         val contentPadding = PaddingValues(
-            start = dims.spacing.md,
-            end = dims.spacing.md,
-            top = dims.spacing.default,
+            start = spacing.md,
+            end = spacing.md,
+            top = spacing.default,
             bottom = appBarScreenBottomPadding(),
         )
         LazyColumn(
@@ -61,13 +57,14 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding()),
             contentPadding = contentPadding,
-            state = listState
+            state = listState,
+            flingBehavior = titleFlingBehavior,
         ) {
             // General section
             item {
                 AppHeroTitle(
                     text = "Settings",
-                    state = titleState,
+                    titleTransitionState = titleTransitionState,
                 )
 
                 SectionHeader(text = "General")
@@ -75,43 +72,43 @@ fun SettingsScreen(
                     SettingsCard(
                         title = "Notifications",
                         subtitle = "Enable/Disable app notifications",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.primaryContainer) { Icon(Icons.Filled.Notifications, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } },
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Notifications) },
                         trailing = {},
                         isFirst = true,
                         isLast = false,
-                        onClick = onOpenNotifications
+                        onClick = onOpenNotifications,
                     )
                     SettingsCard(
                         title = "Appearance",
                         subtitle = "Change app color appearance",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.tertiaryContainer) { Icon(Icons.Filled.Palette, null, tint = MaterialTheme.colorScheme.onTertiaryContainer) } },
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Palette) },
                         trailing = {},
                         isFirst = false,
                         isLast = false,
-                        onClick = onOpenAppearance
+                        onClick = onOpenAppearance,
                     )
                     SettingsCard(
                         title = "Currency",
                         subtitle = "Change default app currency",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Filled.AttachMoney, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } },
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.AttachMoney) },
                         trailing = {},
                         isFirst = false,
                         isLast = false,
-                        onClick = onOpenCurrency
+                        onClick = onOpenCurrency,
                     )
                     SettingsCard(
                         title = "Widget",
                         subtitle = "Customize home screen widgets",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.primaryContainer) { Icon(Icons.Filled.GridView, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } },
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.GridView) },
                         trailing = {},
                         isFirst = false,
                         isLast = true,
-                        onClick = onOpenWidget
+                        onClick = onOpenWidget,
                     )
-            }
+                }
             }
 
-            item { Spacer(modifier = Modifier.height(dims.spacing.section)) }
+            item { Spacer(modifier = Modifier.height(spacing.section)) }
 
             // Data Management section
             item {
@@ -120,25 +117,25 @@ fun SettingsScreen(
                     SettingsCard(
                         title = "Backup",
                         subtitle = "Backup all your payables",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.primaryContainer) { Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) } },
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.CloudUpload) },
                         trailing = {},
                         isFirst = true,
                         isLast = false,
-                        onClick = onOpenBackup
+                        onClick = onOpenBackup,
                     )
                     SettingsCard(
                         title = "Restore",
                         subtitle = "Restore all your payables",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.tertiaryContainer) { Icon(Icons.Filled.Restore, null, tint = MaterialTheme.colorScheme.onTertiaryContainer) } },
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Restore) },
                         trailing = {},
                         isFirst = false,
                         isLast = true,
-                        onClick = onOpenRestore
+                        onClick = onOpenRestore,
                     )
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(dims.spacing.section)) }
+            item { Spacer(modifier = Modifier.height(spacing.section)) }
 
             // Support & Info
             item {
@@ -147,21 +144,27 @@ fun SettingsScreen(
                     SettingsCard(
                         title = "About Payables",
                         subtitle = "Information and privacy policy",
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) } },
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Info) },
                         trailing = {},
                         isFirst = true,
                         isLast = false,
-                        onClick = onOpenAbout
+                        onClick = onOpenAbout,
                     )
                     SettingsCard(
                         title = "Erase data",
                         subtitle = "Remove all data from the app",
                         titleColor = MaterialTheme.colorScheme.error,
-                        leading = { BadgeIcon(background = MaterialTheme.colorScheme.errorContainer) { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer) } },
+                        leading = {
+                            SettingsLeadingBadge(
+                                icon = Icons.Filled.Delete,
+                                background = MaterialTheme.colorScheme.errorContainer,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        },
                         trailing = {},
                         isFirst = false,
                         isLast = true,
-                        onClick = onOpenEraseData
+                        onClick = onOpenEraseData,
                     )
                 }
             }
@@ -209,11 +212,14 @@ private fun SettingsCard(
 }
 
 @Composable
-private fun BadgeIcon(
-    background: Color,
-    content: @Composable () -> Unit
+private fun SettingsLeadingBadge(
+    icon: ImageVector,
+    background: Color = MaterialTheme.colorScheme.secondaryContainer,
+    tint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
-    AppIconBadge(backgroundColor = background) { content() }
+    AppIconBadge(backgroundColor = background) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint)
+    }
 }
 @Composable
 private fun SettingsItemStack(content: @Composable ColumnScope.() -> Unit) {

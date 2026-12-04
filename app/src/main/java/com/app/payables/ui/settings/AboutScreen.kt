@@ -45,10 +45,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
 ) {
     val dims = LocalAppDimensions.current
     val context = LocalContext.current
@@ -75,7 +74,9 @@ fun AboutScreen(
     }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     AppTopBarScaffold(
@@ -83,7 +84,7 @@ fun AboutScreen(
         topBar = {
             AppCollapsingTopBar(
                 title = "About Payables",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
@@ -94,11 +95,14 @@ fun AboutScreen(
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = dims.spacing.md)
-                .verticalScroll(scrollState)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                )
         ) {
             AppHeroTitle(
                 text = "About Payables",
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             // App identity (no card background)
@@ -235,7 +239,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
         java.text.SimpleDateFormat("MMMM dd, yyyy", java.util.Locale.getDefault()).format(java.util.Date())
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Data Protection & Privacy") },
         text = {
@@ -261,7 +265,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(
+            AppTextButton(
                 onClick = onDismiss,
                 shapes = ButtonDefaults.shapes(),
             ) {
@@ -294,7 +298,7 @@ private fun ApiConfigDialog(onDismiss: () -> Unit) {
     val hasBuiltInBrandfetch = remember { LogoKitService.sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY).isNotEmpty() }
     val hasBuiltInFreecurrency = remember { CurrencyApiService.sanitizeApiKey(BuildConfig.FREECURRENCY_API_KEY).isNotEmpty() }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!isValidating) onDismiss() },
         properties = DialogProperties(
             dismissOnBackPress = !isValidating,
@@ -370,7 +374,7 @@ private fun ApiConfigDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(
+            AppTextButton(
                 enabled = !isValidating,
                 onClick = {
                     val cleanBrandfetch = LogoKitService.sanitizeApiKey(brandfetchKey)
@@ -459,7 +463,7 @@ private fun ApiConfigDialog(onDismiss: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton(
+            AppTextButton(
                 enabled = !isValidating,
                 shapes = ButtonDefaults.shapes(),
                 onClick = onDismiss
@@ -621,13 +625,12 @@ private fun mapFreecurrencyValidationError(result: CurrencyFetchResult): String?
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StackedInfoCard(
     isFirst: Boolean,
     isLast: Boolean,
     onClick: (() -> Unit)? = null,
-    content: @Composable RowScope.() -> Unit
+    content: @Composable RowScope.() -> Unit,
 ) {
     if (onClick != null) {
         AppGroupedCard(

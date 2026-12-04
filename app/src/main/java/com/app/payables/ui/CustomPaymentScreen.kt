@@ -30,18 +30,17 @@ import com.app.payables.data.CustomPaymentMethodRepository
 import com.app.payables.theme.*
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomPaymentScreen(
     customPaymentMethodRepository: CustomPaymentMethodRepository? = null,
-    onSave: (CustomPaymentMethod) -> Unit = {},
+    onSave: (CustomPaymentMethod) -> Unit = { (_) -> },
     onCancel: () -> Unit = {},
     onDelete: () -> Unit = {},
-    editingPaymentMethod: CustomPaymentMethod? = null // Optional parameter for editing
+    editingPaymentMethod: CustomPaymentMethod? = null, // Optional parameter for editing
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing, radii, iconSizes) = LocalAppDimensions.current
     val coroutineScope = rememberCoroutineScope()
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(value = false) }
 
     // Determine if we're editing or creating
     val isEditing = editingPaymentMethod != null
@@ -58,7 +57,7 @@ fun CustomPaymentScreen(
         mutableStateOf(editingPaymentMethod?.iconName ?: "CreditCard")
     }
     var selectedColor by remember(editingPaymentMethod) {
-        mutableStateOf(editingPaymentMethod?.let { Color(it.colorValue.toULong()) } ?: brandPrimary)
+        mutableStateOf(editingPaymentMethod?.colorValue?.let { Color(it.toULong()) } ?: brandPrimary)
     }
 
     // Available icons for payment methods
@@ -69,14 +68,14 @@ fun CustomPaymentScreen(
         "Savings" to Icons.Filled.Savings,
         "Home" to Icons.Filled.Home,
         "Business" to Icons.Filled.Business,
-        "LocalAtm" to Icons.Filled.LocalAtm
+        "LocalAtm" to Icons.Filled.LocalAtm,
     )
 
     val canSave = paymentMethodName.text.isNotBlank() && lastFourDigits.text.isNotBlank()
 
     // Save custom payment method to database
     fun saveCustomPaymentMethod() {
-        if (customPaymentMethodRepository != null && canSave) {
+        if ((customPaymentMethodRepository != null) && canSave) {
             coroutineScope.launch {
                 try {
                     if (isEditing) {
@@ -86,7 +85,7 @@ fun CustomPaymentScreen(
                             lastFourDigits = lastFourDigits.text.trim(),
                             iconName = selectedIcon,
                             colorValue = selectedColor.value.toLong(),
-                            updatedAt = System.currentTimeMillis()
+                            updatedAt = System.currentTimeMillis(),
                         )
                         customPaymentMethodRepository.updateCustomPaymentMethod(updatedMethod)
                         onSave(updatedMethod)
@@ -96,7 +95,7 @@ fun CustomPaymentScreen(
                             name = paymentMethodName.text.trim(),
                             lastFourDigits = lastFourDigits.text.trim(),
                             iconName = selectedIcon,
-                            colorValue = selectedColor.value.toLong()
+                            colorValue = selectedColor.value.toLong(),
                         )
                         customPaymentMethodRepository.insertCustomPaymentMethod(customPaymentMethod)
                         onSave(customPaymentMethod)
@@ -112,7 +111,7 @@ fun CustomPaymentScreen(
                     name = paymentMethodName.text.trim(),
                     lastFourDigits = lastFourDigits.text.trim(),
                     iconName = selectedIcon,
-                    colorValue = selectedColor.value.toLong()
+                    colorValue = selectedColor.value.toLong(),
                 )
                 onSave(updatedMethod)
             } else {
@@ -120,7 +119,7 @@ fun CustomPaymentScreen(
                     name = paymentMethodName.text.trim(),
                     lastFourDigits = lastFourDigits.text.trim(),
                     iconName = selectedIcon,
-                    colorValue = selectedColor.value.toLong()
+                    colorValue = selectedColor.value.toLong(),
                 )
                 onSave(customPaymentMethod)
             }
@@ -128,20 +127,21 @@ fun CustomPaymentScreen(
     }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = screenTitle,
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onCancel,
                 actions = {
-                    TextButton(
+                    AppTextButton(
                         onClick = { saveCustomPaymentMethod() },
                         shapes = ButtonDefaults.shapes(),
                         enabled = canSave,
@@ -156,18 +156,21 @@ fun CustomPaymentScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
-                .verticalScroll(scrollState)
+                .padding(horizontal = spacing.md)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                ),
         ) {
             AppHeroTitle(
                 text = screenTitle,
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             // Card Details Section Header
             AppSectionHeader(
                 text = "Card Details",
-                bottomPadding = dims.spacing.card,
+                bottomPadding = spacing.card,
             )
 
             // Payment Method Name
@@ -182,7 +185,7 @@ fun CustomPaymentScreen(
                 shape = MaterialTheme.shapes.large,
             )
 
-            Spacer(Modifier.height(dims.spacing.md))
+            Spacer(Modifier.height(spacing.md))
 
             // Last 4 Digits
             OutlinedTextField(
@@ -198,28 +201,28 @@ fun CustomPaymentScreen(
                 leadingIcon = { Icon(Icons.Filled.Tag, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
 
-            Spacer(Modifier.height(dims.spacing.section))
+            Spacer(Modifier.height(spacing.section))
 
             // Choose Icon Section Header
             AppSectionHeader(
                 text = "Choose Icon",
-                bottomPadding = dims.spacing.card,
+                bottomPadding = spacing.card,
             )
 
             Text(
                 text = "Select an icon to represent your payment method",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.md)
+                modifier = Modifier.padding(bottom = spacing.md),
             )
 
             // Icon grid with proper theme styling
-            Column(verticalArrangement = Arrangement.spacedBy(dims.spacing.sm)) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 paymentIcons.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(dims.spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm), modifier = Modifier.fillMaxWidth()) {
                         row.forEach { (iconName, iconVector) ->
                             val isSelected = selectedIcon == iconName
                             val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
@@ -229,18 +232,18 @@ fun CustomPaymentScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(dims.radii.sm))
+                                    .clip(RoundedCornerShape(radii.sm))
                                     .background(backgroundColor)
-                                    .border(2.dp, borderColor, RoundedCornerShape(dims.radii.sm))
+                                    .border(2.dp, borderColor, RoundedCornerShape(radii.sm))
                                     .clickable { selectedIcon = iconName }
-                                    .padding(dims.spacing.sm),
-                                contentAlignment = Alignment.Center
+                                    .padding(spacing.sm),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = iconVector,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(dims.iconSizes.md)
+                                    modifier = Modifier.size(iconSizes.md),
                                 )
                             }
                         }
@@ -251,11 +254,11 @@ fun CustomPaymentScreen(
                 }
             }
 
-            Spacer(Modifier.height(dims.spacing.section))
+            Spacer(Modifier.height(spacing.section))
 
             if (isEditing) {
-                Spacer(Modifier.height(dims.spacing.section))
-                Button(
+                Spacer(Modifier.height(spacing.section))
+                AppButton(
                     onClick = { showDeleteDialog = true },
                     shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.buttonColors(
@@ -277,12 +280,12 @@ fun CustomPaymentScreen(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete Payment Method") },
             text = { Text("Are you sure you want to delete \"${editingPaymentMethod?.name}\"?") },
             confirmButton = {
-                TextButton(
+                AppTextButton(
                     onClick = {
                         showDeleteDialog = false
                         editingPaymentMethod?.let { method ->
@@ -293,23 +296,25 @@ fun CustomPaymentScreen(
                         }
                     },
                     shapes = ButtonDefaults.shapes(),
+                    tintColor = MaterialTheme.colorScheme.errorContainer,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(
+                AppTextButton(
                     onClick = { showDeleteDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
     // Handle system back button
-    BackHandler(true) { onCancel() }
+    BackHandler(enabled = true) { onCancel() }
 }
 
 @Preview(showBackground = true, name = "Add Custom Payment Method", heightDp = 1500)
@@ -329,8 +334,8 @@ private fun CustomPaymentScreenEditPreview() {
                 name = "My Chase Card",
                 lastFourDigits = "1234",
                 iconName = "CreditCard",
-                colorValue = brandPrimary.value.toLong()
-            )
+                colorValue = brandPrimary.value.toLong(),
+            ),
         )
     }
 }
