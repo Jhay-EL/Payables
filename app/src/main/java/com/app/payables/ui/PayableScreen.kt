@@ -2,7 +2,6 @@ package com.app.payables.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -11,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,33 +17,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
+import com.app.payables.data.PriceHistoryEntry
 import com.app.payables.theme.*
+import com.app.payables.util.CurrencyFormatter
 import androidx.activity.compose.BackHandler
 
-@Suppress("AssignedValueIsNeverRead")
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PayableScreen(
     onBack: () -> Unit = {},
     onNavigateToAddPayable: () -> Unit = {},
-    onPayableClick: (PayableItemData) -> Unit = {},
+    onPayableClick: (PayableItemData) -> Unit = { (_) -> },
     payables: List<PayableItemData> = emptyList(),
     screenTitle: String = "All",
     totalAmountLabel: String = "Monthly expenses",
-    mainCurrency: String = "EUR" // User's default currency from settings
+    mainCurrency: String = "EUR", // User's default currency from settings
 ) {
 
-    var showTopBarMenu by remember { mutableStateOf(false) }
-    var showSearch by remember { mutableStateOf(false) }
+    var showTopBarMenu by remember { mutableStateOf(value = false) }
+    var showSearch by remember { mutableStateOf(value = false) }
     var searchQuery by remember { mutableStateOf("") }
-    var showSortSheet by remember { mutableStateOf(false) }
-    var showFilterSheet by remember { mutableStateOf(false) }
+    var showSortSheet by remember { mutableStateOf(value = false) }
+    var showFilterSheet by remember { mutableStateOf(value = false) }
 
     // State for sorting
     var sortOption by remember { mutableStateOf(SortOption.DueDate) }
@@ -56,13 +55,16 @@ fun PayableScreen(
 
     // Apply filters to the initial list
     val filteredPayables = remember(payables, filterState) {
-        payables.filter { payable ->
-            val selectedMethods = filterState.paymentMethods.filterValues { it }.keys
-
-            val cycleMatch = filterState.selectedBillingCycle == null || payable.billingCycle == filterState.selectedBillingCycle
-            val methodMatch = selectedMethods.isEmpty() || payable.paymentMethod in selectedMethods
-
-            cycleMatch && methodMatch
+        val selectedMethods = filterState.paymentMethods.filterValues { it }.keys
+        buildList {
+            for (payable in payables) {
+                val cycleMatch = (filterState.selectedBillingCycle == null) ||
+                    (payable.billingCycle == filterState.selectedBillingCycle)
+                val methodMatch = selectedMethods.isEmpty() || (payable.paymentMethod in selectedMethods)
+                if (cycleMatch && methodMatch) {
+                    add(payable)
+                }
+            }
         }
     }
 
@@ -71,9 +73,15 @@ fun PayableScreen(
         if (searchQuery.isBlank()) {
             filteredPayables
         } else {
-            filteredPayables.filter { payable ->
-                payable.name.contains(searchQuery, ignoreCase = true) ||
-                payable.planType.contains(searchQuery, ignoreCase = true)
+            buildList {
+                for (payable in filteredPayables) {
+                    if (
+                        payable.name.contains(searchQuery, ignoreCase = true) ||
+                        payable.planType.contains(searchQuery, ignoreCase = true)
+                    ) {
+                        add(payable)
+                    }
+                }
             }
         }
     }
@@ -81,10 +89,10 @@ fun PayableScreen(
     // Apply sorting to the search-filtered list
     val sortedPayables = remember(searchFilteredPayables, sortOption, sortDirection) {
         val sortedList = when (sortOption) {
-            SortOption.Name -> searchFilteredPayables.sortedBy { it.name }
-            SortOption.Amount -> searchFilteredPayables.sortedBy { it.price.toDoubleOrNull() ?: 0.0 }
-            SortOption.DueDate -> searchFilteredPayables.sortedBy { it.nextDueDateMillis }
-            SortOption.DateAdded -> searchFilteredPayables.sortedBy { it.createdAt }
+            SortOption.Name -> searchFilteredPayables.sortedBy(PayableItemData::name)
+            SortOption.Amount -> searchFilteredPayables.sortedBy { (_, _, _, price) -> price.toDoubleOrNull() ?: 0.0 }
+            SortOption.DueDate -> searchFilteredPayables.sortedBy(PayableItemData::nextDueDateMillis)
+            SortOption.DateAdded -> searchFilteredPayables.sortedBy(PayableItemData::createdAt)
         }
         if (sortDirection == SortDirection.Descending) {
             sortedList.reversed()
@@ -93,18 +101,20 @@ fun PayableScreen(
         }
     }
 
+    val platformLocale = LocalLocale.current.platformLocale
+
     // Calculate display total based on current filtered/sorted list
-    val displayAmount = calculateTotalAmount(sortedPayables, mainCurrency)
+    val displayAmount = calculateTotalAmount(sortedPayables, mainCurrency, platformLocale)
 
     // Determine label: if we have internal filters active, show "Filtered Total"
     // otherwise use the passed label (which comes from Dashboard logic)
-    val hasFilterCriteria = filterState.selectedBillingCycle != null ||
-        filterState.paymentMethods.containsValue(true)
+    val hasFilterCriteria = (filterState.selectedBillingCycle != null) ||
+        filterState.paymentMethods.containsValue(value = true)
     val hasActiveInternalFilters = searchQuery.isNotBlank() || hasFilterCriteria
     
     val displayLabel = if (hasActiveInternalFilters) "Filtered Total" else totalAmountLabel
 
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val scrollState = rememberScrollState()
     val scrollBehavior = rememberPinnedTopBarScrollBehavior()
 
@@ -113,7 +123,6 @@ fun PayableScreen(
         searchQuery = ""
     }
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     AppTopBarScaffold(
         scrollBehavior = scrollBehavior,
         topBar = {
@@ -168,28 +177,27 @@ fun PayableScreen(
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
                 .padding(
-                    start = dims.spacing.md,
-                    end = dims.spacing.md,
-                    top = dims.spacing.md,
+                    start = spacing.md,
+                    end = spacing.md,
+                    top = spacing.md,
                 )
-                .verticalScroll(scrollState)
+                .verticalScroll(scrollState),
         ) {
             // Search Bar - appears under top bar with enhanced smooth animation
             AnimatedVisibility(
                 visible = showSearch,
                 enter = AppTransitions.inlinePanelExpandEnter(),
-                exit = AppTransitions.inlinePanelShrinkExit()
+                exit = AppTransitions.inlinePanelShrinkExit(),
             ) {
                 Column {
                     SearchBar(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
-                        onClose = {
-                            showSearch = false
-                            searchQuery = ""
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(dims.spacing.lg))
+                    ) {
+                        showSearch = false
+                        searchQuery = ""
+                    }
+                    Spacer(modifier = Modifier.height(spacing.lg))
                 }
             }
 
@@ -198,30 +206,24 @@ fun PayableScreen(
                 Text(
                     text = "Total Payable",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 
-                Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.xs))
+                Spacer(modifier = Modifier.height(spacing.xs))
                 
                 Text(
-                    text = when (mainCurrency) {
-                        "EUR" -> "€$displayAmount"
-                        "USD" -> "$$displayAmount"
-                        "GBP" -> "£$displayAmount"
-                        "JPY" -> "¥$displayAmount"
-                        else -> "$mainCurrency $displayAmount"
-                    },
+                    text = displayAmount,
                     style = MaterialTheme.typography.heroAmountText,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = displayLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
+            Spacer(modifier = Modifier.height(spacing.lg))
 
             // Payables List - Stacked Card Design
             if (sortedPayables.isEmpty() && searchQuery.isNotBlank()) {
@@ -229,28 +231,28 @@ fun PayableScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = LocalAppDimensions.current.spacing.xl),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = spacing.xl),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.md)
+                        verticalArrangement = Arrangement.spacedBy(spacing.md),
                     ) {
                         Icon(
                             Icons.Default.SearchOff,
                             contentDescription = null,
                             modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         )
                         Text(
                             text = "No payables found",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = "Try searching with different keywords",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         )
                     }
                 }
@@ -259,47 +261,47 @@ fun PayableScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = LocalAppDimensions.current.spacing.xl),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = spacing.xl),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.md)
+                        verticalArrangement = Arrangement.spacedBy(spacing.md),
                     ) {
                         Icon(
                             Icons.Default.Payment,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         )
                         Text(
                             text = "No payables yet",
                             style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = "Add your first payable to get started",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         )
-                        Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
-                        Button(
+                        Spacer(modifier = Modifier.height(spacing.sm))
+                        AppButton(
                             onClick = onNavigateToAddPayable,
                             shapes = ButtonDefaults.shapes(),
                             modifier = Modifier
-                                .padding(top = LocalAppDimensions.current.spacing.sm)
+                                .padding(top = spacing.sm)
                                 .height(48.dp)
-                                .padding(horizontal = LocalAppDimensions.current.spacing.md)
+                                .padding(horizontal = spacing.md),
                         ) {
                             Icon(
                                 Icons.Default.Add,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(20.dp),
                             )
-                            Spacer(modifier = Modifier.width(LocalAppDimensions.current.spacing.sm))
+                            Spacer(modifier = Modifier.width(spacing.sm))
                             Text(
                                 "Add Payable",
-                                style = MaterialTheme.typography.labelLargeEmphasized
+                                style = MaterialTheme.typography.labelLargeEmphasized,
                             )
                         }
                     }
@@ -310,13 +312,7 @@ fun PayableScreen(
                         PayableCard(
                             title = payable.name,
                             subtitle = payable.planType,
-                            amountLabel = when (payable.currency) {
-                                "EUR" -> "€${payable.price}"
-                                "USD" -> "$${payable.price}"
-                                "GBP" -> "£${payable.price}"
-                                "JPY" -> "¥${payable.price}"
-                                else -> "${payable.currency} ${payable.price}"
-                            },
+                            amountLabel = CurrencyFormatter.formatCurrency(payable.price, payable.currency, platformLocale),
                             originalCurrency = payable.currency,
                             originalPrice = payable.price,
                             convertedAmount = payable.convertedPrice,
@@ -327,8 +323,7 @@ fun PayableScreen(
                             customIconUri = payable.customIconUri,
                             isFirst = index == 0,
                             isLast = index == sortedPayables.lastIndex,
-                            onClick = { onPayableClick(payable) }
-                        )
+                        ) { onPayableClick(payable) }
                     }
                 }
             }
@@ -343,60 +338,59 @@ fun PayableScreen(
             selectedOption = sortOption,
             onSelectOption = { sortOption = it },
             selectedDirection = sortDirection,
-            onSelectDirection = { sortDirection = it }
-        )
+        ) { sortDirection = it }
     }
 
     if (showFilterSheet) {
+        val uniquePaymentMethods = buildSet {
+            for (payable in payables) {
+                add(paymentMethodOf(payable))
+            }
+        }.toList()
         FilterOptionsSheet(
             onDismiss = { showFilterSheet = false },
             filterState = filterState,
             onFilterStateChange = { filterState = it },
-            paymentMethods = payables.map { it.paymentMethod }.distinct()
+            paymentMethods = uniquePaymentMethods,
         )
-    }
-    
-    // Close search bar cleanly on system back before exiting screen
-    BackHandler(enabled = showSearch) {
-        showSearch = false
-        searchQuery = ""
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private fun paymentMethodOf(payable: PayableItemData): String = payable.paymentMethod
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterOptionsSheet(
     onDismiss: () -> Unit,
     filterState: FilterState,
     onFilterStateChange: (FilterState) -> Unit,
-    paymentMethods: List<String>
+    paymentMethods: List<String>,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    val (spacing, radii) = LocalAppDimensions.current
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = topSheetShape(LocalAppDimensions.current.radii.sheetTop),
+        shape = topSheetShape(radii.sheetTop),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalAppDimensions.current.spacing.md)
-                .padding(bottom = LocalAppDimensions.current.spacing.lg)
+                .padding(horizontal = spacing.md)
+                .padding(bottom = spacing.lg),
         ) {
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
+            Spacer(modifier = Modifier.height(spacing.sm))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "Filter by",
-                    style = MaterialTheme.typography.headlineSmallEmphasized
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
                 )
-                if (filterState.selectedBillingCycle != null || filterState.paymentMethods.containsValue(true)) {
-                    TextButton(
+                if ((filterState.selectedBillingCycle != null) || filterState.paymentMethods.containsValue(value = true)) {
+                    AppTextButton(
                         onClick = { onFilterStateChange(FilterState()) },
                         shapes = ButtonDefaults.shapes(),
                     ) {
@@ -404,19 +398,19 @@ private fun FilterOptionsSheet(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
+            Spacer(modifier = Modifier.height(spacing.lg))
             Text(
                 "Billing Cycle",
-                style = MaterialTheme.typography.titleMediumEmphasized
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
+            Spacer(modifier = Modifier.height(spacing.sm))
             val billingCycles = listOf("Weekly", "Monthly", "Quarterly", "Yearly")
             Column {
                 billingCycles.forEachIndexed { index, cycle ->
                     val isSelected = filterState.selectedBillingCycle == cycle
                     val toggleCycle = {
                         onFilterStateChange(
-                            filterState.copy(selectedBillingCycle = if (isSelected) null else cycle)
+                            filterState.copy(selectedBillingCycle = if (isSelected) null else cycle),
                         )
                     }
                     AppSegmentedListItem(
@@ -427,7 +421,7 @@ private fun FilterOptionsSheet(
                         leadingContent = {
                             RadioButton(
                                 selected = isSelected,
-                                onClick = null
+                                onClick = null,
                             )
                         },
                     ) {
@@ -442,20 +436,20 @@ private fun FilterOptionsSheet(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
+            Spacer(modifier = Modifier.height(spacing.lg))
             Text(
                 "Payment Method",
-                style = MaterialTheme.typography.titleMediumEmphasized
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.sm))
+            Spacer(modifier = Modifier.height(spacing.sm))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(LocalAppDimensions.current.spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 paymentMethods.forEach { method ->
                     val selected = filterState.paymentMethods[method] ?: false
-                    ToggleButton(
+                    AppToggleButton(
                         checked = selected,
                         onCheckedChange = {
                             val updatedMethods = filterState.paymentMethods.toMutableMap()
@@ -479,27 +473,26 @@ private fun SortOptionsSheet(
     selectedOption: SortOption,
     onSelectOption: (SortOption) -> Unit,
     selectedDirection: SortDirection,
-    onSelectDirection: (SortDirection) -> Unit
+    onSelectDirection: (SortDirection) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    val (spacing, radii) = LocalAppDimensions.current
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = topSheetShape(LocalAppDimensions.current.radii.sheetTop),
+        shape = topSheetShape(radii.sheetTop),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalAppDimensions.current.spacing.md)
-                .padding(bottom = LocalAppDimensions.current.spacing.lg)
+                .padding(horizontal = spacing.md)
+                .padding(bottom = spacing.lg),
         ) {
             Text(
                 "Sort by",
-                style = MaterialTheme.typography.headlineSmallEmphasized
+                style = MaterialTheme.typography.headlineSmallEmphasized,
             )
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.md))
+            Spacer(modifier = Modifier.height(spacing.md))
             Column {
                 SortOption.entries.forEachIndexed { index, option ->
                     val isSelected = selectedOption == option
@@ -511,7 +504,7 @@ private fun SortOptionsSheet(
                         leadingContent = {
                             RadioButton(
                                 selected = isSelected,
-                                onClick = null
+                                onClick = null,
                             )
                         },
                     ) {
@@ -530,24 +523,23 @@ private fun SortOptionsSheet(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.lg))
+            Spacer(modifier = Modifier.height(spacing.lg))
             Text(
                 "Direction",
-                style = MaterialTheme.typography.headlineSmallEmphasized
+                style = MaterialTheme.typography.headlineSmallEmphasized,
             )
-            Spacer(modifier = Modifier.height(LocalAppDimensions.current.spacing.md))
+            Spacer(modifier = Modifier.height(spacing.md))
             AppConnectedButtonGroup(
                 options = SortDirection.entries,
                 selectedOption = selectedDirection,
                 onOptionSelected = onSelectDirection,
                 label = { it.name },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PayableCard(
     title: String,
@@ -563,17 +555,14 @@ private fun PayableCard(
     customIconUri: String? = null,
     isFirst: Boolean,
     isLast: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val dashboardTheme = LocalDashboardTheme.current
-    val dims = LocalAppDimensions.current
+    val (_, _, _, _, _, groupTopCornerRadius, groupBottomCornerRadius, groupInnerCornerRadius) = LocalDashboardTheme.current
+    val (spacing, _, iconSizes, cardDimensions) = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
     
     // Calculate text colors based on background brightness
-    val contrast = contrastColorsFor(backgroundColor)
-    val textColor = contrast.primary
-    val secondaryTextColor = contrast.secondary
-    val iconTint = contrast.iconTint
+    val (textColor, secondaryTextColor, iconTint) = contrastColorsFor(backgroundColor)
 
     // Expressive stacked card corner radius morphing on press
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -581,35 +570,50 @@ private fun PayableCard(
         isFirst = isFirst,
         isLast = isLast,
         isPressed = isPressed,
-        topOuterRadius = dashboardTheme.groupTopCornerRadius,
-        bottomOuterRadius = dashboardTheme.groupBottomCornerRadius,
-        innerRadius = dashboardTheme.groupInnerCornerRadius,
+        topOuterRadius = groupTopCornerRadius,
+        bottomOuterRadius = groupBottomCornerRadius,
+        innerRadius = groupInnerCornerRadius,
     )
 
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = if (isLast) 0.dp else dims.cardDimensions.stackedGap)
-            .pressableCard(interactionSource = interactionSource),
+            .padding(bottom = if (isLast) 0.dp else cardDimensions.stackedGap)
+            .pressableCard(interactionSource = interactionSource)
+            .then(
+                if (useFrostedGlass) {
+                    Modifier.frostedGlassCard(
+                        shape = cardShape,
+                        customTintColor = backgroundColor,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         shape = cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = backgroundColor
+            containerColor = if (useFrostedGlass) Color.Transparent else backgroundColor,
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = dims.cardDimensions.elevation),
-        interactionSource = interactionSource
+        elevation = if (useFrostedGlass) {
+            zeroCardElevation()
+        } else {
+            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+        },
+        interactionSource = interactionSource,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card),
+                .padding(spacing.card),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Service Icon (no container)
                 if (customIconUri != null) {
@@ -617,7 +621,7 @@ private fun PayableCard(
                     AsyncImage(
                         model = imageModel,
                         contentDescription = "$title logo",
-                        onError = {
+                        onError = { (_) ->
                             val currentModel = imageModel.toString()
                             if (currentModel.contains("/symbol")) {
                                 imageModel = currentModel.replace("/symbol", "/icon")
@@ -625,7 +629,7 @@ private fun PayableCard(
                                 imageModel = currentModel.replace("/icon", "/logo")
                             }
                         },
-                        modifier = Modifier.size(dims.iconSizes.serviceIcon)
+                        modifier = Modifier.size(iconSizes.serviceIcon),
                     )
                 } else {
                     // Default Material Icon
@@ -633,7 +637,7 @@ private fun PayableCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(dims.iconSizes.serviceIcon)
+                        modifier = Modifier.size(iconSizes.serviceIcon),
                     )
                 }
 
@@ -642,120 +646,83 @@ private fun PayableCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
                         ),
                         color = textColor,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyLarge,
                         color = secondaryTextColor,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(dims.spacing.sm))
+                    Spacer(modifier = Modifier.height(spacing.sm))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(dims.spacing.xs)
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                     ) {
                         Icon(
                             Icons.Default.CalendarToday,
                             contentDescription = null,
                             tint = secondaryTextColor,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(14.dp),
                         )
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = secondaryTextColor
+                            color = secondaryTextColor,
                         )
                     }
                 }
             }
 
+            val platformLocale = LocalLocale.current.platformLocale
+
             // Amount Label with optional converted amount
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // If conversion available, show main currency in container, otherwise show original
-                if (convertedAmount != null && convertedCurrency != null) {
+                if ((convertedAmount != null) && (convertedCurrency != null)) {
                     // Main currency amount in container
-                    val mainSymbol = when (convertedCurrency) {
-                        "EUR" -> "€"
-                        "USD" -> "$"
-                        "GBP" -> "£"
-                        "JPY" -> "¥"
-                        else -> convertedCurrency
-                    }
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = textColor.copy(alpha = 0.16f)
+                        color = textColor.copy(alpha = 0.16f),
                     ) {
                         Text(
-                            text = "$mainSymbol${String.format(java.util.Locale.US, "%.2f", convertedAmount)}",
+                            text = CurrencyFormatter.formatCurrency(convertedAmount, convertedCurrency, platformLocale),
                             style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
                             color = textColor,
                             modifier = Modifier.padding(
-                                horizontal = dims.spacing.md, 
-                                vertical = dims.spacing.sm
-                            )
+                                horizontal = spacing.md,
+                                vertical = spacing.sm,
+                            ),
                         )
                     }
-                    // Original currency below with symbol
-                    val originalSymbol = when (originalCurrency) {
-                        "EUR" -> "€"
-                        "USD" -> "$"
-                        "GBP" -> "£"
-                        "JPY" -> "¥"
-                        "PHP" -> "₱"
-                        "CHF" -> "CHF"
-                        "CAD" -> "C$"
-                        "AUD" -> "A$"
-                        "NZD" -> "NZ$"
-                        "CNY" -> "¥"
-                        "INR" -> "₹"
-                        "KRW" -> "₩"
-                        "BRL" -> "R$"
-                        "MXN" -> "MX$"
-                        "SGD" -> "S$"
-                        "HKD" -> "HK$"
-                        "SEK" -> "kr"
-                        "NOK" -> "kr"
-                        "DKK" -> "kr"
-                        "PLN" -> "zł"
-                        "THB" -> "฿"
-                        "MYR" -> "RM"
-                        "IDR" -> "Rp"
-                        "VND" -> "₫"
-                        "RUB" -> "₽"
-                        "TRY" -> "₺"
-                        "ZAR" -> "R"
-                        "AED" -> "د.إ"
-                        "SAR" -> "﷼"
-                        else -> originalCurrency
-                    }
+                    // Original currency below
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "$originalSymbol$originalPrice",
+                        text = CurrencyFormatter.formatCurrency(originalPrice, originalCurrency, platformLocale),
                         style = MaterialTheme.typography.bodySmall,
-                        color = secondaryTextColor
+                        color = secondaryTextColor,
                     )
                 } else {
                     // No conversion - show original currency in container
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = textColor.copy(alpha = 0.16f)
+                        color = textColor.copy(alpha = 0.16f),
                     ) {
                         Text(
                             text = amountLabel,
                             style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
                             color = textColor,
                             modifier = Modifier.padding(
-                                horizontal = dims.spacing.md, 
-                                vertical = dims.spacing.sm
-                            )
+                                horizontal = spacing.md,
+                                vertical = spacing.sm,
+                            ),
                         )
                     }
                 }
@@ -764,18 +731,17 @@ private fun PayableCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
 ) {
     val scale by animateFloatAsState(
         targetValue = 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMedium,
         ),
         label = "payableSearchBarScale",
     )
@@ -793,14 +759,14 @@ private fun SearchBar(
             Text(
                 "Search payables...",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         leadingIcon = {
             Icon(
                 Icons.Default.Search,
                 contentDescription = "Search",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         trailingIcon = {
@@ -812,7 +778,7 @@ private fun SearchBar(
                     Icon(
                         Icons.Default.Clear,
                         contentDescription = "Clear search",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
@@ -823,7 +789,7 @@ private fun SearchBar(
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close search",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -834,8 +800,8 @@ private fun SearchBar(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = Color.Transparent
-        )
+            unfocusedBorderColor = Color.Transparent,
+        ),
     )
 }
 
@@ -877,24 +843,26 @@ data class PayableItemData(
     val brandColors: String? = null,
     // Raw un-fallback description & icon name so editing preserves original values
     val rawDescription: String? = null,
-    val iconName: String = "Payment"
+    val iconName: String = "Payment",
+    // Chronological price history segments (empty = single constant price from billingDateMillis)
+    val priceHistory: List<PriceHistoryEntry> = emptyList(),
 )
 
 enum class SortOption {
     Name,
     Amount,
     DueDate,
-    DateAdded
+    DateAdded,
 }
 
 enum class SortDirection {
     Ascending,
-    Descending
+    Descending,
 }
 
 data class FilterState(
     val selectedBillingCycle: String? = null,
-    val paymentMethods: Map<String, Boolean> = emptyMap()
+    val paymentMethods: Map<String, Boolean> = emptyMap(),
 )
 
 @Preview(showBackground = true, heightDp = 1500)
@@ -903,7 +871,7 @@ private fun PayableScreenPreview() {
     AppTheme {
         PayableScreen(
             onNavigateToAddPayable = { /* Preview - no navigation */ },
-            onPayableClick = { /* Preview - no navigation */ },
+            onPayableClick = { (_) -> /* Preview - no navigation */ },
             screenTitle = "Entertainment",
             payables = listOf(
                 PayableItemData(
@@ -921,7 +889,7 @@ private fun PayableScreenPreview() {
                     paymentMethod = "Visa",
                     isFinished = false, // Explicitly active
                     billingStartDate = "October 01, 2024",
-                    billingCycle = "Monthly"
+                    billingCycle = "Monthly",
                 ),
                 PayableItemData(
                     id = "preview-netflix",
@@ -938,9 +906,9 @@ private fun PayableScreenPreview() {
                     paymentMethod = "MasterCard",
                     isFinished = false, // Explicitly active
                     billingStartDate = "September 15, 2024",
-                    billingCycle = "Monthly"
-                )
-            )
+                    billingCycle = "Monthly",
+                ),
+            ),
         )
     }
 }
@@ -951,7 +919,7 @@ private fun PayableScreenEmptyPreview() {
     AppTheme {
         PayableScreen(
             onNavigateToAddPayable = { /* Preview - no navigation */ },
-            onPayableClick = { /* Preview - no navigation */ }
+            onPayableClick = { (_) -> /* Preview - no navigation */ },
         )
     }
 }

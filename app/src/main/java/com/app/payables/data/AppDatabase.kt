@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 class Migration5To6 : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // No schema changes needed, just removing destructive migration fallback
@@ -18,7 +20,8 @@ class Migration5To6 : Migration(5, 6) {
 class Migration6To7 : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // Create a new table with the desired schema (without cardName)
-        db.execSQL("""
+        db.execSQL(
+            """
             CREATE TABLE new_custom_payment_methods (
                 id TEXT NOT NULL,
                 name TEXT NOT NULL,
@@ -30,13 +33,16 @@ class Migration6To7 : Migration(6, 7) {
                 updatedAt INTEGER NOT NULL,
                 PRIMARY KEY(id)
             )
-        """.trimIndent())
+        """.trimIndent(),
+        )
 
         // Copy data from the old table to the new table
-        db.execSQL("""
+        db.execSQL(
+            """
             INSERT INTO new_custom_payment_methods (id, name, lastFourDigits, iconName, customIconUri, colorValue, createdAt, updatedAt)
             SELECT id, name, lastFourDigits, iconName, customIconUri, colorValue, createdAt, updatedAt FROM custom_payment_methods
-        """.trimIndent())
+        """.trimIndent(),
+        )
 
         // Drop the old table
         db.execSQL("DROP TABLE custom_payment_methods")
@@ -59,7 +65,8 @@ class Migration7To8 : Migration(7, 8) {
 class Migration8To9 : Migration(8, 9) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // Create exchange_rates table for currency conversion caching
-        db.execSQL("""
+        db.execSQL(
+            """
             CREATE TABLE IF NOT EXISTS exchange_rates (
                 currencyCode TEXT NOT NULL,
                 rate REAL NOT NULL,
@@ -67,7 +74,8 @@ class Migration8To9 : Migration(8, 9) {
                 lastUpdatedAt INTEGER NOT NULL,
                 PRIMARY KEY(currencyCode)
             )
-        """.trimIndent())
+        """.trimIndent(),
+        )
     }
 }
 
@@ -89,7 +97,8 @@ class Migration11To12 : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // Add sortOrder column and seed deterministic initial indices matching prior sort order
         db.execSQL("ALTER TABLE categories ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("""
+        db.execSQL(
+            """
             UPDATE categories SET sortOrder = (
                 SELECT COUNT(*)
                 FROM categories AS other
@@ -97,15 +106,46 @@ class Migration11To12 : Migration(11, 12) {
                    OR (other.isDefault = categories.isDefault AND other.name < categories.name)
                    OR (other.isDefault = categories.isDefault AND other.name = categories.name AND other.id < categories.id)
             )
-        """.trimIndent())
+        """.trimIndent(),
+        )
+    }
+}
+
+class Migration12To13 : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE payables ADD COLUMN priceHistory TEXT NOT NULL DEFAULT '[]'")
+    }
+}
+
+class PayableTypeConverters {
+    private val jsonCodec = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        coerceInputValues = true
+    }
+
+    @TypeConverter
+    fun fromPriceHistoryList(value: List<PriceHistoryEntry>?): String {
+        return jsonCodec.encodeToString(value ?: emptyList())
+    }
+
+    @TypeConverter
+    fun toPriceHistoryList(raw: String?): List<PriceHistoryEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            jsonCodec.decodeFromString<List<PriceHistoryEntry>>(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 }
 
 @Database(
     entities = [Category::class, Payable::class, CustomPaymentMethod::class, ExchangeRate::class],
-    version = 12,
-    exportSchema = false
+    version = 13,
+    exportSchema = false,
 )
+@TypeConverters(PayableTypeConverters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun payableDao(): PayableDao
@@ -121,10 +161,10 @@ abstract class AppDatabase : RoomDatabase() {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "payables_database"
+                    "payables_database",
                 )
                 .addCallback(DatabaseCallback())
-                .addMigrations(Migration5To6(), Migration6To7(), Migration7To8(), Migration8To9(), Migration9To10(), Migration10To11(), Migration11To12()) // Add new migration
+                .addMigrations(Migration5To6(), Migration6To7(), Migration7To8(), Migration8To9(), Migration9To10(), Migration10To11(), Migration11To12(), Migration12To13()) // Add new migration
                 .build() // Removed fallbackToDestructiveMigration for production stability
                 INSTANCE = instance
                 instance
@@ -149,7 +189,7 @@ abstract class AppDatabase : RoomDatabase() {
                 Category(id = "default_food_drink", name = "Food & Drink", colorValue = Color(0xFF72deff).value.toLong(), iconName = "Restaurant", count = "0", isDefault = true, sortOrder = 1),
                 Category(id = "default_health_wellness", name = "Health & Wellness", colorValue = Color(0xFF1eb980).value.toLong(), iconName = "FitnessCenter", count = "0", isDefault = true, sortOrder = 2),
                 Category(id = "default_retail_ecommerce", name = "Retail and E-commerce", colorValue = Color(0xFFffcf44).value.toLong(), iconName = "ShoppingCart", count = "0", isDefault = true, sortOrder = 3),
-                Category(id = "default_software_productivity", name = "Software & Productivity", colorValue = Color(0xFFb15dff).value.toLong(), iconName = "Work", count = "0", isDefault = true, sortOrder = 4)
+                Category(id = "default_software_productivity", name = "Software & Productivity", colorValue = Color(0xFFb15dff).value.toLong(), iconName = "Work", count = "0", isDefault = true, sortOrder = 4),
             )
             categoryDao.insertCategories(defaultCategories)
         }

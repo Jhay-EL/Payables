@@ -66,18 +66,22 @@ interface PayableDao {
     @Query("SELECT COUNT(*) FROM payables WHERE category = :category")
     suspend fun getPayablesCountByCategory(category: String): Int
     
-    @Query("""
+    @Query(
+        """
         SELECT SUM(CAST(amount AS REAL)) 
         FROM payables 
         WHERE currency = :currency AND isRecurring = 1 AND billingCycle = :cycle
-    """)
+    """,
+    )
     suspend fun getTotalAmountByCurrencyAndCycle(currency: String, cycle: String): Double?
     
-    @Query("""
+    @Query(
+        """
         SELECT SUM(CAST(amount AS REAL)) 
         FROM payables 
         WHERE currency = :currency
-    """)
+    """,
+    )
     suspend fun getTotalAmountByCurrency(currency: String): Double?
     
     @Query("SELECT DISTINCT currency FROM payables ORDER BY currency ASC")
@@ -86,11 +90,13 @@ interface PayableDao {
     @Query("SELECT DISTINCT category FROM payables WHERE category != 'Not set' ORDER BY category ASC")
     suspend fun getAllUsedCategories(): List<String>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM payables 
         WHERE (title LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%') 
         ORDER BY billingDateMillis ASC
-    """)
+    """,
+    )
     fun searchPayables(query: String): Flow<List<Payable>>
 
     @Query("SELECT * FROM payables WHERE isFinished = 0 AND endDateMillis IS NOT NULL")

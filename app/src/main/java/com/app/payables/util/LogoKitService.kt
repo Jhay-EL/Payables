@@ -26,7 +26,7 @@ import java.net.URL
  */
 data class LogoFormat(
     val src: String,
-    val format: String  // png, svg, webp
+    val format: String, // png, svg, webp
 )
 
 /**
@@ -35,7 +35,7 @@ data class LogoFormat(
 data class BrandLogo(
     val type: String,       // icon, logo, symbol
     val theme: String,      // light, dark
-    val formats: List<LogoFormat>
+    val formats: List<LogoFormat>,
 )
 
 /**
@@ -43,7 +43,7 @@ data class BrandLogo(
  */
 data class BrandColor(
     val hex: String,        // #RRGGBB format
-    val type: String        // accent, dark, light, primary, etc.
+    val type: String,       // accent, dark, light, primary, etc.
 )
 
 /**
@@ -53,7 +53,7 @@ data class BrandSearchResult(
     val name: String,
     val domain: String,
     val logos: List<BrandLogo>,
-    val colors: List<BrandColor> = emptyList()
+    val colors: List<BrandColor> = emptyList(),
 )
 
 /**
@@ -86,20 +86,20 @@ object LogoKitService {
     @Serializable
     private data class BrandfetchFormatDto(
         val src: String? = null,
-        val format: String? = null
+        val format: String? = null,
     )
 
     @Serializable
     private data class BrandfetchLogoDto(
         val type: String? = null,
         val theme: String? = null,
-        val formats: List<BrandfetchFormatDto>? = null
+        val formats: List<BrandfetchFormatDto>? = null,
     )
 
     @Serializable
     private data class BrandfetchColorDto(
         val hex: String? = null,
-        val type: String? = null
+        val type: String? = null,
     )
 
     @Serializable
@@ -107,7 +107,7 @@ object LogoKitService {
         val name: String? = null,
         val domain: String? = null,
         val logos: List<BrandfetchLogoDto>? = null,
-        val colors: List<BrandfetchColorDto>? = null
+        val colors: List<BrandfetchColorDto>? = null,
     )
 
     internal fun sanitizeApiKey(raw: String?): String =
@@ -148,7 +148,7 @@ object LogoKitService {
     internal suspend fun searchBrandsWithKey(
         brandInput: String,
         apiKey: String,
-        apiBase: String = BRAND_API_BASE
+        apiBase: String = BRAND_API_BASE,
     ): BrandSearchOutcome = withContext(Dispatchers.IO) {
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) {
@@ -168,7 +168,7 @@ object LogoKitService {
      */
     suspend fun validateApiKey(
         apiKey: String,
-        apiBase: String = BRAND_API_BASE
+        apiBase: String = BRAND_API_BASE,
     ): BrandSearchOutcome = withContext(Dispatchers.IO) {
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) {
@@ -181,7 +181,7 @@ object LogoKitService {
     private fun executeBrandRequest(
         urlString: String,
         domainLabel: String,
-        bearerKey: String
+        bearerKey: String,
     ): BrandSearchOutcome {
         var connection: HttpURLConnection? = null
         return try {
@@ -245,38 +245,38 @@ object LogoKitService {
      */
     internal fun parseBrandData(jsonResponse: String): BrandSearchResult? {
         return try {
-            val dto = jsonParser.decodeFromString<BrandfetchResponseDto>(jsonResponse)
-            val name = dto.name.orEmpty()
-            val domain = dto.domain.orEmpty()
+            val (rawName, rawDomain, rawLogos, rawColors) = jsonParser.decodeFromString<BrandfetchResponseDto>(jsonResponse)
+            val name = rawName.orEmpty()
+            val domain = rawDomain.orEmpty()
             if (name.isEmpty()) return null
 
-            val brandLogos = dto.logos.orEmpty().mapNotNull { logoDto ->
-                val formats = logoDto.formats.orEmpty().mapNotNull { fmtDto ->
-                    val src = fmtDto.src.orEmpty()
+            val brandLogos = rawLogos.orEmpty().mapNotNull { (rawType, rawTheme, rawLogoFormats) ->
+                val formats = rawLogoFormats.orEmpty().mapNotNull { (rawSrc, rawFormat) ->
+                    val src = rawSrc.orEmpty()
                     if (src.isNotEmpty()) {
                         LogoFormat(
                             src = src,
-                            format = fmtDto.format.orEmpty().ifEmpty { "png" }
+                            format = rawFormat.orEmpty().ifEmpty { "png" },
                         )
                     } else null
                 }
                 if (formats.isNotEmpty()) {
                     BrandLogo(
-                        type = logoDto.type.orEmpty().ifEmpty { "logo" },
-                        theme = logoDto.theme.orEmpty().ifEmpty { "light" },
-                        formats = formats
+                        type = rawType.orEmpty().ifEmpty { "logo" },
+                        theme = rawTheme.orEmpty().ifEmpty { "light" },
+                        formats = formats,
                     )
                 } else null
             }
 
             if (brandLogos.isEmpty()) return null
 
-            val brandColors = dto.colors.orEmpty().mapNotNull { colorDto ->
-                val hex = colorDto.hex.orEmpty()
+            val brandColors = rawColors.orEmpty().mapNotNull { (rawHex, rawType) ->
+                val hex = rawHex.orEmpty()
                 if (hex.isNotEmpty()) {
                     BrandColor(
                         hex = hex,
-                        type = colorDto.type.orEmpty().ifEmpty { "unknown" }
+                        type = rawType.orEmpty().ifEmpty { "unknown" },
                     )
                 } else null
             }
@@ -300,7 +300,7 @@ object LogoKitService {
 
             val request = ImageRequest.Builder(context)
                 .data(logoUrl)
-                .allowHardware(false)
+                .allowHardware(enable = false)
                 .build()
 
             val result = context.imageLoader.execute(request)
@@ -315,7 +315,7 @@ object LogoKitService {
                 val maxDimension = 512
                 val safeWidth = if (originalWidth > 0) originalWidth else maxDimension
                 val safeHeight = if (originalHeight > 0) originalHeight else maxDimension
-                val scale = if (safeWidth > maxDimension || safeHeight > maxDimension) {
+                val scale = if ((safeWidth > maxDimension) || (safeHeight > maxDimension)) {
                     minOf(maxDimension.toFloat() / safeWidth, maxDimension.toFloat() / safeHeight)
                 } else {
                     1f
@@ -324,12 +324,12 @@ object LogoKitService {
                 val targetWidth = (safeWidth * scale).toInt().coerceAtLeast(1)
                 val targetHeight = (safeHeight * scale).toInt().coerceAtLeast(1)
 
-                safeLogDebug("Original: ${originalWidth}x${originalHeight}, Target: ${targetWidth}x${targetHeight}")
+                safeLogDebug("Original: ${originalWidth}x$originalHeight, Target: ${targetWidth}x$targetHeight")
 
                 val bitmap = drawable.toBitmap(
                     width = targetWidth,
                     height = targetHeight,
-                    config = Bitmap.Config.ARGB_8888
+                    config = Bitmap.Config.ARGB_8888,
                 )
 
                 // Use FILES directory (persistent) instead of cache directory
@@ -363,11 +363,11 @@ object LogoKitService {
         val results = searchBrands(context, domain)
         if (results.isEmpty()) return null
 
-        val firstResult = results.first()
-        val firstLogo = firstResult.logos.firstOrNull() ?: return null
-        val firstFormat = firstLogo.formats.firstOrNull() ?: return null
+        val (brandName, _, logos) = results.first()
+        val (_, _, formats) = logos.firstOrNull() ?: return null
+        val (firstFormatSrc) = formats.firstOrNull() ?: return null
 
-        return downloadAndCacheLogo(context, firstFormat.src, firstResult.name)
+        return downloadAndCacheLogo(context, firstFormatSrc, brandName)
     }
 
     private fun safeLogDebug(msg: String) {

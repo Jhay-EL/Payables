@@ -13,9 +13,9 @@ import kotlin.math.pow
 fun storedColorToComposeColor(stored: Long): Color {
     val unsigned = stored.toULong()
     val upper32 = unsigned shr 32
-    return when {
-        upper32 == 0UL -> Color(stored.toInt())
-        upper32 == 0xFFFFFFFFUL && (stored and 0xFFFFFFC0L) != 0L -> Color(stored.toInt())
+    return when (upper32) {
+        0UL -> Color(stored.toInt())
+        0xFFFFFFFFUL -> if ((stored and 0xFFFFFFC0L) != 0L) Color(stored.toInt()) else Color(unsigned)
         else -> Color(unsigned)
     }
 }

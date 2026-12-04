@@ -8,17 +8,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.app.payables.ui.PayableItemData
 import com.app.payables.util.storedColorToComposeColor
+import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+@Serializable
+data class PriceHistoryEntry(
+    val effectiveDateMillis: Long,
+    val amount: String,
+    val currency: String,
+    val savedMainCurrency: String? = null,
+    val savedExchangeRate: Double? = null,
+    val savedConvertedPrice: Double? = null,
+)
+
+@Serializable
 @Entity(
     tableName = "payables",
     indices = [
         androidx.room.Index(value = ["currency", "isRecurring", "billingCycle"]),  // For getTotalAmountByCurrencyAndCycle
         androidx.room.Index(value = ["category"]),  // For category queries
         androidx.room.Index(value = ["isPaused", "isFinished"]),  // For active/paused/finished queries
-        androidx.room.Index(value = ["billingDateMillis"])  // For sorting by date
-    ]
+        androidx.room.Index(value = ["billingDateMillis"]),  // For sorting by date
+    ],
 )
 data class Payable(
     @PrimaryKey
@@ -49,7 +61,8 @@ data class Payable(
     val savedMainCurrency: String? = null, // The user's main currency at save time
     val savedExchangeRate: Double? = null, // Exchange rate: 1 payable currency = X main currency
     val savedConvertedPrice: Double? = null, // Amount converted to main currency
-    val brandColors: String? = null // Brand colors as comma-separated hex values (e.g., "#1da1f2,#ffffff,#14171a")
+    val brandColors: String? = null, // Brand colors as comma-separated hex values (e.g., "#1da1f2,#ffffff,#14171a")
+    val priceHistory: List<PriceHistoryEntry> = emptyList(),
 ) {
     // Convert to UI PayableItemData
     fun toPayableItemData(): PayableItemData {
@@ -59,7 +72,7 @@ data class Payable(
             billingDate = billingDate,
             cycle = billingCycle,
             isRecurring = isRecurring,
-            endDate = endDateLocal
+            endDate = endDateLocal,
         )
         val endDateFormatted = endDateLocal?.format(dateFormatter)
         
@@ -95,8 +108,44 @@ data class Payable(
             brandColors = brandColors,
             endDateMillis = endDateMillis,
             rawDescription = description,
-            iconName = iconName
+            iconName = iconName,
+            priceHistory = priceHistory,
         )
+    }
+
+    private fun enrichPriceHistoryEntry(
+        entry: PriceHistoryEntry,
+        mainCurrency: String,
+        ratesByCode: Map<String, ExchangeRate>,
+    ): PriceHistoryEntry {
+        if (entry.currency == mainCurrency) {
+            return entry.copy(
+                savedConvertedPrice = null,
+                savedMainCurrency = mainCurrency,
+                savedExchangeRate = null,
+            )
+        }
+        val entryAmount = entry.amount.toDoubleOrNull() ?: 0.0
+        val live = resolveCurrencyConversion(entryAmount, entry.currency, mainCurrency, ratesByCode)
+        return when {
+            live != null -> entry.copy(
+                savedConvertedPrice = live.convertedPrice,
+                savedMainCurrency = mainCurrency,
+                savedExchangeRate = live.displayRate,
+            )
+            (entry.savedMainCurrency == mainCurrency) && (entry.savedConvertedPrice != null) -> entry
+            (entry.currency == currency) && (savedMainCurrency == mainCurrency) && (savedExchangeRate != null) ->
+                entry.copy(
+                    savedConvertedPrice = entryAmount * savedExchangeRate,
+                    savedMainCurrency = mainCurrency,
+                    savedExchangeRate = savedExchangeRate,
+                )
+            else -> entry.copy(
+                savedConvertedPrice = null,
+                savedMainCurrency = mainCurrency,
+                savedExchangeRate = null,
+            )
+        }
     }
 
     /**
@@ -105,11 +154,17 @@ data class Payable(
      */
     fun toEnrichedPayableItemData(
         mainCurrency: String,
-        ratesByCode: Map<String, ExchangeRate>
+        ratesByCode: Map<String, ExchangeRate>,
     ): PayableItemData {
         val base = toPayableItemData()
+        val enrichedHistory = base.priceHistory.map { enrichPriceHistoryEntry(it, mainCurrency, ratesByCode) }
         if (currency == mainCurrency) {
-            return base.copy(convertedPrice = null, mainCurrency = mainCurrency, exchangeRate = null)
+            return base.copy(
+                convertedPrice = null,
+                mainCurrency = mainCurrency,
+                exchangeRate = null,
+                priceHistory = enrichedHistory,
+            )
         }
         val originalAmount = amount.toDoubleOrNull() ?: 0.0
         val live = resolveCurrencyConversion(originalAmount, currency, mainCurrency, ratesByCode)
@@ -117,24 +172,27 @@ data class Payable(
             live != null -> base.copy(
                 convertedPrice = live.convertedPrice,
                 mainCurrency = mainCurrency,
-                exchangeRate = live.displayRate
+                exchangeRate = live.displayRate,
+                priceHistory = enrichedHistory,
             )
-            savedMainCurrency == mainCurrency && savedConvertedPrice != null -> base.copy(
+            (savedMainCurrency == mainCurrency) && (savedConvertedPrice != null) -> base.copy(
                 convertedPrice = savedConvertedPrice,
                 mainCurrency = mainCurrency,
-                exchangeRate = savedExchangeRate
+                exchangeRate = savedExchangeRate,
+                priceHistory = enrichedHistory,
             )
             else -> base.copy(
                 convertedPrice = null,
                 mainCurrency = mainCurrency,
-                exchangeRate = null
+                exchangeRate = null,
+                priceHistory = enrichedHistory,
             )
         }
     }
     
     data class CurrencyConversion(
         val convertedPrice: Double,
-        val displayRate: Double
+        val displayRate: Double,
     )
 
     companion object {
@@ -168,7 +226,8 @@ data class Payable(
             savedMainCurrency: String? = null,
             savedExchangeRate: Double? = null,
             savedConvertedPrice: Double? = null,
-            brandColors: String? = null
+            brandColors: String? = null,
+            priceHistory: List<PriceHistoryEntry> = emptyList(),
         ): Payable {
             return Payable(
                 id = id,
@@ -196,8 +255,121 @@ data class Payable(
                 savedMainCurrency = savedMainCurrency,
                 savedExchangeRate = savedExchangeRate,
                 savedConvertedPrice = savedConvertedPrice,
-                brandColors = brandColors
+                brandColors = brandColors,
+                priceHistory = normalizePriceHistory(priceHistory),
             )
+        }
+
+        internal fun normalizePriceHistory(entries: List<PriceHistoryEntry>): List<PriceHistoryEntry> {
+            if (entries.isEmpty()) return emptyList()
+            val byEffectiveDate = LinkedHashMap<Long, PriceHistoryEntry>()
+            for (entry in entries) {
+                byEffectiveDate[entry.effectiveDateMillis] = entry
+            }
+            return byEffectiveDate.values.sortedBy { (effectiveDateMillis) -> effectiveDateMillis }
+        }
+
+        internal fun resolvePriceEntryForDate(
+            date: LocalDate,
+            fallbackAmount: String,
+            fallbackCurrency: String,
+            fallbackMainCurrency: String? = null,
+            fallbackExchangeRate: Double? = null,
+            fallbackConvertedPrice: Double? = null,
+            priceHistory: List<PriceHistoryEntry>,
+        ): PriceHistoryEntry {
+            if (priceHistory.isEmpty()) {
+                return PriceHistoryEntry(
+                    effectiveDateMillis = date.toEpochDay() * MILLIS_PER_DAY,
+                    amount = fallbackAmount,
+                    currency = fallbackCurrency,
+                    savedMainCurrency = fallbackMainCurrency,
+                    savedExchangeRate = fallbackExchangeRate,
+                    savedConvertedPrice = fallbackConvertedPrice,
+                )
+            }
+            val normalized = normalizePriceHistory(priceHistory)
+            val dateMillis = date.toEpochDay() * MILLIS_PER_DAY
+            return normalized.lastOrNull { (effectiveDateMillis) -> effectiveDateMillis <= dateMillis } ?: normalized.first()
+        }
+
+        internal fun applyPriceChange(
+            existingBillingDateMillis: Long,
+            existingAmount: String,
+            existingCurrency: String,
+            existingSavedMainCurrency: String?,
+            existingSavedExchangeRate: Double?,
+            existingSavedConvertedPrice: Double?,
+            existingPriceHistory: List<PriceHistoryEntry>,
+            newAmount: String,
+            newCurrency: String,
+            newSavedMainCurrency: String?,
+            newSavedExchangeRate: Double?,
+            newSavedConvertedPrice: Double?,
+            effectiveDate: LocalDate?,
+        ): List<PriceHistoryEntry> {
+            if (effectiveDate == null) return emptyList()
+            val effectiveMillis = effectiveDate.toEpochDay() * MILLIS_PER_DAY
+            val updated = normalizePriceHistory(existingPriceHistory).toMutableList()
+            if (updated.isEmpty() && (existingBillingDateMillis < effectiveMillis)) {
+                updated.add(
+                    PriceHistoryEntry(
+                        effectiveDateMillis = existingBillingDateMillis,
+                        amount = existingAmount,
+                        currency = existingCurrency,
+                        savedMainCurrency = existingSavedMainCurrency,
+                        savedExchangeRate = existingSavedExchangeRate,
+                        savedConvertedPrice = existingSavedConvertedPrice,
+                    ),
+                )
+            }
+            updated.removeAll { (effectiveDateMillis) -> effectiveDateMillis >= effectiveMillis }
+            updated.add(
+                PriceHistoryEntry(
+                    effectiveDateMillis = effectiveMillis,
+                    amount = newAmount,
+                    currency = newCurrency,
+                    savedMainCurrency = newSavedMainCurrency,
+                    savedExchangeRate = newSavedExchangeRate,
+                    savedConvertedPrice = newSavedConvertedPrice,
+                ),
+            )
+            return normalizePriceHistory(updated)
+        }
+
+        internal fun rebaseInitialHistoryDate(
+            priceHistory: List<PriceHistoryEntry>,
+            oldBillingDateMillis: Long,
+            newBillingDateMillis: Long,
+        ): List<PriceHistoryEntry> {
+            if (priceHistory.isEmpty() || (oldBillingDateMillis == newBillingDateMillis)) return priceHistory
+            val normalized = normalizePriceHistory(priceHistory).toMutableList()
+            val first = normalized.firstOrNull() ?: return priceHistory
+            if (first.effectiveDateMillis == oldBillingDateMillis) {
+                val secondMillis = normalized.getOrNull(1)?.effectiveDateMillis
+                if ((secondMillis == null) || (newBillingDateMillis < secondMillis)) {
+                    normalized[0] = first.copy(effectiveDateMillis = newBillingDateMillis)
+                }
+            }
+            return normalized
+        }
+
+        internal fun latestCycleDateOnOrBefore(
+            billingDate: LocalDate,
+            cycle: String,
+            isRecurring: Boolean = true,
+            endDate: LocalDate? = null,
+            today: LocalDate = LocalDate.now(),
+        ): LocalDate? {
+            if (billingDate.isAfter(today)) return null
+            if (!isRecurring) return billingDate
+            var current = billingDate
+            while (true) {
+                val next = advanceDueDateByCycle(current, cycle)
+                if (next.isAfter(today)) return current
+                if ((endDate != null) && next.isAfter(endDate)) return current
+                current = next
+            }
         }
 
         internal fun advanceDueDateByCycle(date: LocalDate, cycle: String): LocalDate = when (cycle.lowercase()) {
@@ -213,7 +385,7 @@ data class Payable(
             billingDate: LocalDate,
             cycle: String,
             isRecurring: Boolean = true,
-            today: LocalDate = LocalDate.now()
+            today: LocalDate = LocalDate.now(),
         ): LocalDate {
             if (!isRecurring) return billingDate
 
@@ -236,15 +408,15 @@ data class Payable(
             cycle: String,
             isRecurring: Boolean = true,
             endDate: LocalDate? = null,
-            today: LocalDate = LocalDate.now()
+            today: LocalDate = LocalDate.now(),
         ): LocalDate {
             if (!isRecurring) return billingDate
-            if (endDate != null && !endDate.isAfter(billingDate)) return billingDate
+            if ((endDate != null) && !endDate.isAfter(billingDate)) return billingDate
 
             var current = billingDate
             while (current.isBefore(today)) {
                 val candidate = advanceDueDateByCycle(current, cycle)
-                if (endDate != null && candidate.isAfter(endDate)) {
+                if ((endDate != null) && candidate.isAfter(endDate)) {
                     return current
                 }
                 current = candidate
@@ -260,33 +432,33 @@ data class Payable(
             amount: Double,
             fromCurrency: String,
             mainCurrency: String,
-            ratesByCode: Map<String, ExchangeRate>
+            ratesByCode: Map<String, ExchangeRate>,
         ): CurrencyConversion? {
             if (fromCurrency == mainCurrency) return null
 
             val fromEntry = ratesByCode[fromCurrency]
             val toEntry = ratesByCode[mainCurrency]
 
-            if (fromEntry != null && fromEntry.rate > 0.0) {
+            if ((fromEntry != null) && (fromEntry.rate > 0.0)) {
                 if (fromEntry.baseCurrency == mainCurrency) {
                     return CurrencyConversion(
                         convertedPrice = amount / fromEntry.rate,
-                        displayRate = 1.0 / fromEntry.rate
+                        displayRate = 1.0 / fromEntry.rate,
                     )
                 }
-                if (toEntry != null && toEntry.baseCurrency == fromEntry.baseCurrency && toEntry.rate > 0.0) {
+                if ((toEntry != null) && (toEntry.baseCurrency == fromEntry.baseCurrency) && (toEntry.rate > 0.0)) {
                     val displayRate = toEntry.rate / fromEntry.rate
                     return CurrencyConversion(
                         convertedPrice = amount * displayRate,
-                        displayRate = displayRate
+                        displayRate = displayRate,
                     )
                 }
             }
 
-            if (toEntry != null && toEntry.baseCurrency == fromCurrency && toEntry.rate > 0.0) {
+            if ((toEntry != null) && (toEntry.baseCurrency == fromCurrency) && (toEntry.rate > 0.0)) {
                 return CurrencyConversion(
                     convertedPrice = amount * toEntry.rate,
-                    displayRate = toEntry.rate
+                    displayRate = toEntry.rate,
                 )
             }
 
@@ -307,9 +479,9 @@ data class Payable(
                 daysDifference < 0 -> "Overdue"
                 daysDifference <= 6 -> "In $daysDifference days"
                 weeksDifference == 1L -> "In 1 week"
-                weeksDifference in 2..3 -> "In $weeksDifference weeks"
+                weeksDifference in (2..3) -> "In $weeksDifference weeks"
                 monthsDifference == 1L -> "In 1 month"
-                monthsDifference in 2..11 -> "In $monthsDifference months"
+                monthsDifference in (2..11) -> "In $monthsDifference months"
                 yearsDifference == 1L -> "In 1 year"
                 yearsDifference > 1 -> "In $yearsDifference years"
                 else -> "In $daysDifference days" // Fallback for edge cases

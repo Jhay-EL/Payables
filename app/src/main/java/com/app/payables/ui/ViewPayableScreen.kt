@@ -15,27 +15,27 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.data.CustomPaymentMethodRepository
 import com.app.payables.data.Payable
+import com.app.payables.util.CurrencyFormatter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
+import java.util.Locale
 import android.content.Intent
 import com.app.payables.theme.*
 import androidx.compose.material.icons.filled.Payment
-import androidx.activity.compose.BackHandler
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewPayableScreen(
     payable: PayableItemData,
@@ -46,33 +46,47 @@ fun ViewPayableScreen(
     onUnpause: () -> Unit = {},
     onFinish: () -> Unit = {},
     onUnfinish: () -> Unit = {},
-    onDelete: () -> Unit = {}
+    onDelete: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing, radii, iconSizes, cardDimensions) = LocalAppDimensions.current
+    val platformLocale = LocalLocale.current.platformLocale
     
     // Delete confirmation and top bar overflow menu state
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showTopBarMenu by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(value = false) }
+    var showTopBarMenu by remember { mutableStateOf(value = false) }
 
     val customPaymentMethods by customPaymentMethodRepository?.getAllCustomPaymentMethods()
         ?.collectAsState(initial = emptyList())
         ?: remember { mutableStateOf(emptyList()) }
 
     val paymentMethodDetails = remember(payable.paymentMethod, customPaymentMethods) {
-        customPaymentMethods.find { it.name == payable.paymentMethod }
+        customPaymentMethods.find { (_, name) -> name == payable.paymentMethod }
     }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(
+        scrollState = scrollState,
+        collapseDistanceDp = 140.dp,
+    )
+    rememberTitleMagnetEffect(
+        scrollState = scrollState,
+        collapseDistanceDp = 140.dp,
+    )
+    val titleFlingBehavior = rememberTitleFlingBehavior(
+        scrollState = scrollState,
+        collapseDistanceDp = 140.dp,
+    )
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+    val hideHeroSemantics by remember(titleTransitionState) {
+        derivedStateOf { titleTransitionState.value.heroAlpha < 0.05f }
+    }
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
                 title = payable.name,
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
                 actions = {
@@ -129,24 +143,28 @@ fun ViewPayableScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
+                    .verticalScroll(
+                        state = scrollState,
+                        flingBehavior = titleFlingBehavior,
+                    ),
             ) {
                 // Icon and Title Section sitting cleanly beneath TopAppBar
                 Column(
-                    modifier = Modifier.padding(horizontal = dims.spacing.md)
+                    modifier = Modifier.padding(horizontal = spacing.md),
                 ) {
-                    Box(Modifier.windowYReporter(titleState.onWindowYChanged))
-
                     Column {
-                        Spacer(modifier = Modifier.height(dims.spacing.md))
+                        Spacer(modifier = Modifier.height(spacing.md))
 
                         // Icon and Title Section
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .fadeUpTransform(progress = titleState.fadeProgress)
-                                .graphicsLayer { alpha = 1f - titleState.fadeProgress },
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .then(if (hideHeroSemantics) Modifier.clearAndSetSemantics {} else Modifier)
+                                .dashboardHeroTitleMotion(
+                                    transitionState = titleTransitionState,
+                                    pivotX = 0.5f,
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             // Service Icon (no container)
                             if (payable.customIconUri != null) {
@@ -156,7 +174,7 @@ fun ViewPayableScreen(
                                     model = imageModel,
                                     contentDescription = "${payable.name} logo",
                                     contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                    onError = {
+                                    onError = { (_) ->
                                         val currentModel = imageModel.toString()
                                         if (currentModel.contains("/symbol")) {
                                             imageModel = currentModel.replace("/symbol", "/icon")
@@ -165,28 +183,28 @@ fun ViewPayableScreen(
                                         }
                                     },
                                     modifier = Modifier
-                                        .height(dims.iconSizes.heroBadgeContainer)
+                                        .height(iconSizes.heroBadgeContainer)
                                         .widthIn(min = 40.dp, max = 120.dp)
-                                        .wrapContentWidth()
+                                        .wrapContentWidth(),
                                 )
                             } else {
                                 // Default Material Icon
                                 Icon(
                                     imageVector = payable.icon,
                                     contentDescription = "${payable.name} icon",
-                                    modifier = Modifier.size(dims.iconSizes.detailHeroIcon),
-                                    tint = payable.backgroundColor
+                                    modifier = Modifier.size(iconSizes.detailHeroIcon),
+                                    tint = payable.backgroundColor,
                                 )
                             }
                             
-                            Spacer(modifier = Modifier.height(dims.spacing.md))
+                            Spacer(modifier = Modifier.height(spacing.md))
                             
                             // Title
                             Text(
                                 text = payable.name,
                                 style = MaterialTheme.typography.headlineLargeEmphasized,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
                             )
                             
                             // Subtitle (Plan Type)
@@ -195,117 +213,124 @@ fun ViewPayableScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = dims.spacing.xs)
+                                modifier = Modifier.padding(top = spacing.xs),
                             )
                         }
                         
-                        Spacer(modifier = Modifier.height(dims.spacing.lg))
+                        Spacer(modifier = Modifier.height(spacing.lg))
                     }
                 }
                 
                 // Extended Card with fixed content
+                val useFrostedGlass = LocalUseFrostedGlassCards.current
+                val sheetShape = topSheetShape(radii.sheetTop)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = viewportHeight),
-                    shape = topSheetShape(dims.radii.sheetTop),
+                        .heightIn(min = viewportHeight)
+                        .then(
+                            if (useFrostedGlass) {
+                                Modifier.frostedGlassCard(
+                                    shape = sheetShape,
+                                    emphasized = true,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    shape = sheetShape,
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        containerColor = if (useFrostedGlass) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = dims.cardDimensions.elevation)
+                    elevation = if (useFrostedGlass) {
+                        zeroCardElevation()
+                    } else {
+                        CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+                    },
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(dims.spacing.lg)
+                            .padding(spacing.lg),
                     ) {
                         // === TOP SECTION: Payment Details ===
                         
                         // Amount
                         PayableDetailRow(
                             label = "Amount:",
-                            value = when (payable.currency) {
-                                "EUR" -> "€${payable.price}"
-                                "USD" -> "$${payable.price}"
-                                "GBP" -> "£${payable.price}"
-                                "JPY" -> "¥${payable.price}"
-                                else -> "${payable.currency} ${payable.price}"
-                            }
+                            value = CurrencyFormatter.formatCurrency(payable.price, payable.currency, platformLocale),
                         )
                         
                         // Converted Amount (if different currency from main)
-                        if (payable.convertedPrice != null && payable.mainCurrency != null && payable.currency != payable.mainCurrency) {
-                            Spacer(modifier = Modifier.height(dims.spacing.sm))
-                            
-                            val mainSymbol = when (payable.mainCurrency) {
-                                "EUR" -> "€"
-                                "USD" -> "$"
-                                "GBP" -> "£"
-                                "JPY" -> "¥"
-                                else -> payable.mainCurrency
-                            }
+                        if ((payable.convertedPrice != null) && (payable.mainCurrency != null) && (payable.currency != payable.mainCurrency)) {
+                            Spacer(modifier = Modifier.height(spacing.sm))
                             
                             PayableDetailRow(
                                 label = "In ${payable.mainCurrency}:",
-                                value = "$mainSymbol${String.format(java.util.Locale.US, "%.2f", payable.convertedPrice)}"
+                                value = CurrencyFormatter.formatCurrency(payable.convertedPrice, payable.mainCurrency, platformLocale),
                             )
                             
                             // Exchange rate (show as 1 main currency = X payable currency)
                             payable.exchangeRate?.let { rate ->
-                                Spacer(modifier = Modifier.height(dims.spacing.sm))
+                                Spacer(modifier = Modifier.height(spacing.sm))
                                 val invertedRate = 1.0 / rate
                                 PayableDetailRow(
                                     label = "Exchange rate:",
-                                    value = "1 ${payable.mainCurrency} = ${String.format(java.util.Locale.US, "%.2f", invertedRate)} ${payable.currency}",
-                                    valueColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    value = "1 ${payable.mainCurrency} = ${CurrencyFormatter.formatNumber(invertedRate, locale = platformLocale)} ${payable.currency}",
+                                    valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                         
-                        Spacer(modifier = Modifier.height(dims.spacing.md))
+                        Spacer(modifier = Modifier.height(spacing.md))
                         
                         // Billing Cycle
                         PayableDetailRow(
                             label = "Billing Cycle:",
-                            value = payable.billingCycle
+                            value = payable.billingCycle,
                         )
                         
                         // Group separator space
-                        Spacer(modifier = Modifier.height(dims.spacing.lg))
+                        Spacer(modifier = Modifier.height(spacing.lg))
                         
                         // Next billing date
                         PayableDetailRow(
                             label = "Next billing date:",
-                            value = formatNextBillingDate(payable)
+                            value = formatNextBillingDate(payable),
                         )
                         
-                        Spacer(modifier = Modifier.height(dims.spacing.md))
+                        Spacer(modifier = Modifier.height(spacing.md))
                         
                         // End Date
                         PayableDetailRow(
                             label = "End Date:",
-                            value = payable.endDate ?: "N/A"
+                            value = payable.endDate ?: "N/A",
                         )
                         
                         // Group separator space
-                        Spacer(modifier = Modifier.height(dims.spacing.lg))
+                        Spacer(modifier = Modifier.height(spacing.lg))
                         
                         // Payment method
                         PayableDetailRow(
                             label = "Payment method:",
-                            value = paymentMethodDetails?.let { "${it.name} •••• ${it.lastFourDigits}" } ?: payable.paymentMethod
+                            value = paymentMethodDetails?.let { (_, name, lastFourDigits) -> "$name •••• $lastFourDigits" }
+                                ?: payable.paymentMethod,
                         )
                         
-                        Spacer(modifier = Modifier.height(dims.spacing.md))
+                        Spacer(modifier = Modifier.height(spacing.md))
                         
                         // Category
                         PayableDetailRow(
                             label = "Category:",
-                            value = payable.category
+                            value = payable.category,
                         )
                         
                         // Group separator space (consistent with payment details)
-                        Spacer(modifier = Modifier.height(dims.spacing.lg))
+                        Spacer(modifier = Modifier.height(spacing.lg))
                         
                         // === BOTTOM SECTIONS: Website and Notes ===
                         val context = LocalContext.current
@@ -318,8 +343,10 @@ fun ViewPayableScreen(
                             onClick = if (payable.website.isNotBlank()) {
                                 {
                                     try {
-                                        val url = if (!payable.website.startsWith("http://") && !payable.website.startsWith("https://")) {
-                                            "https://${payable.website}"
+                                        val scheme = payable.website.substringBefore("://", missingDelimiterValue = "").lowercase()
+                                        val httpsScheme = "https"
+                                        val url = if (scheme !in setOf("http", httpsScheme)) {
+                                            "$httpsScheme://${payable.website}"
                                         } else {
                                             payable.website
                                         }
@@ -331,20 +358,20 @@ fun ViewPayableScreen(
                                 }
                             } else {
                                 null
-                            }
+                            },
                         )
                         
                         // Group separator space (consistent with payment details groups)
-                        Spacer(modifier = Modifier.height(dims.spacing.lg))
+                        Spacer(modifier = Modifier.height(spacing.lg))
                         
                         // Notes Section
                         Text(
                             text = "Notes:",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         )
                         
-                        Spacer(modifier = Modifier.height(dims.spacing.md))
+                        Spacer(modifier = Modifier.height(spacing.md))
                         
                         Box(
                             modifier = Modifier
@@ -352,97 +379,102 @@ fun ViewPayableScreen(
                                 .height(150.dp)
                                 .background(
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                    MaterialTheme.shapes.large
+                                    MaterialTheme.shapes.large,
                                 )
                                 .border(
                                     width = 1.dp,
                                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                    shape = MaterialTheme.shapes.large
+                                    shape = MaterialTheme.shapes.large,
                                 )
-                                .padding(dims.spacing.md),
-                            contentAlignment = Alignment.TopStart
+                                .padding(spacing.md),
+                            contentAlignment = Alignment.TopStart,
                         ) {
                             if (payable.notes.isNotBlank()) {
                                 Text(
                                     text = payable.notes,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             } else {
                                 Text(
                                     text = "No notes available",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 )
                             }
                         }
                         
                         // Group separator space (consistent with other groups)
-                        Spacer(modifier = Modifier.height(dims.spacing.lg))
+                        Spacer(modifier = Modifier.height(spacing.lg))
                         
                         // === SUBSCRIPTION INFO SECTION ===
                         
                         // Subscribed since
                         PayableDetailRow(
                             label = "Subscribed since:",
-                            value = calculateSubscribedSince(payable)
+                            value = calculateSubscribedSince(payable),
                         )
                         
-                        Spacer(modifier = Modifier.height(dims.spacing.md))
+                        Spacer(modifier = Modifier.height(spacing.md))
                         
                         // Total paid
                         PayableDetailRow(
                             label = "Total paid:",
-                            value = calculateTotalPaid(payable) // Calculate based on payable data
+                            value = calculateTotalPaid(payable, locale = platformLocale), // Calculate based on payable data
                         )
                         
                         // Group separator space
-                        Spacer(modifier = Modifier.height(dims.spacing.lg))
+                        Spacer(modifier = Modifier.height(spacing.lg))
                         
                         // === LIST OF PAYMENT DATE SECTION ===
                         
                         // Payment dates list
-                        val paymentDates = calculatePaymentDates(payable)
-                        var isPaymentDatesExpanded by remember { mutableStateOf(false) }
+                        val paymentDates = calculatePaymentDates(payable, locale = platformLocale)
+                        var isPaymentDatesExpanded by remember { mutableStateOf(value = false) }
                         
                         // Clickable header with arrow
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { isPaymentDatesExpanded = !isPaymentDatesExpanded },
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = "Payment list:",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
                             )
                             Text(
                                 text = paymentDates.size.toString(),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
                             Icon(
                                 imageVector = if (isPaymentDatesExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = if (isPaymentDatesExpanded) "Hide payment dates" else "Show payment dates",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
                         }
                         
                         // Show/hide payment dates based on expanded state
                         if (isPaymentDatesExpanded) {
-                            Spacer(modifier = Modifier.height(dims.spacing.md))
+                            Spacer(modifier = Modifier.height(spacing.md))
                             
                             // Show historical payment dates
-                            paymentDates.forEach { item ->
+                            paymentDates.forEachIndexed { index, (date, status, isUpcoming, formattedAmount) ->
+                                val statusDisplay = if (formattedAmount.isNotBlank()) {
+                                    "$formattedAmount · $status"
+                                } else {
+                                    status
+                                }
                                 PayableDetailRow(
-                                    label = item.date,
-                                    value = item.status,
-                                    valueColor = if (item.isUpcoming) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                                    label = date,
+                                    value = statusDisplay,
+                                    valueColor = if (isUpcoming) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                                 )
-                                if (item.date != paymentDates.last().date) {
-                                    Spacer(modifier = Modifier.height(dims.spacing.sm))
+                                if (index < paymentDates.lastIndex) {
+                                    Spacer(modifier = Modifier.height(spacing.sm))
                                 }
                             }
                         }
@@ -457,29 +489,31 @@ fun ViewPayableScreen(
 
     // Delete confirmation dialog
     if (showDeleteDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete Payable") },
             text = { Text("Are you sure you want to delete \"${payable.name}\"? This action cannot be undone.") },
             confirmButton = {
-                TextButton(
+                AppTextButton(
                     onClick = {
                         showDeleteDialog = false
                         onDelete()
                     },
                     shapes = ButtonDefaults.shapes(),
+                    tintColor = MaterialTheme.colorScheme.errorContainer,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(
+                AppTextButton(
                     onClick = { showDeleteDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 }
@@ -489,24 +523,24 @@ private fun PayableDetailRow(
     label: String,
     value: String,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyLarge,
-            color = valueColor
+            color = valueColor,
         )
     }
 }
@@ -525,102 +559,183 @@ private fun parseDisplayDate(dateText: String?): LocalDate? {
 private fun millisToLocalDate(millis: Long, zoneId: ZoneId): LocalDate =
     Instant.ofEpochMilli(millis).atZone(zoneId).toLocalDate()
 
-private fun formatCurrencyAmount(currency: String, amount: Double): String = when (currency) {
-    "EUR" -> "€${String.format(java.util.Locale.US, "%.2f", amount)}"
-    "USD" -> "$${String.format(java.util.Locale.US, "%.2f", amount)}"
-    "GBP" -> "£${String.format(java.util.Locale.US, "%.2f", amount)}"
-    "JPY" -> "¥${String.format(java.util.Locale.US, "%.0f", amount)}"
-    else -> "$currency ${String.format(java.util.Locale.US, "%.2f", amount)}"
-}
+private fun formatCurrencyAmount(
+    currency: String,
+    amount: Double,
+    locale: Locale = Locale.getDefault(),
+): String = CurrencyFormatter.formatCurrency(amount, currency, locale)
 
 // Helper function to calculate subscription start date
 internal fun calculateSubscribedSince(
     payable: PayableItemData,
-    today: LocalDate = LocalDate.now()
+    today: LocalDate = LocalDate.now(),
 ): String {
     val startDate = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
     return startDate.format(viewPayableDateFormatter)
 }
 
+private fun resolveEntryAmountInCurrency(
+    entry: com.app.payables.data.PriceHistoryEntry,
+    targetCurrency: String,
+    payable: PayableItemData,
+): Double? {
+    val rawAmount = entry.amount.toDoubleOrNull() ?: 0.0
+    if (entry.currency == targetCurrency) return rawAmount
+    if ((entry.savedMainCurrency == targetCurrency) && (entry.savedConvertedPrice != null)) {
+        return entry.savedConvertedPrice
+    }
+    if ((entry.currency == payable.currency) && (payable.mainCurrency == targetCurrency) && (payable.exchangeRate != null)) {
+        return rawAmount * payable.exchangeRate
+    }
+    return null
+}
+
 // Helper function to calculate total amount paid (in main currency if available)
-// Counts only cycles on or before today, pause/finish timestamp, and planned endDate.
+// Counts only cycles on or before today, pause/finish timestamp, and planned endDate,
+// resolving each cycle's amount from priceHistory so price updates don't rewrite past payments.
 internal fun calculateTotalPaid(
     payable: PayableItemData,
     today: LocalDate = LocalDate.now(),
-    zoneId: ZoneId = ZoneId.systemDefault()
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
 ): String {
-    val useConverted = payable.convertedPrice != null &&
-        payable.mainCurrency != null &&
-        payable.currency != payable.mainCurrency
-    val displayCurrency = if (useConverted) payable.mainCurrency!! else payable.currency
+    val fallbackMainCurrency = payable.mainCurrency
+    val fallbackDisplayCurrency = if ((payable.convertedPrice != null) && (fallbackMainCurrency != null) && (payable.currency != fallbackMainCurrency)) {
+        fallbackMainCurrency
+    } else {
+        payable.currency
+    }
 
     return try {
         val startDate = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
         val plannedEndDate = parseDisplayDate(payable.endDate)
 
         val statusCutoff = when {
-            payable.isPaused && payable.pausedAtMillis != null ->
+            payable.isPaused && (payable.pausedAtMillis != null) ->
                 millisToLocalDate(payable.pausedAtMillis, zoneId)
-            payable.isFinished && payable.finishedAtMillis != null ->
+            payable.isFinished && (payable.finishedAtMillis != null) ->
                 millisToLocalDate(payable.finishedAtMillis, zoneId)
             else -> today
         }
-        val cutoffDate = if (plannedEndDate != null && plannedEndDate.isBefore(statusCutoff)) {
+        val cutoffDate = if ((plannedEndDate != null) && plannedEndDate.isBefore(statusCutoff)) {
             plannedEndDate
         } else {
             statusCutoff
         }
 
-        val cyclesElapsed = when {
-            startDate.isAfter(cutoffDate) -> 0L
-            !payable.isRecurring -> 1L
-            else -> 1L + when (payable.billingCycle.lowercase()) {
-                "weekly" -> ChronoUnit.WEEKS.between(startDate, cutoffDate)
-                "monthly" -> ChronoUnit.MONTHS.between(startDate, cutoffDate)
-                "quarterly" -> ChronoUnit.MONTHS.between(startDate, cutoffDate) / 3
-                "yearly" -> ChronoUnit.YEARS.between(startDate, cutoffDate)
-                else -> ChronoUnit.MONTHS.between(startDate, cutoffDate)
+        if (startDate.isAfter(cutoffDate)) {
+            return formatCurrencyAmount(fallbackDisplayCurrency, 0.0, locale)
+        }
+
+        val paidEntries = mutableListOf<com.app.payables.data.PriceHistoryEntry>()
+        if (!payable.isRecurring) {
+            paidEntries.add(
+                Payable.resolvePriceEntryForDate(
+                    date = startDate,
+                    fallbackAmount = payable.price,
+                    fallbackCurrency = payable.currency,
+                    fallbackMainCurrency = payable.mainCurrency,
+                    fallbackExchangeRate = payable.exchangeRate,
+                    fallbackConvertedPrice = payable.convertedPrice,
+                    priceHistory = payable.priceHistory,
+                ),
+            )
+        } else {
+            var currentDate = startDate
+            while (!currentDate.isAfter(cutoffDate)) {
+                paidEntries.add(
+                    Payable.resolvePriceEntryForDate(
+                        date = currentDate,
+                        fallbackAmount = payable.price,
+                        fallbackCurrency = payable.currency,
+                        fallbackMainCurrency = payable.mainCurrency,
+                        fallbackExchangeRate = payable.exchangeRate,
+                        fallbackConvertedPrice = payable.convertedPrice,
+                        priceHistory = payable.priceHistory,
+                    ),
+                )
+                currentDate = Payable.advanceDueDateByCycle(currentDate, payable.billingCycle)
             }
         }
 
-        val amountPerCycle = if (useConverted) {
-            payable.convertedPrice!!
+        val mainCurrency = payable.mainCurrency
+        var hasForeignEntry = payable.currency != mainCurrency
+        if (!hasForeignEntry) {
+            for ((_, _, entryCurrency) in paidEntries) {
+                if (entryCurrency != mainCurrency) {
+                    hasForeignEntry = true
+                    break
+                }
+            }
+        }
+        val convertedAmountsToMain = if ((mainCurrency != null) && hasForeignEntry) {
+            paidEntries.map { resolveEntryAmountInCurrency(it, mainCurrency, payable) }
         } else {
-            payable.price.toDoubleOrNull() ?: 0.0
+            null
         }
 
-        formatCurrencyAmount(displayCurrency, amountPerCycle * cyclesElapsed)
+        val (displayCurrency, totalPaid) = if (
+            (mainCurrency != null) &&
+            (convertedAmountsToMain != null) &&
+            convertedAmountsToMain.all { it != null }
+        ) {
+            mainCurrency to convertedAmountsToMain.sumOf { it ?: 0.0 }
+        } else {
+            val targetCurrency = payable.currency
+            val total = paidEntries.sumOf { entry ->
+                resolveEntryAmountInCurrency(entry, targetCurrency, payable)
+                    ?: (entry.amount.toDoubleOrNull() ?: 0.0)
+            }
+            targetCurrency to total
+        }
+
+        formatCurrencyAmount(displayCurrency, totalPaid, locale)
     } catch (_: Exception) {
-        formatCurrencyAmount(displayCurrency, 0.0)
+        formatCurrencyAmount(fallbackDisplayCurrency, 0.0, locale)
     }
 }
 
 internal data class PaymentHistoryItem(
     val date: String,
     val status: String,
-    val isUpcoming: Boolean
+    val isUpcoming: Boolean,
+    val formattedAmount: String = "",
 )
 
 // Helper function to calculate payment dates from subscription start up to pause/finish/endDate/today
 internal fun calculatePaymentDates(
     payable: PayableItemData,
     today: LocalDate = LocalDate.now(),
-    zoneId: ZoneId = ZoneId.systemDefault()
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
 ): List<PaymentHistoryItem> {
     return try {
         val subscriptionStart = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
         val plannedEndDate = parseDisplayDate(payable.endDate)
 
         val eventCutoff = when {
-            payable.isPaused && payable.pausedAtMillis != null ->
+            payable.isPaused && (payable.pausedAtMillis != null) ->
                 millisToLocalDate(payable.pausedAtMillis, zoneId)
-            payable.isFinished && payable.finishedAtMillis != null ->
+            payable.isFinished && (payable.finishedAtMillis != null) ->
                 millisToLocalDate(payable.finishedAtMillis, zoneId)
             else -> null
         }
 
+        fun formattedAmountFor(date: LocalDate): String {
+            val (_, entryAmount, entryCurrency) = Payable.resolvePriceEntryForDate(
+                date = date,
+                fallbackAmount = payable.price,
+                fallbackCurrency = payable.currency,
+                fallbackMainCurrency = payable.mainCurrency,
+                fallbackExchangeRate = payable.exchangeRate,
+                fallbackConvertedPrice = payable.convertedPrice,
+                priceHistory = payable.priceHistory,
+            )
+            return formatCurrencyAmount(entryCurrency, entryAmount.toDoubleOrNull() ?: 0.0, locale)
+        }
+
         if (!payable.isRecurring) {
-            if (eventCutoff != null && subscriptionStart.isAfter(eventCutoff)) {
+            if ((eventCutoff != null) && subscriptionStart.isAfter(eventCutoff)) {
                 return emptyList()
             }
             val isUpcoming = subscriptionStart.isAfter(today)
@@ -628,14 +743,15 @@ internal fun calculatePaymentDates(
                 PaymentHistoryItem(
                     date = subscriptionStart.format(viewPayableDateFormatter),
                     status = if (isUpcoming) "Scheduled" else "Paid",
-                    isUpcoming = isUpcoming
-                )
+                    isUpcoming = isUpcoming,
+                    formattedAmount = formattedAmountFor(subscriptionStart),
+                ),
             )
         }
 
         val endDate = when {
             eventCutoff != null ->
-                if (plannedEndDate != null && plannedEndDate.isBefore(eventCutoff)) plannedEndDate else eventCutoff
+                if ((plannedEndDate != null) && plannedEndDate.isBefore(eventCutoff)) plannedEndDate else eventCutoff
             plannedEndDate != null -> plannedEndDate
             else -> today
         }
@@ -649,8 +765,9 @@ internal fun calculatePaymentDates(
                 PaymentHistoryItem(
                     date = currentDate.format(viewPayableDateFormatter),
                     status = if (isUpcoming) "Scheduled" else "Paid",
-                    isUpcoming = isUpcoming
-                )
+                    isUpcoming = isUpcoming,
+                    formattedAmount = formattedAmountFor(currentDate),
+                ),
             )
             currentDate = Payable.advanceDueDateByCycle(currentDate, payable.billingCycle)
         }
@@ -664,7 +781,7 @@ internal fun calculatePaymentDates(
 // Helper function to format next billing date as absolute date (MMMM dd, yyyy), matching PayableScreen
 internal fun formatNextBillingDate(
     payable: PayableItemData,
-    today: LocalDate = LocalDate.now()
+    today: LocalDate = LocalDate.now(),
 ): String {
     return try {
         val billingStartDate = parseDisplayDate(payable.billingStartDate) ?: today
@@ -674,7 +791,7 @@ internal fun formatNextBillingDate(
             cycle = payable.billingCycle,
             isRecurring = payable.isRecurring,
             endDate = endDate,
-            today = today
+            today = today,
         )
         nextBillingDate.format(viewPayableDateFormatter)
     } catch (_: Exception) {
@@ -702,14 +819,13 @@ private fun ViewPayableScreenPreview() {
                 paymentMethod = "Visa ****1234",
                 isFinished = false,
                 billingStartDate = "August 05, 2024",
-                billingCycle = "Monthly"
+                billingCycle = "Monthly",
             ),
             onEdit = { /* Preview - no action */ },
             onPause = { /* Preview - no action */ },
             onUnpause = { /* Preview - no action */ },
             onFinish = { /* Preview - no action */ },
             onUnfinish = { /* Preview - no action */ },
-            onDelete = { /* Preview - no action */ }
-        )
+        ) { /* Preview - no action */ }
     }
 }
