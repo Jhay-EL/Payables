@@ -100,7 +100,7 @@ fun AddPayableScreen(
     var amount by remember(editKey) {
         mutableStateOf(
             TextFieldValue(
-                editingPayable?.price?.let { CurrencyFormatter.formatForInput(it, platformLocale) } ?: "",
+                editingPayable?.configuredPrice?.let { CurrencyFormatter.formatForInput(it, platformLocale) } ?: "",
             ),
         )
     }
@@ -110,37 +110,37 @@ fun AddPayableScreen(
     var isRecurring by remember(editKey) { mutableStateOf(editingPayable?.isRecurring ?: true) }
     var billingDate by remember(editKey) {
         mutableStateOf(
-            editingPayable?.billingStartDate?.takeIf { it.isNotBlank() }?.let { startDateText ->
-                try {
-                    LocalDate.parse(startDateText, dateFormatter)
-                } catch (_: Exception) {
-                    LocalDate.now()
-                }
+            editingPayable?.billingDateMillis?.takeIf { it > 0L }?.let { millis ->
+                LocalDate.ofEpochDay(millis / Payable.MILLIS_PER_DAY)
+            } ?: editingPayable?.billingStartDate?.takeIf { it.isNotBlank() }?.let { startDateText ->
+                runCatching { LocalDate.parse(startDateText, dateFormatter) }.getOrNull()
             } ?: LocalDate.now(),
         )
     }
-    var endDate by remember(editKey) { 
+    var endDate by remember(editKey) {
         mutableStateOf(
-            editingPayable?.endDate?.let {
-                try {
-                    LocalDate.parse(it, dateFormatter)
-                } catch (_: Exception) {
-                    null
-                }
+            editingPayable?.endDateMillis?.let { millis ->
+                LocalDate.ofEpochDay(millis / Payable.MILLIS_PER_DAY)
+            } ?: editingPayable?.endDate?.let { endDateText ->
+                runCatching { LocalDate.parse(endDateText, dateFormatter) }.getOrNull()
             },
-        ) 
+        )
     }
     var showBillingDatePicker by remember(editKey) { mutableStateOf(value = false) }
     var showEndDatePicker by remember(editKey) { mutableStateOf(value = false) }
     var showEffectiveDatePicker by remember(editKey) { mutableStateOf(value = false) }
     val today = remember(editKey) { LocalDate.now() }
-    var customEffectiveDate by remember(editKey) { mutableStateOf(today) }
+    var customEffectiveDate by remember(editKey) {
+        mutableStateOf(clampEffectiveDate(today, billingDate, endDate))
+    }
     val cycles = listOf("Monthly", "Weekly", "Quarterly", "Yearly")
     var cycleExpanded by remember(editKey) { mutableStateOf(value = false) }
     var selectedCycle by remember(editKey) { mutableStateOf(editingPayable?.billingCycle ?: cycles.first()) }
     val currencies = CurrencyList.all
     var currencyExpanded by remember(editKey) { mutableStateOf(value = false) }
-    var selectedCurrency by remember(editKey) { mutableStateOf(editingPayable?.currency ?: settingsManager.getDefaultCurrency()) }
+    var selectedCurrency by remember(editKey) {
+        mutableStateOf(editingPayable?.configuredCurrency ?: settingsManager.getDefaultCurrency())
+    }
     var selectedCategory by remember(editKey) { mutableStateOf(editingPayable?.category ?: "Not set") }
     var categoryExpanded by remember(editKey) { mutableStateOf(value = false) }
     var paymentMethod by remember(editKey) { mutableStateOf(editingPayable?.paymentMethod ?: "Not set") }
@@ -178,32 +178,19 @@ fun AddPayableScreen(
         ?: remember { mutableStateOf(emptyList()) }
     
     // Create category options list with "Not set" as first option
-    val categoryOptions = remember(categories) {
-        buildList {
-            add("Not set")
-            for ((_, name) in categories) {
-                add(name)
-            }
-        }
+    val categoryOptions = remember(categories, editingPayable?.category) {
+        buildCategoryDropdownOptions(
+            categories = categories,
+            currentCategory = editingPayable?.category,
+        )
     }
 
     // Create payment method options list with custom payment methods
-    val paymentMethodOptions = remember(customPaymentMethods) {
-        buildList {
-            add("Not set")
-            add("Credit Card")
-            add("Debit Card")
-            add("Bank Transfer")
-            add("PayPal")
-            add("Custom")
-            for ((_, name, lastFourDigits) in customPaymentMethods) {
-                if (lastFourDigits.isNotBlank()) {
-                    add("$name •••• $lastFourDigits")
-                } else {
-                    add(name)
-                }
-            }
-        }
+    val paymentMethodOptions = remember(customPaymentMethods, paymentMethod) {
+        buildPaymentMethodDropdownOptions(
+            customPaymentMethods = customPaymentMethods,
+            currentPaymentMethod = paymentMethod,
+        )
     }
     
     // Validation State
@@ -212,19 +199,19 @@ fun AddPayableScreen(
     var websiteError by remember(editKey) { mutableStateOf<String?>(null) }
 
     val canonicalAmountNow = CurrencyFormatter.toCanonicalAmountString(amount.text, platformLocale) ?: amount.text.trim()
-    val originalAmountTrimmed = editingPayable?.price?.trim() ?: ""
+    val originalAmountTrimmed = editingPayable?.configuredPrice?.trim() ?: ""
     val amountValueChanged = (editingPayable != null) && run {
         val newNum = CurrencyFormatter.parseAmount(canonicalAmountNow, platformLocale)
         val oldNum = CurrencyFormatter.parseAmount(originalAmountTrimmed, platformLocale)
         if ((newNum != null) && (oldNum != null)) {
-            newNum != oldNum
+            kotlin.math.abs(newNum - oldNum) > 0.000001
         } else {
             canonicalAmountNow != originalAmountTrimmed
         }
     }
     val hasPriceOrCurrencyChanged = (editingPayable != null) &&
         isRecurring &&
-        (amountValueChanged || (selectedCurrency != editingPayable.currency))
+        (amountValueChanged || (selectedCurrency != editingPayable.configuredCurrency))
     val hasPastPayments = !billingDate.isAfter(today)
     val showPriceChangeOptions = hasPriceOrCurrencyChanged && hasPastPayments
 
@@ -358,13 +345,21 @@ fun AddPayableScreen(
             websiteError = websiteErrMsg
         }
 
-        if (!titleSuccessful || !amountSuccessful || !websiteSuccessful) {
-            val scrollTarget = if (titleSuccessful && amountSuccessful) {
+        val effectiveEndDate = if (isRecurring) endDate else null
+        val endBeforeStart = (effectiveEndDate != null) && effectiveEndDate.isBefore(billingDate)
+
+        if (!titleSuccessful || !amountSuccessful || !websiteSuccessful || endBeforeStart) {
+            val scrollTarget = if (titleSuccessful && amountSuccessful && !websiteSuccessful) {
                 mainScrollState.maxValue
             } else {
                 0
             }
-            val firstError = titleError ?: amountError ?: websiteError ?: "Please check the highlighted fields"
+            val dateOrderError = if (endBeforeStart) "End date cannot be earlier than billing date" else null
+            val firstError = titleError
+                ?: amountError
+                ?: dateOrderError
+                ?: websiteError
+                ?: "Please check the highlighted fields"
             coroutineScope.launch {
                 mainScrollState.animateScrollTo(scrollTarget)
                 snackbarHostState.showSnackbar(firstError)
@@ -418,29 +413,26 @@ fun AddPayableScreen(
 
                     val persistedPayable = withContext(NonCancellable) {
                         if (editingPayable != null) {
-                            val updatedPriceHistory: List<PriceHistoryEntry> = if (showPriceChangeOptions) {
-                                Payable.applyPriceChange(
-                                    existingBillingDateMillis = editingPayable.billingDateMillis,
-                                    existingAmount = editingPayable.price,
-                                    existingCurrency = editingPayable.currency,
-                                    existingSavedMainCurrency = editingPayable.mainCurrency,
-                                    existingSavedExchangeRate = editingPayable.exchangeRate,
-                                    existingSavedConvertedPrice = editingPayable.convertedPrice,
-                                    existingPriceHistory = editingPayable.priceHistory,
-                                    newAmount = trimmedAmount,
-                                    newCurrency = selectedCurrency,
-                                    newSavedMainCurrency = savedMainCurrency,
-                                    newSavedExchangeRate = savedExchangeRate,
-                                    newSavedConvertedPrice = savedConvertedPrice,
-                                    effectiveDate = selectedPriceChangeOption?.effectiveDate,
-                                )
-                            } else {
-                                Payable.rebaseInitialHistoryDate(
-                                    priceHistory = editingPayable.priceHistory,
-                                    oldBillingDateMillis = editingPayable.billingDateMillis,
-                                    newBillingDateMillis = billingDate.toEpochDay() * Payable.MILLIS_PER_DAY,
-                                )
-                            }
+                            val updatedPriceHistory: List<PriceHistoryEntry> = Payable.resolveUpdatedPriceHistoryOnSave(
+                                isRecurring = isRecurring,
+                                oldBillingDateMillis = editingPayable.billingDateMillis,
+                                newBillingDateMillis = billingDate.toEpochDay() * Payable.MILLIS_PER_DAY,
+                                oldAmount = editingPayable.configuredPrice,
+                                oldCurrency = editingPayable.configuredCurrency,
+                                oldSavedMainCurrency = editingPayable.configuredMainCurrency,
+                                oldSavedExchangeRate = editingPayable.configuredExchangeRate,
+                                oldSavedConvertedPrice = editingPayable.configuredConvertedPrice,
+                                existingPriceHistory = editingPayable.priceHistory,
+                                newAmount = trimmedAmount,
+                                newCurrency = selectedCurrency,
+                                newSavedMainCurrency = savedMainCurrency,
+                                newSavedExchangeRate = savedExchangeRate,
+                                newSavedConvertedPrice = savedConvertedPrice,
+                                applyPriceChangeOption = showPriceChangeOptions,
+                                effectiveDate = selectedPriceChangeOption?.effectiveDate,
+                                endDate = effectiveEndDate,
+                                today = today,
+                            )
                             val updatedPayable = Payable.create(
                                 id = editingPayable.id, // Use existing ID
                                 title = trimmedTitle,
@@ -470,7 +462,7 @@ fun AddPayableScreen(
                                 brandColors = brandColorsStr,
                                 priceHistory = updatedPriceHistory,
                             )
-                            payableRepository.updatePayable(updatedPayable)
+                            payableRepository.updatePayable(updatedPayable, categoryRepository)
                         } else {
                             payableRepository.insertPayable(
                                 id = java.util.UUID.randomUUID().toString(),
@@ -636,6 +628,10 @@ fun AddPayableScreen(
                         screenState = AddPayableScreenState.CustomColor
                     },
                     onOpenCustomIcons = { screenState = AddPayableScreenState.CustomIcons },
+                    onClearCustomIcon = {
+                        selectedIcon = null
+                        brandColors = emptyList()
+                    },
                     onOpenCustomPaymentMethod = {
                         editingPaymentMethod = null // Clear editing state for new payment method
                         screenState = AddPayableScreenState.CustomPaymentMethod
@@ -739,7 +735,10 @@ fun AddPayableScreen(
                 screenState = AddPayableScreenState.Main
             }
             AddPayableScreenState.CustomIcons -> screenState = AddPayableScreenState.Main
-            AddPayableScreenState.CustomPaymentMethod -> screenState = AddPayableScreenState.Main
+            AddPayableScreenState.CustomPaymentMethod -> {
+                editingPaymentMethod = null
+                screenState = AddPayableScreenState.Main
+            }
             else -> {
                 // Should not happen, but as a fallback, call the main onBack
                 onBack()
@@ -754,29 +753,54 @@ fun AddPayableScreen(
             onDismiss = { showBillingDatePicker = false },
         ) { millis ->
             millis?.let {
-                billingDate = LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY)
+                val picked = LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY)
+                billingDate = picked
+                val currentEnd = endDate
+                if ((currentEnd != null) && currentEnd.isBefore(picked)) {
+                    endDate = null
+                }
+                customEffectiveDate = clampEffectiveDate(customEffectiveDate, picked, endDate)
             }
         }
     }
 
     if (showEndDatePicker) {
+        val minEndEpochDay = billingDate.toEpochDay()
         PayableDatePickerDialog(
-            initialDateMillis = endDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+            initialDateMillis = (endDate ?: billingDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    (utcTimeMillis / Payable.MILLIS_PER_DAY) >= minEndEpochDay
+            },
             onDismiss = { showEndDatePicker = false },
         ) { millis ->
             millis?.let {
-                endDate = LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY)
+                val picked = LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY)
+                endDate = if (picked.isBefore(billingDate)) billingDate else picked
+                customEffectiveDate = clampEffectiveDate(customEffectiveDate, billingDate, endDate)
             }
         }
     }
 
     if (showEffectiveDatePicker) {
+        val minEffectiveDay = billingDate.toEpochDay()
+        val maxEffectiveDay = endDate?.toEpochDay()
         PayableDatePickerDialog(
-            initialDateMillis = customEffectiveDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialDateMillis = clampEffectiveDate(customEffectiveDate, billingDate, endDate)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                    val day = utcTimeMillis / Payable.MILLIS_PER_DAY
+                    return (day >= minEffectiveDay) && ((maxEffectiveDay == null) || (day <= maxEffectiveDay))
+                }
+            },
             onDismiss = { showEffectiveDatePicker = false },
         ) { millis ->
             millis?.let {
-                customEffectiveDate = LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY)
+                val picked = LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY)
+                customEffectiveDate = clampEffectiveDate(picked, billingDate, endDate)
                 userSelectedPriceChangeMode = PriceChangeEffectiveMode.CustomDate
             }
         }
@@ -786,10 +810,14 @@ fun AddPayableScreen(
 @Composable
 private fun PayableDatePickerDialog(
     initialDateMillis: Long?,
+    selectableDates: SelectableDates = DatePickerDefaults.AllDates,
     onDismiss: () -> Unit,
     onConfirmDateMillis: (Long?) -> Unit,
 ) {
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialDateMillis,
+        selectableDates = selectableDates,
+    )
     val useFrostedGlass = rememberFrostedSheetsAndDialogsEnabled()
     val datePickerColors = if (useFrostedGlass) {
         DatePickerDefaults.colors(containerColor = Color.Transparent)
@@ -874,6 +902,7 @@ private fun MainAddPayableContent(
     onColorSelect: (Color) -> Unit,
     onOpenCustomColor: () -> Unit,
     onOpenCustomIcons: () -> Unit,
+    onClearCustomIcon: () -> Unit = {},
     onOpenCustomPaymentMethod: () -> Unit,
     customPaymentMethods: List<CustomPaymentMethod> = emptyList(),
     onEditCustomPayment: ((CustomPaymentMethod) -> Unit)? = null,
@@ -1145,9 +1174,16 @@ private fun MainAddPayableContent(
                 leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) },
             )
             Spacer(Modifier.height(dims.spacing.md))
+            val paymentDisplayValue = remember(paymentMethod, customPaymentMethods) {
+                customPaymentMethods
+                    .find { (_, name) -> name == paymentMethod }
+                    ?.takeIf { (_, _, lastFourDigits) -> lastFourDigits.isNotBlank() }
+                    ?.let { (_, name, lastFourDigits) -> "$name •••• $lastFourDigits" }
+                    ?: paymentMethod
+            }
             ExposedDropdownField(
                 label = "Payment Method",
-                value = paymentMethod,
+                value = paymentDisplayValue,
                 expanded = paymentExpanded,
                 onExpandedChange = onPaymentExpandedChange,
                 options = paymentMethodOptions,
@@ -1204,6 +1240,7 @@ private fun MainAddPayableContent(
                 isFirst = false,
                 isLast = true,
                 selectedIconUri = selectedIcon,
+                onClearCustomIcon = if (selectedIcon != null) onClearCustomIcon else null,
                 iconTint = selectedColor,
             )
 
@@ -1250,6 +1287,7 @@ private fun CustomizationOptionCard(
     iconContainerColor: Color? = null,
     additionalContent: (@Composable () -> Unit)? = null,
     selectedIconUri: Uri? = null,
+    onClearCustomIcon: (() -> Unit)? = null,
 ) {
     val (spacing, radii, iconSizes) = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -1316,6 +1354,18 @@ private fun CustomizationOptionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                }
+
+                onClearCustomIcon?.let { clearIcon ->
+                    IconButton(
+                        onClick = clearIcon,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Clear custom icon",
+                        )
+                    }
                 }
             }
             
@@ -1496,6 +1546,64 @@ private fun ColorSwatchesRow(
             }
         }
     }
+}
+
+internal fun buildCategoryDropdownOptions(
+    categories: List<CategoryData>,
+    currentCategory: String? = null,
+): List<String> = buildList {
+    add("Not set")
+    categories.forEach { category ->
+        if (category.name.isNotBlank() && (category.name !in this)) {
+            add(category.name)
+        }
+    }
+    if (!currentCategory.isNullOrBlank() && (currentCategory !in this)) {
+        add(currentCategory)
+    }
+}
+
+internal fun buildPaymentMethodDropdownOptions(
+    customPaymentMethods: List<CustomPaymentMethod>,
+    currentPaymentMethod: String? = null,
+): List<String> = buildList {
+    add("Not set")
+    add("Credit Card")
+    add("Debit Card")
+    add("Bank Transfer")
+    add("PayPal")
+    add("Custom")
+    customPaymentMethods.forEach { method ->
+        val displayText = if (method.lastFourDigits.isNotBlank()) {
+            "${method.name} •••• ${method.lastFourDigits}"
+        } else {
+            method.name
+        }
+        if (displayText !in this) {
+            add(displayText)
+        }
+    }
+    val hasCustomMatch = !currentPaymentMethod.isNullOrBlank() &&
+        customPaymentMethods.any { (_, name) -> name == currentPaymentMethod }
+    if (!currentPaymentMethod.isNullOrBlank() &&
+        (currentPaymentMethod != "Custom") &&
+        !hasCustomMatch &&
+        (currentPaymentMethod !in this)
+    ) {
+        add(currentPaymentMethod)
+    }
+}
+
+private fun clampEffectiveDate(
+    candidate: LocalDate,
+    billingDate: LocalDate,
+    endDate: LocalDate?,
+): LocalDate {
+    var clamped = if (candidate.isBefore(billingDate)) billingDate else candidate
+    if ((endDate != null) && clamped.isAfter(endDate)) {
+        clamped = endDate
+    }
+    return clamped
 }
 
 // Helper function to format header card due badge identically to PayableScreen

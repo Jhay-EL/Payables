@@ -3,10 +3,14 @@ package com.app.payables
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.ui.graphics.Color
+import com.app.payables.data.CustomPaymentMethod
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.data.PriceHistoryEntry
+import com.app.payables.ui.CategoryData
 import com.app.payables.ui.PayableItemData
+import com.app.payables.ui.buildCategoryDropdownOptions
+import com.app.payables.ui.buildPaymentMethodDropdownOptions
 import com.app.payables.ui.calculatePaymentDates
 import com.app.payables.ui.calculateTotalPaid
 import com.app.payables.ui.formatNextBillingDate
@@ -391,6 +395,209 @@ class PayableStateAndDateTest {
         val enrichedGbp = entity.toEnrichedPayableItemData("GBP", ratesForGbp)
         // Jan & Feb: 10 / 1.25 = 8.00 GBP each (16.00); Mar & Apr: 12 / 1.20 = 10.00 GBP each (20.00) -> £36.00
         assertEquals("£36.00", calculateTotalPaid(enrichedGbp, april, ZoneOffset.UTC, Locale.US))
+    }
+
+    @Test
+    fun buildCategoryDropdownOptions_usesCategoryNamesNotCountsAndPreservesOrphanedSelection() {
+        val categories = listOf(
+            CategoryData(name = "Entertainment", count = "3", color = Color.Red, icon = Icons.Default.Payment, id = "c1"),
+            CategoryData(name = "Food & Drink", count = "1", color = Color.Blue, icon = Icons.Default.Payment, id = "c2"),
+            CategoryData(name = "Personal", count = "6", color = Color.Green, icon = Icons.Default.Payment, id = "c3")
+        )
+
+        val addOptions = buildCategoryDropdownOptions(categories)
+        assertEquals(
+            listOf("Not set", "Entertainment", "Food & Drink", "Personal"),
+            addOptions
+        )
+
+        val editOptionsWithOrphan = buildCategoryDropdownOptions(categories, currentCategory = "Legacy")
+        assertEquals(
+            listOf("Not set", "Entertainment", "Food & Drink", "Personal", "Legacy"),
+            editOptionsWithOrphan
+        )
+    }
+
+    @Test
+    fun toEnrichedPayableItemData_usesActiveCyclePriceUntilFutureEffectiveDateAndPreservesConfigured() {
+        val start = LocalDate.of(2024, 12, 5)
+        val futureEffective = LocalDate.of(2026, 12, 10)
+        val history = Payable.applyPriceChange(
+            existingBillingDateMillis = start.toEpochDay() * Payable.MILLIS_PER_DAY,
+            existingAmount = "10.00",
+            existingCurrency = "USD",
+            existingSavedMainCurrency = "EUR",
+            existingSavedExchangeRate = 0.8,
+            existingSavedConvertedPrice = 8.0,
+            existingPriceHistory = emptyList(),
+            newAmount = "11.99",
+            newCurrency = "EUR",
+            newSavedMainCurrency = null,
+            newSavedExchangeRate = null,
+            newSavedConvertedPrice = null,
+            effectiveDate = futureEffective,
+        )
+        val entity = Payable.create(
+            id = "future-price",
+            title = "Spotify",
+            amount = "11.99",
+            billingDate = start,
+            billingCycle = "Monthly",
+            currency = "EUR",
+            priceHistory = history,
+        )
+        val ratesForEur = mapOf(
+            "USD" to ExchangeRate("USD", rate = 1.25, baseCurrency = "EUR", lastUpdatedAt = 0L),
+        )
+
+        val beforeChange = entity.toEnrichedPayableItemData("EUR", ratesForEur, today = LocalDate.of(2026, 12, 4))
+        assertEquals("10.00", beforeChange.price)
+        assertEquals("USD", beforeChange.currency)
+        assertEquals(8.0, beforeChange.convertedPrice ?: 0.0, 0.0001)
+        assertEquals("11.99", beforeChange.configuredPrice)
+        assertEquals("EUR", beforeChange.configuredCurrency)
+        assertNull(beforeChange.configuredConvertedPrice)
+
+        val onEffectiveDate = entity.toEnrichedPayableItemData("EUR", ratesForEur, today = futureEffective)
+        assertEquals("11.99", onEffectiveDate.price)
+        assertEquals("EUR", onEffectiveDate.currency)
+        assertNull(onEffectiveDate.convertedPrice)
+        assertEquals("11.99", onEffectiveDate.configuredPrice)
+    }
+
+    @Test
+    fun resolveUpdatedPriceHistoryOnSave_clearsOneTimeAndReconcilesMovedDates() {
+        val start = LocalDate.of(2025, 1, 10)
+        val startMillis = start.toEpochDay() * Payable.MILLIS_PER_DAY
+        val midChange = LocalDate.of(2026, 1, 10)
+        val futureChange = LocalDate.of(2026, 12, 20)
+        val today = LocalDate.of(2026, 12, 4)
+
+        val twoChanges = listOf(
+            PriceHistoryEntry(startMillis, "9.99", "EUR"),
+            PriceHistoryEntry(midChange.toEpochDay() * Payable.MILLIS_PER_DAY, "10.99", "EUR"),
+            PriceHistoryEntry(futureChange.toEpochDay() * Payable.MILLIS_PER_DAY, "12.99", "EUR"),
+        )
+
+        // Switching recurring -> One time clears recurring priceHistory
+        val clearedForOneTime = Payable.resolveUpdatedPriceHistoryOnSave(
+            isRecurring = false,
+            oldBillingDateMillis = startMillis,
+            newBillingDateMillis = startMillis,
+            oldAmount = "12.99",
+            oldCurrency = "EUR",
+            oldSavedMainCurrency = null,
+            oldSavedExchangeRate = null,
+            oldSavedConvertedPrice = null,
+            existingPriceHistory = twoChanges,
+            newAmount = "15.00",
+            newCurrency = "EUR",
+            newSavedMainCurrency = null,
+            newSavedExchangeRate = null,
+            newSavedConvertedPrice = null,
+            applyPriceChangeOption = false,
+            effectiveDate = null,
+            today = today,
+        )
+        assertEquals(emptyList<PriceHistoryEntry>(), clearedForOneTime)
+
+        // Moving billingDate into the future clears prior history
+        val futureBilling = LocalDate.of(2026, 12, 15).toEpochDay() * Payable.MILLIS_PER_DAY
+        val clearedForFutureBilling = Payable.resolveUpdatedPriceHistoryOnSave(
+            isRecurring = true,
+            oldBillingDateMillis = startMillis,
+            newBillingDateMillis = futureBilling,
+            oldAmount = "12.99",
+            oldCurrency = "EUR",
+            oldSavedMainCurrency = null,
+            oldSavedExchangeRate = null,
+            oldSavedConvertedPrice = null,
+            existingPriceHistory = twoChanges,
+            newAmount = "12.99",
+            newCurrency = "EUR",
+            newSavedMainCurrency = null,
+            newSavedExchangeRate = null,
+            newSavedConvertedPrice = null,
+            applyPriceChangeOption = false,
+            effectiveDate = null,
+            today = today,
+        )
+        assertEquals(emptyList<PriceHistoryEntry>(), clearedForFutureBilling)
+
+        // Moving billingDate forward past Jan 2026 preserves future Dec 20 entry with Jan 2026 rate as new baseline
+        val juneMillis = LocalDate.of(2026, 6, 10).toEpochDay() * Payable.MILLIS_PER_DAY
+        val rebasedPartial = Payable.resolveUpdatedPriceHistoryOnSave(
+            isRecurring = true,
+            oldBillingDateMillis = startMillis,
+            newBillingDateMillis = juneMillis,
+            oldAmount = "12.99",
+            oldCurrency = "EUR",
+            oldSavedMainCurrency = null,
+            oldSavedExchangeRate = null,
+            oldSavedConvertedPrice = null,
+            existingPriceHistory = twoChanges,
+            newAmount = "12.99",
+            newCurrency = "EUR",
+            newSavedMainCurrency = null,
+            newSavedExchangeRate = null,
+            newSavedConvertedPrice = null,
+            applyPriceChangeOption = false,
+            effectiveDate = null,
+            today = today,
+        )
+        assertEquals(2, rebasedPartial.size)
+        assertEquals(juneMillis, rebasedPartial[0].effectiveDateMillis)
+        assertEquals("10.99", rebasedPartial[0].amount)
+        assertEquals(futureChange.toEpochDay() * Payable.MILLIS_PER_DAY, rebasedPartial[1].effectiveDateMillis)
+        assertEquals("12.99", rebasedPartial[1].amount)
+
+        // Simultaneous backdated billingDate + new price change anchors baseline at new billingDateMillis
+        val backdatedMillis = LocalDate.of(2026, 1, 1).toEpochDay() * Payable.MILLIS_PER_DAY
+        val backdatedChange = Payable.resolveUpdatedPriceHistoryOnSave(
+            isRecurring = true,
+            oldBillingDateMillis = LocalDate.of(2026, 6, 1).toEpochDay() * Payable.MILLIS_PER_DAY,
+            newBillingDateMillis = backdatedMillis,
+            oldAmount = "9.99",
+            oldCurrency = "EUR",
+            oldSavedMainCurrency = null,
+            oldSavedExchangeRate = null,
+            oldSavedConvertedPrice = null,
+            existingPriceHistory = emptyList(),
+            newAmount = "11.99",
+            newCurrency = "EUR",
+            newSavedMainCurrency = null,
+            newSavedExchangeRate = null,
+            newSavedConvertedPrice = null,
+            applyPriceChangeOption = true,
+            effectiveDate = LocalDate.of(2027, 1, 1),
+            today = today,
+        )
+        assertEquals(2, backdatedChange.size)
+        assertEquals(backdatedMillis, backdatedChange[0].effectiveDateMillis)
+        assertEquals("9.99", backdatedChange[0].amount)
+    }
+
+    @Test
+    fun buildPaymentMethodDropdownOptions_formatsCustomCardsAndPreservesOrphans() {
+        val methods = listOf(
+            CustomPaymentMethod.create(
+                name = "MPS",
+                lastFourDigits = "5886",
+                iconName = "CreditCard",
+            ),
+        )
+        val matched = buildPaymentMethodDropdownOptions(methods, currentPaymentMethod = "MPS")
+        assertEquals(
+            listOf("Not set", "Credit Card", "Debit Card", "Bank Transfer", "PayPal", "Custom", "MPS •••• 5886"),
+            matched,
+        )
+        val orphaned = buildPaymentMethodDropdownOptions(methods, currentPaymentMethod = "Old Card")
+        assertEquals(
+            listOf("Not set", "Credit Card", "Debit Card", "Bank Transfer", "PayPal", "Custom", "MPS •••• 5886", "Old Card"),
+            orphaned,
+        )
+        val customGuard = buildPaymentMethodDropdownOptions(methods, currentPaymentMethod = "Custom")
+        assertEquals(matched, customGuard)
     }
 
     private fun sampleItem(
