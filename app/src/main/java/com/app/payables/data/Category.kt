@@ -4,10 +4,11 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.app.payables.util.storedColorToComposeColor
+import kotlinx.serialization.Serializable
 
+@Serializable
 @Entity(tableName = "categories")
 data class Category(
     @PrimaryKey
@@ -17,7 +18,7 @@ data class Category(
     val iconName: String, // Store icon name as string
     val count: String = "0",
     val isDefault: Boolean = false,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
 ) {
     // Convert to UI CategoryData
     fun toCategoryData(): com.app.payables.ui.CategoryData {
@@ -26,7 +27,7 @@ data class Category(
             name = name,
             count = count,
             color = storedColorToComposeColor(colorValue),
-            icon = getIconFromName(iconName)
+            icon = getIconFromName(iconName),
         )
     }
     
@@ -35,7 +36,7 @@ data class Category(
         fun fromCategoryData(
             categoryData: com.app.payables.ui.CategoryData,
             isDefault: Boolean = false,
-            sortOrder: Int = 0
+            sortOrder: Int = 0,
         ): Category {
             return Category(
                 id = categoryData.id,
@@ -44,7 +45,7 @@ data class Category(
                 iconName = getIconName(categoryData.icon),
                 count = categoryData.count,
                 isDefault = isDefault,
-                sortOrder = sortOrder
+                sortOrder = sortOrder,
             )
         }
         

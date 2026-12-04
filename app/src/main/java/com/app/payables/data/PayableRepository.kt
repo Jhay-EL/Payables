@@ -5,18 +5,11 @@ package com.app.payables.data
 import android.content.Context
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import com.app.payables.ui.CategoryData
 import com.app.payables.util.AlarmScheduler
 import com.app.payables.util.SettingsManager
 import com.app.payables.work.CloudBackupSyncWorker
 import androidx.compose.ui.graphics.Color
-import androidx.work.Constraints
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Calendar
 
 enum class SpendingTimeframe {
     Daily,
@@ -27,7 +20,7 @@ enum class SpendingTimeframe {
 
 class PayableRepository(
     private val payableDao: PayableDao,
-    private val context: Context? = null
+    private val context: Context? = null,
 ) {
     private val alarmScheduler: AlarmScheduler? by lazy {
         context?.let { AlarmScheduler(it) }
@@ -39,21 +32,7 @@ class PayableRepository(
      */
     private fun triggerCloudBackupIfNeeded() {
         context?.let { ctx ->
-            val settingsManager = SettingsManager(ctx)
-            val frequency = settingsManager.getCloudBackupFrequency()
-            
-            if (frequency == SettingsManager.BACKUP_FREQUENCY_ON_CHANGE) {
-                val constraints = Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-                    
-                val backupRequest = OneTimeWorkRequestBuilder<CloudBackupSyncWorker>()
-                    .setConstraints(constraints)
-                    .build()
-                    
-                WorkManager.getInstance(ctx).enqueue(backupRequest)
-                android.util.Log.d("PayableRepository", "Triggered on-change cloud backup")
-            }
+            CloudBackupSyncWorker.enqueueOnChange(ctx)
         }
     }
     
@@ -108,8 +87,8 @@ class PayableRepository(
     suspend fun cancelAllAlarms() {
         val allPayables = payableDao.getAllPayablesList()
         android.util.Log.d("PayableRepository", "Cancelling alarms for ${allPayables.size} payables")
-        allPayables.forEach { payable ->
-            alarmScheduler?.cancelAlarm(payable.id)
+        allPayables.forEach { (id) ->
+            alarmScheduler?.cancelAlarm(id)
         }
     }
 
@@ -135,11 +114,6 @@ class PayableRepository(
         android.util.Log.d("PayableRepository", "Successfully rescheduled all alarms")
     }
 
-    // Insert or update a category (useful for bulk imports)
-    suspend fun insertCategory(category: CategoryData) {
-        // This method was likely intended for a CategoryRepository
-    }
-
     // Insert a new payable with all fields
     suspend fun insertPayable(
         id: String,
@@ -163,7 +137,7 @@ class PayableRepository(
         savedExchangeRate: Double? = null,
         savedConvertedPrice: Double? = null,
         brandColors: String? = null,
-        categoryRepository: CategoryRepository? = null
+        categoryRepository: CategoryRepository? = null,
     ): Payable {
         val payable = Payable.create(
             id = id,
@@ -186,7 +160,7 @@ class PayableRepository(
             savedMainCurrency = savedMainCurrency,
             savedExchangeRate = savedExchangeRate,
             savedConvertedPrice = savedConvertedPrice,
-            brandColors = brandColors
+            brandColors = brandColors,
         )
         payableDao.insertPayable(payable)
         
@@ -254,14 +228,32 @@ class PayableRepository(
         id: String,
         mainCurrency: String,
         exchangeRate: Double,
-        convertedPrice: Double
+        convertedPrice: Double,
     ): Payable? {
         val existing = payableDao.getPayableById(id) ?: return null
+        val updatedHistory = if (existing.priceHistory.isNotEmpty()) {
+            val normalized = Payable.normalizePriceHistory(existing.priceHistory)
+            val last = normalized.last()
+            if (last.currency == existing.currency) {
+                val lastAmount = last.amount.toDoubleOrNull() ?: 0.0
+                val updatedLast = last.copy(
+                    savedMainCurrency = mainCurrency,
+                    savedExchangeRate = exchangeRate,
+                    savedConvertedPrice = lastAmount * exchangeRate,
+                )
+                normalized.dropLast(1) + updatedLast
+            } else {
+                normalized
+            }
+        } else {
+            existing.priceHistory
+        }
         val updated = existing.copy(
             savedMainCurrency = mainCurrency,
             savedExchangeRate = exchangeRate,
             savedConvertedPrice = convertedPrice,
-            updatedAt = System.currentTimeMillis()
+            priceHistory = updatedHistory,
+            updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(updated)
         triggerWidgetUpdate()
@@ -286,19 +278,19 @@ class PayableRepository(
         triggerWidgetUpdate()
 
         // Update category count if repository provided
-        payable?.let { p ->
+        payable?.category?.let { category ->
             categoryRepository?.let { repo ->
-                val newCount = getPayablesCountByCategory(p.category)
-                repo.updateCategoryCount(p.category, newCount.toString())
+                val newCount = getPayablesCountByCategory(category)
+                repo.updateCategoryCount(category, newCount.toString())
             }
         }
     }
 
     suspend fun deleteActivePayables() {
         val settingsManager = context?.let { SettingsManager(it) }
-        payableDao.getActivePayablesList().forEach {
-            alarmScheduler?.cancelAlarm(it.id)
-            settingsManager?.clearNotifiedState(it.id)
+        payableDao.getActivePayablesList().forEach { (id) ->
+            alarmScheduler?.cancelAlarm(id)
+            settingsManager?.clearNotifiedState(id)
         }
         payableDao.deleteActivePayables()
         triggerCloudBackupIfNeeded()
@@ -306,9 +298,9 @@ class PayableRepository(
     }
     suspend fun deleteFinishedPayables() {
         val settingsManager = context?.let { SettingsManager(it) }
-        payableDao.getAllPayablesList().filter { it.isFinished }.forEach {
-            alarmScheduler?.cancelAlarm(it.id)
-            settingsManager?.clearNotifiedState(it.id)
+        payableDao.getAllPayablesList().asSequence().filter(Payable::isFinished).forEach { (id) ->
+            alarmScheduler?.cancelAlarm(id)
+            settingsManager?.clearNotifiedState(id)
         }
         payableDao.deleteFinishedPayables()
         triggerCloudBackupIfNeeded()
@@ -316,9 +308,9 @@ class PayableRepository(
     }
     suspend fun deletePausedPayables() {
         val settingsManager = context?.let { SettingsManager(it) }
-        payableDao.getAllPayablesList().filter { it.isPaused }.forEach {
-            alarmScheduler?.cancelAlarm(it.id)
-            settingsManager?.clearNotifiedState(it.id)
+        payableDao.getAllPayablesList().asSequence().filter(Payable::isPaused).forEach { (id) ->
+            alarmScheduler?.cancelAlarm(id)
+            settingsManager?.clearNotifiedState(id)
         }
         payableDao.deletePausedPayables()
         triggerCloudBackupIfNeeded()
@@ -330,7 +322,7 @@ class PayableRepository(
         triggerWidgetUpdate()
     }
     suspend fun deleteAllPayables() {
-        payableDao.getAllPayablesList().forEach { alarmScheduler?.cancelAlarm(it.id) }
+        payableDao.getAllPayablesList().forEach { (id) -> alarmScheduler?.cancelAlarm(id) }
         context?.let { SettingsManager(it).clearAllNotifiedStates() }
         payableDao.deleteAllPayables()
         triggerCloudBackupIfNeeded()
@@ -346,7 +338,7 @@ class PayableRepository(
         val pausedPayable = payable.copy(
             isPaused = true,
             pausedAtMillis = System.currentTimeMillis(), // Track when paused
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(pausedPayable)
         triggerCloudBackupIfNeeded()
@@ -362,7 +354,7 @@ class PayableRepository(
             isPaused = false,
             pausedAtMillis = null,
             billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(unpausedPayable)
         context?.let { SettingsManager(it).clearNotifiedState(id) }
@@ -385,7 +377,7 @@ class PayableRepository(
         val finishedPayable = payable.copy(
             isFinished = true,
             finishedAtMillis = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(finishedPayable)
 
@@ -402,7 +394,7 @@ class PayableRepository(
             isFinished = false,
             finishedAtMillis = null,
             billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(unfinishedPayable)
         context?.let { SettingsManager(it).clearNotifiedState(id) }
@@ -435,21 +427,15 @@ class PayableRepository(
 
     fun getAverageCost(timeframe: SpendingTimeframe): Flow<Double> {
         return getActivePayables().map { payables ->
-            payables.sumOf { payable ->
-                val amountValue = payable.amount.toDoubleOrNull() ?: 0.0
-                scaleAmountForTimeframe(amountValue, payable.billingCycle, timeframe)
-            }
+            payables.sumOf { payable -> scalePayableForTimeframe(payable, timeframe) }
         }
     }
 
     fun getSpendingPerCategory(timeframe: SpendingTimeframe): Flow<Map<String, Double>> {
         return getActivePayables().map { payables ->
-            payables.groupBy { it.category }
+            payables.groupBy(Payable::category)
                 .mapValues { (_, categoryPayables) ->
-                    categoryPayables.sumOf { payable ->
-                        val amountValue = payable.amount.toDoubleOrNull() ?: 0.0
-                        scaleAmountForTimeframe(amountValue, payable.billingCycle, timeframe)
-                    }
+                    categoryPayables.sumOf { payable -> scalePayableForTimeframe(payable, timeframe) }
                 }
         }
     }
@@ -457,7 +443,7 @@ class PayableRepository(
     fun getAverageCostConverted(
         timeframe: SpendingTimeframe,
         mainCurrency: String,
-        exchangeRatesByCode: Map<String, ExchangeRate>
+        exchangeRatesByCode: Map<String, ExchangeRate>,
     ): Flow<Double> {
         return getActivePayables().map { payables ->
             payables.sumOf { payable ->
@@ -470,10 +456,10 @@ class PayableRepository(
     fun getSpendingPerCategoryConverted(
         timeframe: SpendingTimeframe,
         mainCurrency: String,
-        exchangeRatesByCode: Map<String, ExchangeRate>
+        exchangeRatesByCode: Map<String, ExchangeRate>,
     ): Flow<Map<String, Double>> {
         return getActivePayables().map { payables ->
-            payables.groupBy { it.category }
+            payables.groupBy(Payable::category)
                 .mapValues { (_, categoryPayables) ->
                     categoryPayables.sumOf { payable ->
                         val convertedAmount = convertPayableAmount(payable, mainCurrency, exchangeRatesByCode)
@@ -483,10 +469,18 @@ class PayableRepository(
         }
     }
 
+    private fun scalePayableForTimeframe(
+        payable: Payable,
+        timeframe: SpendingTimeframe,
+    ): Double {
+        val amountValue = payable.amount.toDoubleOrNull() ?: 0.0
+        return scaleAmountForTimeframe(amountValue, payable.billingCycle, timeframe)
+    }
+
     private fun convertPayableAmount(
         payable: Payable,
         mainCurrency: String,
-        exchangeRatesByCode: Map<String, ExchangeRate>
+        exchangeRatesByCode: Map<String, ExchangeRate>,
     ): Double {
         val originalAmount = payable.amount.toDoubleOrNull() ?: 0.0
         if (payable.currency == mainCurrency) return originalAmount
@@ -495,11 +489,11 @@ class PayableRepository(
             amount = originalAmount,
             fromCurrency = payable.currency,
             mainCurrency = mainCurrency,
-            ratesByCode = exchangeRatesByCode
+            ratesByCode = exchangeRatesByCode,
         )
         return when {
             live != null -> live.convertedPrice
-            payable.savedMainCurrency == mainCurrency && payable.savedConvertedPrice != null ->
+            (payable.savedMainCurrency == mainCurrency) && (payable.savedConvertedPrice != null) ->
                 payable.savedConvertedPrice
             else -> originalAmount
         }
@@ -508,7 +502,7 @@ class PayableRepository(
     private fun scaleAmountForTimeframe(
         amountValue: Double,
         billingCycle: String,
-        timeframe: SpendingTimeframe
+        timeframe: SpendingTimeframe,
     ): Double {
         val dailyAmount = when (billingCycle) {
             "Weekly" -> amountValue / 7

@@ -3,18 +3,21 @@
 package com.app.payables.work
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.app.payables.PayablesApplication
-import com.app.payables.data.BackupData
+import com.app.payables.data.BackupRestoreManager
 import com.app.payables.util.GoogleDriveManager
-import com.app.payables.util.IconBackupHelper
 import com.app.payables.util.SettingsManager
-import com.google.gson.Gson
 
 /**
  * WorkManager worker that performs automatic cloud backups to Google Drive.
- * Runs according to the configured backup frequency (daily/weekly).
+ * Runs according to the configured backup frequency (daily/weekly/on_change).
  */
 class CloudBackupSyncWorker(
     context: Context,
@@ -23,6 +26,25 @@ class CloudBackupSyncWorker(
 
     companion object {
         const val WORK_NAME = "cloud-backup-sync-worker"
+        private const val ON_CHANGE_WORK_NAME = "cloud-backup-on-change"
+
+        fun enqueueOnChange(context: Context) {
+            val settingsManager = SettingsManager(context)
+            if (settingsManager.getCloudBackupFrequency() != SettingsManager.BACKUP_FREQUENCY_ON_CHANGE) {
+                return
+            }
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val backupRequest = OneTimeWorkRequestBuilder<CloudBackupSyncWorker>()
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                ON_CHANGE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                backupRequest
+            )
+        }
     }
 
     override suspend fun doWork(): Result {
@@ -37,7 +59,7 @@ class CloudBackupSyncWorker(
             return Result.success()
         }
 
-        // Enforce weekly interval on the daily periodic worker (skip if not triggered explicitly on change)
+        // Enforce weekly interval on the daily periodic worker
         val lastBackup = settingsManager.getLastCloudBackup()
         if (frequency == SettingsManager.BACKUP_FREQUENCY_WEEKLY && lastBackup > 0L) {
             val elapsedMs = System.currentTimeMillis() - lastBackup
@@ -55,37 +77,28 @@ class CloudBackupSyncWorker(
 
         return try {
             val application = context as PayablesApplication
-            val payableRepository = application.payableRepository
-            val categoryRepository = application.categoryRepository
-            val customPaymentMethodRepository = application.customPaymentMethodRepository
-
-            val payables = payableRepository.getAllPayablesList()
-            val categories = categoryRepository.getNonDefaultCategoriesList()
-            val customPaymentMethods = customPaymentMethodRepository.getAllCustomPaymentMethodsList()
-            
-            // Collect icon files for backup
-            val iconFiles = IconBackupHelper.collectIconFiles(context)
-            val importedIconsList = IconBackupHelper.getImportedIconsList(context)
-
-            val backupData = BackupData(
-                payables = payables,
-                categories = categories,
-                customPaymentMethods = customPaymentMethods,
-                iconFiles = iconFiles,
-                importedIconsList = importedIconsList
+            val json = BackupRestoreManager.createBackupJson(
+                context = context,
+                payableRepository = application.payableRepository,
+                categoryRepository = application.categoryRepository,
+                customPaymentMethodRepository = application.customPaymentMethodRepository
             )
-            val json = Gson().toJson(backupData)
 
-            // Upload to Google Drive
-            val success = googleDriveManager.uploadBackup(json)
-            
-            if (success) {
-                settingsManager.setLastCloudBackup(System.currentTimeMillis())
-                android.util.Log.i("CloudBackupSyncWorker", "Cloud backup completed successfully")
-                Result.success()
-            } else {
-                android.util.Log.e("CloudBackupSyncWorker", "Cloud backup failed")
-                Result.retry()
+            when (val uploadResult = googleDriveManager.uploadBackup(json)) {
+                is GoogleDriveManager.UploadResult.Success -> {
+                    settingsManager.setLastCloudBackup(System.currentTimeMillis())
+                    android.util.Log.i("CloudBackupSyncWorker", "Cloud backup completed successfully")
+                    Result.success()
+                }
+                is GoogleDriveManager.UploadResult.NeedsConsent,
+                is GoogleDriveManager.UploadResult.NotSignedIn -> {
+                    android.util.Log.w("CloudBackupSyncWorker", "Cloud backup skipped: auth/consent required")
+                    Result.failure()
+                }
+                is GoogleDriveManager.UploadResult.Failure -> {
+                    android.util.Log.e("CloudBackupSyncWorker", "Cloud backup failed: ${uploadResult.message}")
+                    if (uploadResult.isTransient) Result.retry() else Result.failure()
+                }
             }
         } catch (e: Exception) {
             android.util.Log.e("CloudBackupSyncWorker", "Cloud backup error", e)

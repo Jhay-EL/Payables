@@ -5,14 +5,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.app.payables.ui.CategoryData
 import com.app.payables.widget.WidgetUtils
+import com.app.payables.work.CloudBackupSyncWorker
 
 class CategoryRepository(
     private val categoryDao: CategoryDao,
-    private val context: Context? = null
+    private val context: Context? = null,
 ) {
 
     private fun triggerWidgetUpdate() {
         context?.let { WidgetUtils.notifyAllWidgetsUpdated(it) }
+    }
+
+    private fun triggerCloudBackupIfNeeded() {
+        context?.let { CloudBackupSyncWorker.enqueueOnChange(it) }
     }
     
     // Get all categories as Flow of CategoryData for UI
@@ -26,15 +31,12 @@ class CategoryRepository(
         return categoryDao.getNonDefaultCategoriesList()
     }
 
-    suspend fun getCategoryById(id: String): Category? {
-        return categoryDao.getCategoryById(id)
-    }
-
     // Insert a new category appended after all existing categories
     suspend fun insertCategory(categoryData: CategoryData, isDefault: Boolean = false) {
         val nextSortOrder = categoryDao.getMaxSortOrder() + 1
         val category = Category.fromCategoryData(categoryData, isDefault, sortOrder = nextSortOrder)
         categoryDao.insertCategory(category)
+        triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     
@@ -45,31 +47,30 @@ class CategoryRepository(
         val category = Category.fromCategoryData(
             categoryData = categoryData,
             isDefault = existing?.isDefault ?: false,
-            sortOrder = sortOrder
+            sortOrder = sortOrder,
         )
         categoryDao.updateCategory(category)
-        triggerWidgetUpdate()
-    }
-
-    suspend fun updateCategory(category: Category) {
-        categoryDao.updateCategory(category)
+        triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
 
     /** Persists the user's custom category order atomically by index. */
     suspend fun reorderCategories(orderedIds: List<String>) {
         categoryDao.updateCategoryOrders(orderedIds)
+        triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
 
     suspend fun deleteAllCustomCategories() {
         categoryDao.deleteAllNonDefaultCategories()
+        triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     
     // Delete a category by ID
     suspend fun deleteCategory(id: String) {
         categoryDao.deleteCategoryById(id)
+        triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     

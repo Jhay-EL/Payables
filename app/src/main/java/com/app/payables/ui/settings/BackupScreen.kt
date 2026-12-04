@@ -12,13 +12,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
@@ -28,23 +25,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.surfaceColorAtElevation
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
-import com.app.payables.data.BackupData
+import com.app.payables.data.BackupRestoreManager
 import com.app.payables.theme.*
+import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.GoogleDriveManager
-import com.app.payables.util.IconBackupHelper
 import com.app.payables.util.SettingsManager
-import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,12 +53,11 @@ import android.graphics.Typeface
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackupScreen(
     onBack: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -75,20 +66,33 @@ fun BackupScreen(
     val categoryRepository = application.categoryRepository
     val customPaymentMethodRepository = application.customPaymentMethodRepository
     val settingsManager = remember { SettingsManager(context) }
-    val googleDriveManager = remember { GoogleDriveManager(context) }
+    val googleDriveManager = remember { application.googleDriveManager }
 
     // Google Sign-In state
     var isSignedIn by remember { mutableStateOf(googleDriveManager.isSignedIn()) }
     var signedInEmail by remember { mutableStateOf(googleDriveManager.getSignedInEmail()) }
-    var isBackingUp by remember { mutableStateOf(false) }
+    var isBackingUp by remember { mutableStateOf(value = false) }
     var lastBackupTime by remember { mutableLongStateOf(settingsManager.getLastCloudBackup()) }
-    
+
     // Backup frequency state
     var backupFrequency by remember { mutableStateOf(settingsManager.getCloudBackupFrequency()) }
-    var frequencyDropdownExpanded by remember { mutableStateOf(false) }
+    var frequencyDropdownExpanded by remember { mutableStateOf(value = false) }
+
+    var pendingCloudRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val consentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val retry = pendingCloudRetry
+        pendingCloudRetry = null
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            retry?.invoke()
+        } else {
+            Toast.makeText(context, "Google Drive permission was not granted", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val signInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
+        contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         // Google Sign-In can succeed regardless of result code, check the intent data
         coroutineScope.launch {
@@ -106,7 +110,9 @@ fun BackupScreen(
     }
 
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     AppTopBarScaffold(
@@ -114,7 +120,7 @@ fun BackupScreen(
         topBar = {
             AppCollapsingTopBar(
                 title = "Backup",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
@@ -124,12 +130,15 @@ fun BackupScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
-                .verticalScroll(scrollState)
+                .padding(horizontal = spacing.md)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                ),
         ) {
             AppHeroTitle(
                 text = "Backup",
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             // Description
@@ -137,7 +146,7 @@ fun BackupScreen(
                 text = "Export your payables data. Choose Excel, JSON, PDF, or sync to Google Drive.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.section)
+                modifier = Modifier.padding(bottom = spacing.section),
             )
 
             // ===== Google Drive Section =====
@@ -151,8 +160,8 @@ fun BackupScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(dims.spacing.card),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(spacing.card),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppIconBadge(
                         backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
@@ -160,30 +169,30 @@ fun BackupScreen(
                         Icon(
                             Icons.Filled.Cloud,
                             contentDescription = null,
-                            tint = if (isSignedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (isSignedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 16.dp)
+                            .padding(start = 16.dp),
                     ) {
                         Text(
                             text = if (isSignedIn) "Google Account" else "Not signed in",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = signedInEmail ?: "Sign in to enable cloud backup",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = 4.dp),
                         )
                     }
 
                     if (isSignedIn) {
-                        TextButton(
+                        AppTextButton(
                             onClick = {
                                 coroutineScope.launch {
                                     googleDriveManager.signOut()
@@ -197,7 +206,7 @@ fun BackupScreen(
                             Text("Sign out")
                         }
                     } else {
-                        Button(
+                        AppButton(
                             onClick = {
                                 signInLauncher.launch(googleDriveManager.getSignInIntent())
                             },
@@ -210,36 +219,38 @@ fun BackupScreen(
             }
 
             // Cloud Backup Card
-            val onCloudBackup = {
+            lateinit var triggerCloudBackup: () -> Unit
+            triggerCloudBackup = {
                 if (isSignedIn && !isBackingUp) {
                     isBackingUp = true
                     coroutineScope.launch {
                         try {
-                            val json = withContext(Dispatchers.IO) {
-                                val payables = payableRepository.getAllPayablesList()
-                                val categories = categoryRepository.getNonDefaultCategoriesList()
-                                val customPaymentMethods = customPaymentMethodRepository.getAllCustomPaymentMethodsList()
-                                val iconFiles = IconBackupHelper.collectIconFiles(context)
-                                val importedIconsList = IconBackupHelper.getImportedIconsList(context)
+                            val json = BackupRestoreManager.createBackupJson(
+                                context = context,
+                                payableRepository = payableRepository,
+                                categoryRepository = categoryRepository,
+                                customPaymentMethodRepository = customPaymentMethodRepository,
+                            )
 
-                                val backupData = BackupData(
-                                    payables = payables,
-                                    categories = categories,
-                                    customPaymentMethods = customPaymentMethods,
-                                    iconFiles = iconFiles,
-                                    importedIconsList = importedIconsList
-                                )
-                                Gson().toJson(backupData)
-                            }
-
-                            val success = googleDriveManager.uploadBackup(json)
-                            if (success) {
-                                val now = System.currentTimeMillis()
-                                settingsManager.setLastCloudBackup(now)
-                                lastBackupTime = now
-                                Toast.makeText(context, "Backup saved to Google Drive", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Backup failed", Toast.LENGTH_SHORT).show()
+                            when (val uploadResult = googleDriveManager.uploadBackup(json)) {
+                                is GoogleDriveManager.UploadResult.Success -> {
+                                    val now = System.currentTimeMillis()
+                                    settingsManager.setLastCloudBackup(now)
+                                    lastBackupTime = now
+                                    Toast.makeText(context, "Backup saved to Google Drive", Toast.LENGTH_SHORT).show()
+                                }
+                                is GoogleDriveManager.UploadResult.NeedsConsent -> {
+                                    pendingCloudRetry = { triggerCloudBackup() }
+                                    consentLauncher.launch(uploadResult.intent)
+                                }
+                                is GoogleDriveManager.UploadResult.NotSignedIn -> {
+                                    isSignedIn = false
+                                    signedInEmail = null
+                                    Toast.makeText(context, "Please sign in to Google Drive again", Toast.LENGTH_SHORT).show()
+                                }
+                                is GoogleDriveManager.UploadResult.Failure -> {
+                                    Toast.makeText(context, "Backup failed: ${uploadResult.message}", Toast.LENGTH_LONG).show()
+                                }
                             }
                         } catch (e: Exception) {
                             Toast.makeText(context, "Backup failed: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -249,6 +260,7 @@ fun BackupScreen(
                     }
                 }
             }
+            val onCloudBackup = triggerCloudBackup
 
             val platformLocale = LocalLocale.current.platformLocale
             ExportOptionCard(
@@ -270,7 +282,7 @@ fun BackupScreen(
                 onClick = { onCloudBackup() },
                 isFirst = false,
                 isLast = false,
-                enabled = isSignedIn && !isBackingUp
+                enabled = isSignedIn && !isBackingUp,
             )
 
             // Backup Frequency Card
@@ -281,30 +293,35 @@ fun BackupScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(dims.spacing.card),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(spacing.card),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     ) {
                         Text(
                             text = "Backup frequency",
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (isSignedIn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            color = if (isSignedIn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         )
                         Text(
-                            text = "Automatically backup when data changes",
+                            text = when (backupFrequency) {
+                                SettingsManager.BACKUP_FREQUENCY_ON_CHANGE -> "Automatically backup when data changes"
+                                SettingsManager.BACKUP_FREQUENCY_DAILY -> "Automatically backup once a day"
+                                SettingsManager.BACKUP_FREQUENCY_WEEKLY -> "Automatically backup once a week"
+                                else -> "Automatic cloud backups are disabled"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (isSignedIn) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = 4.dp),
                         )
                     }
 
                     Box {
-                        TextButton(
+                        AppTextButton(
                             onClick = { if (isSignedIn) frequencyDropdownExpanded = true },
                             shapes = ButtonDefaults.shapes(),
-                            enabled = isSignedIn
+                            enabled = isSignedIn,
                         ) {
                             Text(
                                 text = when (backupFrequency) {
@@ -313,15 +330,14 @@ fun BackupScreen(
                                     SettingsManager.BACKUP_FREQUENCY_DAILY -> "Daily"
                                     SettingsManager.BACKUP_FREQUENCY_WEEKLY -> "Weekly"
                                     else -> "Never"
-                                }
+                                },
                             )
                         }
 
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = frequencyDropdownExpanded,
                             onDismissRequest = { frequencyDropdownExpanded = false },
                             shape = MaterialTheme.shapes.large,
-                            containerColor = LocalDashboardTheme.current.menuContainerColor,
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Never") },
@@ -329,7 +345,7 @@ fun BackupScreen(
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_NEVER
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_NEVER)
                                     frequencyDropdownExpanded = false
-                                }
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text("On every change") },
@@ -337,7 +353,7 @@ fun BackupScreen(
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_ON_CHANGE
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_ON_CHANGE)
                                     frequencyDropdownExpanded = false
-                                }
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text("Daily") },
@@ -345,7 +361,7 @@ fun BackupScreen(
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_DAILY
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_DAILY)
                                     frequencyDropdownExpanded = false
-                                }
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text("Weekly") },
@@ -353,21 +369,21 @@ fun BackupScreen(
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_WEEKLY
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_WEEKLY)
                                     frequencyDropdownExpanded = false
-                                }
+                                },
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(dims.spacing.section))
+            Spacer(modifier = Modifier.height(spacing.section))
 
             // ===== Local Export Section =====
             SectionHeader()
 
             var pendingLegacyExport by remember { mutableStateOf<(() -> Unit)?>(null) }
             val storagePermissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission()
+                contract = ActivityResultContracts.RequestPermission(),
             ) { granted ->
                 val action = pendingLegacyExport
                 pendingLegacyExport = null
@@ -379,8 +395,8 @@ fun BackupScreen(
             }
 
             fun runExportWithStoragePermission(exportAction: () -> Unit) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                if ((Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) &&
+                    (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
                 ) {
                     pendingLegacyExport = exportAction
                     storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -393,22 +409,12 @@ fun BackupScreen(
                 runExportWithStoragePermission {
                     coroutineScope.launch {
                         try {
-                            val json = withContext(Dispatchers.IO) {
-                                val payables = payableRepository.getAllPayablesList()
-                                val categories = categoryRepository.getNonDefaultCategoriesList()
-                                val customPaymentMethods = customPaymentMethodRepository.getAllCustomPaymentMethodsList()
-                                val iconFiles = IconBackupHelper.collectIconFiles(context)
-                                val importedIconsList = IconBackupHelper.getImportedIconsList(context)
-
-                                val backupData = BackupData(
-                                    payables = payables,
-                                    categories = categories,
-                                    customPaymentMethods = customPaymentMethods,
-                                    iconFiles = iconFiles,
-                                    importedIconsList = importedIconsList
-                                )
-                                Gson().toJson(backupData)
-                            }
+                            val json = BackupRestoreManager.createBackupJson(
+                                context = context,
+                                payableRepository = payableRepository,
+                                categoryRepository = categoryRepository,
+                                customPaymentMethodRepository = customPaymentMethodRepository,
+                            )
 
                             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
                             val filename = "payables_backup_$timestamp.json"
@@ -487,7 +493,7 @@ fun BackupScreen(
                                     var yPosition = 50f
 
                                     fun ensureSpace(needed: Float = 20f) {
-                                        if (yPosition + needed > 800f) {
+                                        if ((yPosition + needed) > 800f) {
                                             pdfDocument.finishPage(page)
                                             page = pdfDocument.startPage(pageInfo)
                                             canvas = page.canvas
@@ -516,9 +522,17 @@ fun BackupScreen(
                                     canvas.drawText(SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(Date()), 50f, yPosition, bodyPaint)
                                     yPosition += 40f
 
-                                    drawSection("Active", payables.filter { !it.isPaused && !it.isFinished })
-                                    drawSection("Paused", payables.filter { it.isPaused })
-                                    drawSection("Finished", payables.filter { it.isFinished })
+                                    val activePayables = mutableListOf<com.app.payables.data.Payable>()
+                                    val pausedPayables = mutableListOf<com.app.payables.data.Payable>()
+                                    val finishedPayables = mutableListOf<com.app.payables.data.Payable>()
+                                    for (payable in payables) {
+                                        if (!payable.isPaused && !payable.isFinished) activePayables += payable
+                                        if (payable.isPaused) pausedPayables += payable
+                                        if (payable.isFinished) finishedPayables += payable
+                                    }
+                                    drawSection("Active", activePayables)
+                                    drawSection("Paused", pausedPayables)
+                                    drawSection("Finished", finishedPayables)
 
                                     ensureSpace(30f)
                                     yPosition += 10f
@@ -554,7 +568,7 @@ fun BackupScreen(
                 },
                 onClick = { onJsonExport() },
                 isFirst = true,
-                isLast = false
+                isLast = false,
             )
             ExportOptionCard(
                 title = "Excel Export",
@@ -564,7 +578,7 @@ fun BackupScreen(
                 },
                 onClick = { onExcelExport() },
                 isFirst = false,
-                isLast = false
+                isLast = false,
             )
             ExportOptionCard(
                 title = "PDF Export",
@@ -574,7 +588,7 @@ fun BackupScreen(
                 },
                 onClick = { onPdfExport() },
                 isFirst = false,
-                isLast = true
+                isLast = true,
             )
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
@@ -587,7 +601,6 @@ private fun SectionHeader() {
     AppSectionHeader(text = "Local export")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExportOptionCard(
     title: String,
@@ -610,7 +623,7 @@ private fun ExportOptionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(LocalAppDimensions.current.spacing.card),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // Leading icon badge
             AppIconBadge(
@@ -620,18 +633,18 @@ private fun ExportOptionCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 16.dp)
+                    .padding(start = 16.dp),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
@@ -646,7 +659,7 @@ private fun saveToDownloads(
     context: Context,
     filename: String,
     mimeType: String,
-    writer: (OutputStream) -> Unit
+    writer: (OutputStream) -> Unit,
 ): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val resolver = context.contentResolver
@@ -683,7 +696,13 @@ private fun saveToDownloads(
 private fun formatPayableForCsv(payable: com.app.payables.data.Payable): String {
     val status = getPayableStatus(payable)
     val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY)
-    val dueDate = com.app.payables.data.Payable.calculateNextDueDate(billingDate, payable.billingCycle)
+    val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / com.app.payables.data.Payable.MILLIS_PER_DAY) }
+    val dueDate = com.app.payables.data.Payable.resolveDisplayDueDate(
+        billingDate = billingDate,
+        cycle = payable.billingCycle,
+        isRecurring = payable.isRecurring,
+        endDate = endDate,
+    )
     val dueDateFormatted = dueDate.format(DateTimeFormatter.ofPattern("MMM dd, yyyy"))
     val createdDateFormatted = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(payable.createdAt))
     
@@ -698,10 +717,17 @@ private fun formatPayableForCsv(payable: com.app.payables.data.Payable): String 
 // Helper function to format payable data for PDF
 private fun formatPayableForPdf(payable: com.app.payables.data.Payable): String {
     val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY)
-    val dueDate = com.app.payables.data.Payable.calculateNextDueDate(billingDate, payable.billingCycle)
+    val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / com.app.payables.data.Payable.MILLIS_PER_DAY) }
+    val dueDate = com.app.payables.data.Payable.resolveDisplayDueDate(
+        billingDate = billingDate,
+        cycle = payable.billingCycle,
+        isRecurring = payable.isRecurring,
+        endDate = endDate,
+    )
     val dueDateFormatted = dueDate.format(DateTimeFormatter.ofPattern("MMM dd, yyyy"))
     
-    var details = "${payable.title} - ${payable.amount} ${payable.currency} - Due: $dueDateFormatted - ${payable.category}"
+    val formattedAmount = CurrencyFormatter.formatCurrency(payable.amount, payable.currency)
+    var details = "${payable.title} - $formattedAmount - Due: $dueDateFormatted - ${payable.category}"
     
     if (payable.description.isNotBlank()) {
         details += "\nDesc: ${payable.description}"

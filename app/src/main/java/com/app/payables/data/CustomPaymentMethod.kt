@@ -3,6 +3,9 @@ package com.app.payables.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.compose.ui.graphics.Color
+import kotlinx.serialization.Serializable
+
+@Serializable
 @Entity(tableName = "custom_payment_methods")
 data class CustomPaymentMethod(
     @PrimaryKey
@@ -13,7 +16,7 @@ data class CustomPaymentMethod(
     val customIconUri: String? = null, // Store custom icon URI as string (nullable)
     val colorValue: Long = Color(0xFF2196F3).value.toLong(), // Store color as Long
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
 ) {
     companion object {
         // Create a new custom payment method
@@ -23,7 +26,7 @@ data class CustomPaymentMethod(
             lastFourDigits: String,
             iconName: String,
             customIconUri: String? = null,
-            colorValue: Long = Color(0xFF2196F3).value.toLong()
+            colorValue: Long = Color(0xFF2196F3).value.toLong(),
         ): CustomPaymentMethod {
             return CustomPaymentMethod(
                 id = id,
@@ -33,7 +36,7 @@ data class CustomPaymentMethod(
                 customIconUri = customIconUri,
                 colorValue = colorValue,
                 createdAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
             )
         }
     }

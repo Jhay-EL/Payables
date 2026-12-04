@@ -1,14 +1,13 @@
 package com.app.payables.util
 
 import android.content.Context
-import android.net.Uri
 import android.util.Base64
 import android.util.Log
-import androidx.core.net.toUri
 import com.app.payables.data.ImportedIconsStore
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.URI
 
 /**
  * Utility class for backing up and restoring icon files.
@@ -18,14 +17,18 @@ object IconBackupHelper {
     private const val TAG = "IconBackupHelper"
     private const val BRAND_LOGOS_DIR = "brand_logos"
 
+    fun getBrandLogosDir(context: Context): File {
+        return File(context.filesDir, BRAND_LOGOS_DIR)
+    }
+
     /**
      * Collects all icon files from the brand_logos directory and encodes them as Base64.
      * @return Map of filename to Base64 encoded content
      */
     fun collectIconFiles(context: Context): Map<String, String> {
         val iconFiles = mutableMapOf<String, String>()
-        val logosDir = File(context.filesDir, BRAND_LOGOS_DIR)
-        
+        val logosDir = getBrandLogosDir(context)
+
         if (!logosDir.exists() || !logosDir.isDirectory) {
             Log.d(TAG, "brand_logos directory does not exist")
             return emptyMap()
@@ -57,22 +60,72 @@ object IconBackupHelper {
     }
 
     /**
+     * Resolves a backed-up icon URI string against [localLogosDir] so cross-device or
+     * cross-profile restores where the app data path prefix changed still point to the
+     * restored file inside `brand_logos`. Non-file URIs (e.g. `https://`) are returned unchanged.
+     */
+    internal fun resolveRestoredIconUri(rawUri: String?, localLogosDir: File): String? {
+        if (rawUri.isNullOrBlank()) return rawUri
+
+        val parsed = try {
+            URI(rawUri)
+        } catch (_: Exception) {
+            null
+        }
+        val candidatePath: String? = when {
+            parsed?.scheme != null -> {
+                if (!parsed.scheme.equals("file", ignoreCase = true)) {
+                    return rawUri
+                }
+                parsed.path
+            }
+            rawUri.startsWith("file://") -> rawUri.removePrefix("file://")
+            else -> rawUri
+        }
+
+        if (candidatePath.isNullOrBlank()) return rawUri
+
+        val directFile = File(candidatePath)
+        val fileName = directFile.name
+        val canonicalDir = localLogosDir.canonicalFile
+        val localFile = if (fileName.isNotBlank() && (fileName != ".") && (fileName != "..")) {
+            val candidate = File(canonicalDir, fileName).canonicalFile
+            if (candidate.parentFile == canonicalDir) candidate else null
+        } else {
+            null
+        }
+
+        val resolvedFile = when {
+            (localFile != null) && localFile.exists() -> localFile
+            directFile.exists() -> directFile
+            else -> null
+        } ?: return rawUri
+
+        return resolvedFile.toURI().toString().let { uriStr ->
+            // File.toURI() produces "file:/path", whereas Android Uri.fromFile() produces "file:///path"
+            if (uriStr.startsWith("file:/") && !uriStr.startsWith("file:///")) {
+                "file:///" + uriStr.removePrefix("file:/")
+            } else {
+                uriStr
+            }
+        }
+    }
+
+    /**
      * Restores icon files from Base64 encoded data.
      * @param iconFiles Map of filename to Base64 encoded content
      * @param importedIconsList List of icon URIs to restore to ImportedIconsStore
+     * @param clearExisting When true (replace mode), clears existing ImportedIconsStore entries first;
+     * when false (merge mode), preserves existing local icons and merges restored entries.
      */
     fun restoreIconFiles(
         context: Context,
         iconFiles: Map<String, String>,
-        importedIconsList: List<String>
+        importedIconsList: List<String>,
+        clearExisting: Boolean = false,
     ) {
-        if (iconFiles.isEmpty()) {
-            Log.d(TAG, "No icon files to restore")
-            return
-        }
-
-        val logosDir = File(context.filesDir, BRAND_LOGOS_DIR)
-        if (!logosDir.exists()) {
+        val logosDir = getBrandLogosDir(context)
+        if (iconFiles.isNotEmpty() && !logosDir.exists()) {
             logosDir.mkdirs()
         }
         val canonicalLogosDir = logosDir.canonicalFile
@@ -81,7 +134,7 @@ object IconBackupHelper {
         iconFiles.forEach { (rawFilename, base64Content) ->
             try {
                 val safeName = File(rawFilename).name
-                if (safeName.isBlank() || safeName == "." || safeName == "..") {
+                if (safeName.isBlank() || (safeName == ".") || (safeName == "..")) {
                     Log.w(TAG, "Skipping invalid icon filename: $rawFilename")
                     return@forEach
                 }
@@ -98,37 +151,32 @@ object IconBackupHelper {
             }
         }
 
-        // Restore ImportedIconsStore entries
-        // First clear existing entries, then add the restored ones
-        ImportedIconsStore.clearAllIcons(context)
+        if (clearExisting) {
+            ImportedIconsStore.clearAllIcons(context)
+        }
 
         importedIconsList.forEach { uriString ->
             try {
-                val uri = uriString.toUri()
-                val candidatePath = when (uri.scheme) {
-                    "file" -> uri.path
-                    null -> uriString
-                    else -> null
+                val resolvedUri = resolveRestoredIconUri(uriString, canonicalLogosDir) ?: return@forEach
+                val parsed = try {
+                    URI(resolvedUri)
+                } catch (_: Exception) {
+                    null
                 }
-                if (candidatePath != null) {
-                    val directFile = File(candidatePath)
-                    val resolvedFile = if (directFile.exists()) {
-                        directFile
-                    } else {
-                        // Support cross-device restores where app data path prefix changed
-                        File(canonicalLogosDir, directFile.name)
-                    }
-                    if (resolvedFile.exists()) {
-                        val normalizedUri = if (uri.scheme == "file" || directFile != resolvedFile) {
-                            Uri.fromFile(resolvedFile).toString()
-                        } else {
-                            uriString
-                        }
-                        ImportedIconsStore.addIcon(context, normalizedUri)
-                        Log.d(TAG, "Restored ImportedIconsStore entry: $normalizedUri")
-                    } else {
-                        Log.w(TAG, "Icon file does not exist: $candidatePath")
-                    }
+                val isFileUri = parsed?.scheme?.equals("file", ignoreCase = true) == true
+                val fileExists = if (isFileUri) {
+                    parsed.path?.let { File(it).exists() } == true
+                } else {
+                    val direct = File(resolvedUri)
+                    direct.exists() ||
+                        (parsed?.scheme?.equals("http", ignoreCase = true) == true) ||
+                        (parsed?.scheme?.equals("https", ignoreCase = true) == true)
+                }
+                if (fileExists) {
+                    ImportedIconsStore.addIcon(context, resolvedUri)
+                    Log.d(TAG, "Restored ImportedIconsStore entry: $resolvedUri")
+                } else {
+                    Log.w(TAG, "Icon file does not exist: $uriString")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to restore ImportedIconsStore entry: $uriString", e)

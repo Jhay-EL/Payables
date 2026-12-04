@@ -18,6 +18,7 @@ import androidx.work.*
 import com.app.payables.work.PayableStatusWorker
 import com.app.payables.work.ExchangeRateSyncWorker
 import com.app.payables.work.CloudBackupSyncWorker
+import com.app.payables.work.WidgetRefreshWorker
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +35,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     // Repository instances
     val categoryRepository by lazy { CategoryRepository(database.categoryDao(), this) }
     val payableRepository by lazy { PayableRepository(database.payableDao(), this) }
-    val customPaymentMethodRepository by lazy { CustomPaymentMethodRepository(database.customPaymentMethodDao()) }
+    val customPaymentMethodRepository by lazy { CustomPaymentMethodRepository(database.customPaymentMethodDao(), this) }
     val currencyExchangeRepository by lazy { 
         CurrencyExchangeRepository(database.exchangeRateDao(), currencyApiService, settingsManager) 
     }
@@ -99,6 +100,8 @@ class PayablesApplication : Application(), ImageLoaderFactory {
             ExistingPeriodicWorkPolicy.KEEP,
             cloudBackupRequest
         )
+
+        WidgetRefreshWorker.syncSchedulingWithActiveWidgets(this)
     }
 
     override fun newImageLoader(): ImageLoader {
