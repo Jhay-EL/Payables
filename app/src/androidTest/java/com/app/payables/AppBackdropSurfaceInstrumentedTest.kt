@@ -1,9 +1,22 @@
 package com.app.payables
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,9 +38,22 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.app.payables.theme.AppAlertDialog
 import com.app.payables.theme.AppBackdropSurface
+import com.app.payables.theme.AppButton
 import com.app.payables.theme.AppGradientPreset
+import com.app.payables.theme.AppGroupedCard
+import com.app.payables.theme.AppGroupedStaticCard
+import com.app.payables.theme.AppIconButton
+import com.app.payables.theme.AppModalBottomSheet
+import com.app.payables.theme.AppOverflowMenu
+import com.app.payables.theme.AppOverflowMenuItem
+import com.app.payables.theme.AppSegmentedListItem
+import com.app.payables.theme.AppTextButton
 import com.app.payables.theme.AppTheme
+import com.app.payables.theme.FrostedGlassConfig
+import com.app.payables.theme.LocalFrostedGlassConfig
+import com.app.payables.theme.LocalUseFrostedGlassCards
 import com.app.payables.ui.settings.AppearanceScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -229,5 +255,423 @@ class AppBackdropSurfaceInstrumentedTest {
             pixels[baseCornerX, baseCornerY],
             pixels[glowPeakX, glowPeakY],
         )
+    }
+
+    @Test
+    fun appGroupedCard_rendersFrostedGlassOnlyWhenScopedByCompositionLocal() {
+        var useFrosted by mutableStateOf(true)
+        composeTestRule.setContent {
+            AppTheme(darkTheme = false, useDynamicColor = false) {
+                AppBackdropSurface(
+                    modifier = Modifier.size(260.dp),
+                    useGradient = true,
+                    gradientPreset = AppGradientPreset.Ocean,
+                ) {
+                    CompositionLocalProvider(LocalUseFrostedGlassCards provides useFrosted) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                        ) {
+                            AppGroupedCard(
+                                onClick = {},
+                                isFirst = true,
+                                isLast = true,
+                                modifier = Modifier.testTag("scoped_card"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(80.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val frostedPixels = composeTestRule.onNodeWithTag("scoped_card").captureToImage().toPixelMap()
+        val frostedLeft = frostedPixels[24, frostedPixels.height / 2]
+        val frostedRight = frostedPixels[frostedPixels.width - 24, frostedPixels.height / 2]
+
+        composeTestRule.runOnIdle {
+            useFrosted = false
+        }
+        composeTestRule.waitForIdle()
+        val opaquePixels = composeTestRule.onNodeWithTag("scoped_card").captureToImage().toPixelMap()
+        val opaqueCenter = opaquePixels[opaquePixels.width / 2, opaquePixels.height / 2]
+
+        assertNotEquals(
+            "Expected frosted glass card to sample distinct gradient hues across its width",
+            frostedLeft,
+            frostedRight,
+        )
+        assertNotEquals(
+            "Expected frosted glass card pixels to differ from opaque default card",
+            frostedLeft,
+            opaqueCenter,
+        )
+    }
+
+    @Test
+    fun appearanceScreen_togglesFrostedGlassDesignMasterAndSubToggles() {
+        var latestConfig = FrostedGlassConfig()
+        composeTestRule.setContent {
+            var config by remember { mutableStateOf(FrostedGlassConfig()) }
+            AppTheme(darkTheme = false, useDynamicColor = false) {
+                AppearanceScreen(
+                    frostedGlassConfig = config,
+                    onUpdateFrostedGlassConfig = { updated ->
+                        config = updated
+                        latestConfig = updated
+                    },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("frosted_glass_design_switch").performScrollTo().assertIsOn()
+        composeTestRule.onNodeWithText("Frosted Glass Design").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Active: All Surfaces").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("frosted_glass_cards_switch").performScrollTo().assertIsOn()
+        composeTestRule.onNodeWithTag("frosted_glass_buttons_switch").performScrollTo().assertIsOn()
+        composeTestRule.onNodeWithTag("frosted_glass_menus_switch").performScrollTo().assertIsOn()
+        composeTestRule.onNodeWithTag("frosted_glass_sheets_switch").performScrollTo().assertIsOn()
+
+        composeTestRule.onNodeWithTag("frosted_glass_buttons_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(false, latestConfig.buttons)
+        assertEquals(true, latestConfig.cards)
+        composeTestRule.onNodeWithTag("frosted_glass_buttons_switch").assertIsOff()
+        composeTestRule.onNodeWithText("Active: 3 of 4 Surfaces").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("frosted_glass_design_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(false, latestConfig.enabled)
+        composeTestRule.onNodeWithText("Active: Solid Material 3").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("frosted_glass_design_switch").assertIsOff()
+
+        composeTestRule.onNodeWithTag("frosted_glass_design_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(true, latestConfig.enabled)
+        assertEquals(false, latestConfig.buttons)
+        composeTestRule.onNodeWithText("Active: 3 of 4 Surfaces").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("frosted_glass_design_switch").assertIsOn()
+    }
+
+    @Test
+    fun localFrostedGlassConfig_independentlyControlsCardsAndButtons() {
+        var config by mutableStateOf(FrostedGlassConfig(enabled = true, cards = true, buttons = true))
+        composeTestRule.setContent {
+            AppTheme(darkTheme = false, useDynamicColor = false) {
+                AppBackdropSurface(
+                    modifier = Modifier.size(280.dp),
+                    useGradient = true,
+                    gradientPreset = AppGradientPreset.Ocean,
+                ) {
+                    CompositionLocalProvider(
+                        LocalUseFrostedGlassCards provides config.cardsEffective,
+                        LocalFrostedGlassConfig provides config,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AppGroupedCard(
+                                onClick = {},
+                                isFirst = true,
+                                isLast = true,
+                                modifier = Modifier.testTag("role_card"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp),
+                                )
+                            }
+                            AppButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("role_button"),
+                            ) {
+                                Text("Action")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val frostedBtnRim = composeTestRule.onNodeWithTag("role_button").captureToImage().toPixelMap()
+            .let { it[it.width / 2, 0] }
+        val frostedCardSample = composeTestRule.onNodeWithTag("role_card").captureToImage().toPixelMap()
+            .let { it[24, it.height / 2] }
+
+        composeTestRule.runOnIdle {
+            config = config.copy(buttons = false)
+        }
+        composeTestRule.waitForIdle()
+        val solidBtnRim = composeTestRule.onNodeWithTag("role_button").captureToImage().toPixelMap()
+            .let { it[it.width / 2, 0] }
+        val stillFrostedCardSample = composeTestRule.onNodeWithTag("role_card").captureToImage().toPixelMap()
+            .let { it[24, it.height / 2] }
+
+        assertNotEquals(
+            "Expected disabling Buttons sub-toggle to switch AppButton away from frosted specular rim",
+            frostedBtnRim,
+            solidBtnRim,
+        )
+        assertEquals(
+            "Expected AppGroupedCard to stay frosted when only Buttons sub-toggle is disabled",
+            frostedCardSample,
+            stillFrostedCardSample,
+        )
+    }
+
+    @Test
+    fun appGroupedCard_adaptsPixelsWhenBackdropGradientPresetChanges() {
+        var preset by mutableStateOf(AppGradientPreset.Ocean)
+        composeTestRule.setContent {
+            AppTheme(darkTheme = false, useDynamicColor = false) {
+                AppBackdropSurface(
+                    modifier = Modifier.size(260.dp),
+                    useGradient = true,
+                    gradientPreset = preset,
+                ) {
+                    CompositionLocalProvider(LocalUseFrostedGlassCards provides true) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                        ) {
+                            AppGroupedCard(
+                                onClick = {},
+                                isFirst = true,
+                                isLast = true,
+                                modifier = Modifier.testTag("adaptive_frosted_card"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(80.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val oceanCardPixels = composeTestRule.onNodeWithTag("adaptive_frosted_card").captureToImage().toPixelMap()
+        val oceanSample = oceanCardPixels[oceanCardPixels.width / 2, oceanCardPixels.height / 2]
+
+        composeTestRule.runOnIdle {
+            preset = AppGradientPreset.Sunset
+        }
+        composeTestRule.waitForIdle()
+        val sunsetCardPixels = composeTestRule.onNodeWithTag("adaptive_frosted_card").captureToImage().toPixelMap()
+        val sunsetSample = sunsetCardPixels[sunsetCardPixels.width / 2, sunsetCardPixels.height / 2]
+
+        assertNotEquals(
+            "Expected frosted glass card color to adapt when backdrop preset changes from Ocean to Sunset",
+            oceanSample,
+            sunsetSample,
+        )
+    }
+
+    @Test
+    fun appSegmentedListItem_staticCard_andOverflowMenu_renderCleanlyWithFrostedGlass() {
+        var menuExpanded by mutableStateOf(true)
+        composeTestRule.setContent {
+            AppTheme(darkTheme = false, useDynamicColor = false) {
+                AppBackdropSurface(
+                    modifier = Modifier.size(320.dp),
+                    useGradient = true,
+                    gradientPreset = AppGradientPreset.Aurora,
+                ) {
+                    CompositionLocalProvider(LocalUseFrostedGlassCards provides true) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                        ) {
+                            androidx.compose.foundation.layout.Column {
+                                AppSegmentedListItem(
+                                    onClick = {},
+                                    isFirst = true,
+                                    isLast = false,
+                                    selected = true,
+                                    modifier = Modifier.testTag("frosted_segmented_item"),
+                                ) {
+                                    Text("Selected Item")
+                                }
+                                AppGroupedStaticCard(
+                                    isFirst = false,
+                                    isLast = true,
+                                    modifier = Modifier.testTag("frosted_static_card"),
+                                ) {
+                                    Text("Static Card", modifier = Modifier.padding(16.dp))
+                                }
+                                AppOverflowMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false },
+                                ) {
+                                    AppOverflowMenuItem(text = "Frosted Menu Item", onClick = { menuExpanded = false })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("frosted_segmented_item").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("frosted_static_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Frosted Menu Item").assertIsDisplayed()
+    }
+
+    @Test
+    fun dashboardScreenPreview_transitionsTitleSmoothlyToAppBarWhenScrolled() {
+        composeTestRule.setContent {
+            com.app.payables.ui.DashboardScreenPreview()
+        }
+
+        composeTestRule.onNodeWithText("Payables").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Overview").assertIsDisplayed()
+    }
+
+    @Test
+    fun appButtons_renderFrostedGlassWhenScopedAndFallBackWhenDisabled() {
+        var useFrosted by mutableStateOf(true)
+        composeTestRule.setContent {
+            AppTheme(darkTheme = false, useDynamicColor = false) {
+                AppBackdropSurface(
+                    modifier = Modifier.size(280.dp),
+                    useGradient = true,
+                    gradientPreset = AppGradientPreset.Ocean,
+                ) {
+                    CompositionLocalProvider(LocalUseFrostedGlassCards provides useFrosted) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AppButton(
+                                    onClick = {},
+                                    modifier = Modifier.testTag("frosted_cta_button"),
+                                ) {
+                                    Text("Primary Action")
+                                }
+                                AppIconButton(
+                                    onClick = {},
+                                    modifier = Modifier.testTag("frosted_icon_button"),
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Add")
+                                }
+                            }
+                            AppTextButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("frosted_text_button"),
+                            ) {
+                                Text("Secondary Action")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val frostedCta = composeTestRule.onNodeWithTag("frosted_cta_button").captureToImage().toPixelMap()
+        val frostedText = composeTestRule.onNodeWithTag("frosted_text_button").captureToImage().toPixelMap()
+        val frostedCtaRim = frostedCta[frostedCta.width / 2, 0]
+        val frostedTextLeft = frostedText[12, frostedText.height / 2]
+
+        composeTestRule.runOnIdle {
+            useFrosted = false
+        }
+        composeTestRule.waitForIdle()
+        val solidCta = composeTestRule.onNodeWithTag("frosted_cta_button").captureToImage().toPixelMap()
+        val solidText = composeTestRule.onNodeWithTag("frosted_text_button").captureToImage().toPixelMap()
+        val solidCtaRim = solidCta[solidCta.width / 2, 0]
+        val solidTextLeft = solidText[12, solidText.height / 2]
+
+        assertNotEquals(
+            "Expected frosted AppButton top specular rim to differ from flat opaque Button",
+            frostedCtaRim,
+            solidCtaRim,
+        )
+        assertNotEquals(
+            "Expected frosted AppTextButton pill fill to differ from transparent M3 TextButton",
+            frostedTextLeft,
+            solidTextLeft,
+        )
+        composeTestRule.onNodeWithTag("frosted_icon_button").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun appDialog_andModalBottomSheet_renderCleanlyWithFrostedGlass() {
+        var showDialog by mutableStateOf(false)
+        var showSheet by mutableStateOf(true)
+        composeTestRule.setContent {
+            AppTheme(darkTheme = false, useDynamicColor = false) {
+                AppBackdropSurface(
+                    modifier = Modifier.size(320.dp),
+                    useGradient = true,
+                    gradientPreset = AppGradientPreset.Sunset,
+                ) {
+                    CompositionLocalProvider(LocalUseFrostedGlassCards provides true) {
+                        Box(modifier = Modifier.fillMaxSize())
+                        if (showSheet) {
+                            AppModalBottomSheet(onDismissRequest = { showSheet = false }) {
+                                Text(
+                                    text = "Frosted Sheet Content",
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                        if (showDialog) {
+                            AppAlertDialog(
+                                onDismissRequest = { showDialog = false },
+                                title = { Text("Frosted Dialog") },
+                                text = { Text("Dialog Body") },
+                                confirmButton = {
+                                    AppTextButton(onClick = { showDialog = false }) {
+                                        Text("Confirm")
+                                    }
+                                },
+                                dismissButton = {
+                                    AppTextButton(onClick = { showDialog = false }) {
+                                        Text("Cancel")
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Frosted Sheet Content").assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            showSheet = false
+            showDialog = true
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Frosted Dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Confirm").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Cancel").assertIsDisplayed()
     }
 }

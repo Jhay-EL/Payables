@@ -15,12 +15,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -28,9 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateListOf
+import com.app.payables.theme.AppAlertDialog
 import com.app.payables.theme.AppBackdropSurface
+import com.app.payables.theme.AppColorPaletteMode
 import com.app.payables.theme.AppGradientPreset
+import com.app.payables.theme.AppTextButton
 import com.app.payables.theme.AppTheme
+import com.app.payables.theme.LocalFrostedGlassConfig
+import com.app.payables.theme.LocalUseFrostedGlassCards
 import com.app.payables.theme.brandPrimary
 import com.app.payables.ui.DashboardScreen
 import com.app.payables.ui.AddCategoryScreen
@@ -63,6 +68,7 @@ import com.app.payables.util.SettingsManager
 import com.app.payables.util.composeColorToStoredArgb
 import com.app.payables.util.storedColorToComposeColor
 import com.app.payables.widget.WidgetUtils
+import com.app.payables.work.WidgetRefreshWorker
 
 class MainActivity : ComponentActivity() {
     
@@ -113,20 +119,27 @@ class MainActivity : ComponentActivity() {
             var themeChoice by remember {
                 val saved = settingsManager.getAppTheme()
                 mutableStateOf(
-                    AppThemeChoice.entries.firstOrNull { it.name == saved } ?: AppThemeChoice.System
+                    AppThemeChoice.entries.firstOrNull { it.name == saved } ?: AppThemeChoice.System,
                 )
             }
-            var useDynamicColor by remember {
-                mutableStateOf(settingsManager.isDynamicColorEnabled())
+            var colorPaletteMode by remember {
+                mutableStateOf(settingsManager.getColorPaletteMode())
+            }
+            var customPaletteColorArgb by remember {
+                mutableLongStateOf(settingsManager.getCustomPaletteColorArgb())
             }
             var useGradientBackground by remember {
                 mutableStateOf(settingsManager.isGradientBackgroundEnabled())
             }
             var gradientPreset by remember {
                 mutableStateOf(
-                    AppGradientPreset.fromStoredValue(settingsManager.getGradientBackgroundPreset())
+                    AppGradientPreset.fromStoredValue(settingsManager.getGradientBackgroundPreset()),
                 )
             }
+            var frostedGlassConfig by remember {
+                mutableStateOf(settingsManager.getFrostedGlassConfig())
+            }
+
             var paletteRefreshNonce by remember { mutableIntStateOf(0) }
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -146,25 +159,30 @@ class MainActivity : ComponentActivity() {
 
             AppTheme(
                 darkTheme = useDarkTheme,
-                useDynamicColor = useDynamicColor,
-                paletteRefreshKey = paletteRefreshNonce
+                colorPaletteMode = colorPaletteMode,
+                customSeedColor = storedColorToComposeColor(customPaletteColorArgb),
+                paletteRefreshKey = paletteRefreshNonce,
             ) {
-                AppBackdropSurface(
-                    modifier = Modifier.fillMaxSize(),
-                    useGradient = useGradientBackground,
-                    gradientPreset = gradientPreset,
+                CompositionLocalProvider(
+                    LocalUseFrostedGlassCards provides frostedGlassConfig.cardsEffective,
+                    LocalFrostedGlassConfig provides frostedGlassConfig,
                 ) {
+                    AppBackdropSurface(
+                        modifier = Modifier.fillMaxSize(),
+                        useGradient = useGradientBackground,
+                        gradientPreset = gradientPreset,
+                    ) {
                     val backStack = remember { mutableStateListOf(AppRoute.Dashboard) }
 
                     // Ensure deep links from notifications/widgets return to Dashboard even if user was on another route
                     LaunchedEffect(deepLinkNonce) {
                         if (deepLinkNonce > 0) {
                             val currentIntent = activity.intent
-                            val hasDeepLink = currentIntent?.getBooleanExtra("OPEN_PAYABLE", false) == true ||
-                                currentIntent?.getStringExtra("PAYABLE_ID") != null ||
-                                currentIntent?.getStringExtra("widget_payable_id") != null ||
-                                currentIntent?.getBooleanExtra("widget_show_all_payables", false) == true
-                            if (hasDeepLink && backStack.size > 1) {
+                            val hasDeepLink = (currentIntent?.getBooleanExtra("OPEN_PAYABLE", false) == true) ||
+                                (currentIntent?.getStringExtra("PAYABLE_ID") != null) ||
+                                (currentIntent?.getStringExtra("widget_payable_id") != null) ||
+                                (currentIntent?.getBooleanExtra("widget_show_all_payables", false) == true)
+                            if (hasDeepLink && (backStack.size > 1)) {
                                 backStack.clear()
                                 backStack.add(AppRoute.Dashboard)
                             }
@@ -175,18 +193,26 @@ class MainActivity : ComponentActivity() {
                     val repository = (applicationContext as PayablesApplication).categoryRepository
                     val coroutineScope = rememberCoroutineScope()
 
-                    fun navigateTo(route: AppRoute) {
-                        if (backStack.last() != route) backStack.add(route)
-                    }
-                    fun back() {
-                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else activity.finish()
-                    }
-
-                    val currentRoute = backStack.last()
                     var customColorTargetName by rememberSaveable { mutableStateOf<String?>(null) }
                     var customColorInitialArgb by rememberSaveable { mutableStateOf<Long?>(null) }
                     var widgetBackgroundColorArgb by rememberSaveable { mutableStateOf<Long?>(null) }
                     var widgetTextColorArgb by rememberSaveable { mutableStateOf<Long?>(null) }
+
+                    fun navigateTo(route: AppRoute) {
+                        if (backStack.last() != route) backStack.add(route)
+                    }
+                    fun back() {
+                        if ((backStack.lastOrNull() == AppRoute.CustomColor) &&
+                            (customColorTargetName == CustomColorTarget.AppPalette.name)
+                        ) {
+                            settingsManager.setCustomPaletteColorArgb(customPaletteColorArgb)
+                            settingsManager.setColorPaletteMode(AppColorPaletteMode.Custom)
+                            WidgetUtils.notifyAllWidgetsUpdated(activity)
+                        }
+                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else activity.finish()
+                    }
+
+                    val currentRoute = backStack.last()
 
                     val saveableStateHolder = rememberSaveableStateHolder()
 
@@ -197,10 +223,10 @@ class MainActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = currentRoute,
                         transitionSpec = AppTransitions.materialSharedAxisHorizontal(
-                            isForward = { initial, target -> routeDepth(target) > routeDepth(initial) }
+                            isForward = { initial, target -> routeDepth(target) > routeDepth(initial) },
                         ),
                         contentKey = { it.ordinal },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     ) { route ->
                         saveableStateHolder.SaveableStateProvider(route) {
                             when (route) {
@@ -212,7 +238,7 @@ class MainActivity : ComponentActivity() {
                                         backStack.add(AppRoute.AddCategory)
                                     },
                                     onOpenInsights = { navigateTo(AppRoute.Insights) },
-                                    deepLinkNonce = deepLinkNonce
+                                    deepLinkNonce = deepLinkNonce,
                                 )
                             AppRoute.Settings ->
                                 SettingsScreen(
@@ -230,27 +256,27 @@ class MainActivity : ComponentActivity() {
                                     onOpenBackup = { navigateTo(AppRoute.Backup) },
                                     onOpenRestore = { navigateTo(AppRoute.Restore) },
                                     onOpenAbout = { navigateTo(AppRoute.About) },
-                                    onOpenEraseData = { navigateTo(AppRoute.EraseData) }
+                                    onOpenEraseData = { navigateTo(AppRoute.EraseData) },
                                 )
                             AppRoute.Backup ->
                                 BackupScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             AppRoute.Restore ->
                                 RestoreScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             AppRoute.About ->
                                 AboutScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             AppRoute.EraseData ->
                                 EraseDataScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             AppRoute.Notifications ->
                                 NotificationScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             AppRoute.Appearance ->
                                 AppearanceScreen(
@@ -261,11 +287,24 @@ class MainActivity : ComponentActivity() {
                                         settingsManager.setAppTheme(choice.name)
                                         WidgetUtils.notifyAllWidgetsUpdated(activity)
                                     },
-                                    useDynamicColor = useDynamicColor,
-                                    onToggleDynamicColor = { enabled ->
-                                        useDynamicColor = enabled
-                                        settingsManager.setUseDynamicColor(enabled)
+                                    colorPaletteMode = colorPaletteMode,
+                                    onSelectColorPaletteMode = { mode ->
+                                        colorPaletteMode = mode
+                                        settingsManager.setColorPaletteMode(mode)
                                         WidgetUtils.notifyAllWidgetsUpdated(activity)
+                                    },
+                                    customPaletteColor = storedColorToComposeColor(customPaletteColorArgb),
+                                    onSelectCustomPalettePreset = { preset ->
+                                        customPaletteColorArgb = preset.argb
+                                        colorPaletteMode = AppColorPaletteMode.Custom
+                                        settingsManager.setCustomPaletteColorArgb(preset.argb)
+                                        settingsManager.setColorPaletteMode(AppColorPaletteMode.Custom)
+                                        WidgetUtils.notifyAllWidgetsUpdated(activity)
+                                    },
+                                    onOpenCustomPaletteColorPicker = {
+                                        customColorTargetName = CustomColorTarget.AppPalette.name
+                                        customColorInitialArgb = customPaletteColorArgb
+                                        navigateTo(AppRoute.CustomColor)
                                     },
                                     useGradientBackground = useGradientBackground,
                                     onToggleGradientBackground = { enabled ->
@@ -276,11 +315,16 @@ class MainActivity : ComponentActivity() {
                                     onSelectGradientPreset = { preset ->
                                         gradientPreset = preset
                                         settingsManager.setGradientBackgroundPreset(preset.storageKey)
-                                    }
+                                    },
+                                    frostedGlassConfig = frostedGlassConfig,
+                                    onUpdateFrostedGlassConfig = { updated ->
+                                        frostedGlassConfig = updated
+                                        settingsManager.setFrostedGlassConfig(updated)
+                                    },
                                 )
                             AppRoute.Currency ->
                                 CurrencyScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             AppRoute.Widget ->
                                 WidgetScreen(
@@ -302,7 +346,7 @@ class MainActivity : ComponentActivity() {
                                     textColor = widgetTextColorArgb?.let(::storedColorToComposeColor),
                                     onTextColorChange = { c ->
                                         widgetTextColorArgb = c?.let(::composeColorToStoredArgb)
-                                    }
+                                    },
                                 )
                             AppRoute.CustomColor ->
                                 CustomColorScreen(
@@ -312,11 +356,15 @@ class MainActivity : ComponentActivity() {
                                         when (customColorTargetName) {
                                             CustomColorTarget.Background.name -> widgetBackgroundColorArgb = argb
                                             CustomColorTarget.Text.name -> widgetTextColorArgb = argb
+                                            CustomColorTarget.AppPalette.name -> {
+                                                customPaletteColorArgb = argb
+                                                colorPaletteMode = AppColorPaletteMode.Custom
+                                            }
                                         }
                                     },
                                     initialColor = customColorInitialArgb?.let(::storedColorToComposeColor)
                                         ?: brandPrimary,
-                                    showPreview = false
+                                    showPreview = false,
                                 )
                             AppRoute.AddCategory ->
                                 AddCategoryScreen(
@@ -327,15 +375,15 @@ class MainActivity : ComponentActivity() {
                                             back()
                                         }
                                     },
-                                    onOpenCustomIcons = { navigateTo(AppRoute.CustomIcons) }
+                                    onOpenCustomIcons = { navigateTo(AppRoute.CustomIcons) },
                                 )
                             AppRoute.CustomIcons ->
                                 CustomIconsScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             AppRoute.Insights ->
                                 InsightsScreen(
-                                    onBack = { back() }
+                                    onBack = { back() },
                                 )
                             }
                         }
@@ -344,7 +392,7 @@ class MainActivity : ComponentActivity() {
                     // Notification permission dialog
                     if (showNotificationPermDialog) {
                         val permissionLauncher = rememberLauncherForActivityResult(
-                            contract = ActivityResultContracts.RequestPermission()
+                            contract = ActivityResultContracts.RequestPermission(),
                         ) { isGranted ->
                             showNotificationPermDialog = false
                             val settingsManager = SettingsManager(activity)
@@ -369,10 +417,10 @@ class MainActivity : ComponentActivity() {
                     
                     // Alarm permission dialog
                     if (showAlarmPermDialog) {
-                        AlertDialog(
+                        AppAlertDialog(
                             onDismissRequest = { showAlarmPermDialog = false },
                             confirmButton = {
-                                TextButton(
+                                AppTextButton(
                                     onClick = {
                                         showAlarmPermDialog = false
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -384,17 +432,26 @@ class MainActivity : ComponentActivity() {
                                 ) { Text("Open Settings") }
                             },
                             dismissButton = {
-                                TextButton(
+                                AppTextButton(
                                     onClick = { showAlarmPermDialog = false },
                                     shapes = ButtonDefaults.shapes(),
                                 ) { Text("Skip") }
                             },
                             title = { Text("Alarm Permission Required") },
-                            text = { Text("To send timely reminders, this app needs permission to set alarms. You'll be redirected to settings.") }
+                            text = { Text("To send timely reminders, this app needs permission to set alarms. You'll be redirected to settings.") },
                         )
                     }
                 }
+                }
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (WidgetUtils.hasAnyActiveWidgets(this)) {
+            WidgetRefreshWorker.syncSchedulingWithActiveWidgets(this)
+            WidgetRefreshWorker.enqueueImmediate(this)
         }
     }
 
@@ -466,4 +523,4 @@ private fun routeDepth(route: AppRoute): Int = when (route) {
 
 private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Widget, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights }
 
-private enum class CustomColorTarget { Background, Text }
+private enum class CustomColorTarget { Background, Text, AppPalette }

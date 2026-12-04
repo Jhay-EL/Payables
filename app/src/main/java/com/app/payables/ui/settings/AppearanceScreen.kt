@@ -10,8 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -20,12 +20,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Brightness3
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Gradient
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.filled.SmartButton
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,7 +50,6 @@ import com.app.payables.theme.*
 
 enum class AppThemeChoice { Light, Dark, System }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceScreen(
     onBack: () -> Unit = {},
@@ -50,15 +57,30 @@ fun AppearanceScreen(
     onSelectTheme: (AppThemeChoice) -> Unit = {},
     useDynamicColor: Boolean = true,
     onToggleDynamicColor: (Boolean) -> Unit = {},
-    useGradientBackground: Boolean = true,
+    colorPaletteMode: AppColorPaletteMode = if (useDynamicColor) {
+        AppColorPaletteMode.System
+    } else {
+        AppColorPaletteMode.Default
+    },
+    onSelectColorPaletteMode: (AppColorPaletteMode) -> Unit = { mode ->
+        onToggleDynamicColor(mode == AppColorPaletteMode.System)
+    },
+    customPaletteColor: Color = CustomColorPreset.Cobalt.seedColor,
+    onSelectCustomPalettePreset: (CustomColorPreset) -> Unit = {},
+    onOpenCustomPaletteColorPicker: () -> Unit = {},
+    useGradientBackground: Boolean = false,
     onToggleGradientBackground: (Boolean) -> Unit = {},
     selectedGradientPreset: AppGradientPreset = AppGradientPreset.Adaptive,
     onSelectGradientPreset: (AppGradientPreset) -> Unit = {},
+    frostedGlassConfig: FrostedGlassConfig = FrostedGlassConfig(enabled = false),
+    onUpdateFrostedGlassConfig: (FrostedGlassConfig) -> Unit = { (_) -> },
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val dynamicColorSupported = isDynamicColorSupported()
     val scrollState = rememberScrollState()
-    val titleState = rememberCollapsingTitleState()
+    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
+    rememberTitleMagnetEffect(scrollState = scrollState)
+    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     AppTopBarScaffold(
@@ -66,7 +88,7 @@ fun AppearanceScreen(
         topBar = {
             AppCollapsingTopBar(
                 title = "Appearance",
-                topBarAlpha = titleState.topBarAlpha,
+                titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
             )
@@ -76,20 +98,23 @@ fun AppearanceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
-                .verticalScroll(scrollState)
+                .padding(horizontal = spacing.md)
+                .verticalScroll(
+                    state = scrollState,
+                    flingBehavior = titleFlingBehavior,
+                ),
         ) {
             AppHeroTitle(
                 text = "Appearance",
-                state = titleState,
+                titleTransitionState = titleTransitionState,
             )
 
             // Description
             Text(
-                text = "Choose how the app looks, including theme mode, background gradient, and Android system colors.",
+                text = "Choose how the app looks, including theme mode, background gradient, color palette, and frosted glass surfaces.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.section)
+                modifier = Modifier.padding(bottom = spacing.section),
             )
 
             SectionHeader(text = "Theme")
@@ -109,7 +134,7 @@ fun AppearanceScreen(
                 onSelect = { onSelectTheme(AppThemeChoice.Light) },
                 iconBackgroundColor = iconBackgroundColor,
                 isFirst = true,
-                isLast = false
+                isLast = false,
             )
             ThemeOptionCard(
                 title = "Dark Mode",
@@ -119,7 +144,7 @@ fun AppearanceScreen(
                 onSelect = { onSelectTheme(AppThemeChoice.Dark) },
                 iconBackgroundColor = iconBackgroundColor,
                 isFirst = false,
-                isLast = false
+                isLast = false,
             )
             ThemeOptionCard(
                 title = "System",
@@ -129,25 +154,10 @@ fun AppearanceScreen(
                 onSelect = { onSelectTheme(AppThemeChoice.System) },
                 iconBackgroundColor = iconBackgroundColor,
                 isFirst = false,
-                isLast = true
+                isLast = true,
             )
 
-            Spacer(modifier = Modifier.height(dims.spacing.section))
-
-            SectionHeader(text = "Color Palette")
-
-            DynamicColorCard(
-                supported = dynamicColorSupported,
-                checked = dynamicColorSupported && useDynamicColor,
-                iconBackgroundColor = iconBackgroundColor,
-                onCheckedChange = { enabled ->
-                    if (dynamicColorSupported) {
-                        onToggleDynamicColor(enabled)
-                    }
-                }
-            )
-
-            Spacer(modifier = Modifier.height(dims.spacing.section))
+            Spacer(modifier = Modifier.height(spacing.section))
 
             SectionHeader(text = "Background")
 
@@ -160,6 +170,43 @@ fun AppearanceScreen(
                 onSelectPreset = onSelectGradientPreset,
             )
 
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            SectionHeader(text = "Color Palette")
+
+            val effectivePaletteMode = if (
+                (colorPaletteMode == AppColorPaletteMode.System) && !dynamicColorSupported
+            ) {
+                AppColorPaletteMode.Default
+            } else {
+                colorPaletteMode
+            }
+            ColorPaletteCard(
+                supported = dynamicColorSupported,
+                mode = effectivePaletteMode,
+                customColor = customPaletteColor,
+                iconBackgroundColor = iconBackgroundColor,
+                onSelectMode = { mode ->
+                    if ((mode == AppColorPaletteMode.System) && !dynamicColorSupported) return@ColorPaletteCard
+                    onSelectColorPaletteMode(mode)
+                },
+                onSelectPreset = onSelectCustomPalettePreset,
+                onOpenCustomPicker = onOpenCustomPaletteColorPicker,
+            )
+
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            SectionHeader(text = "Frosted Glass Design")
+
+            FrostedGlassDesignSection(
+                config = frostedGlassConfig,
+                selectedPreset = selectedGradientPreset,
+                useGradientBackground = useGradientBackground,
+                useDarkTheme = useDarkTheme,
+                iconBackgroundColor = iconBackgroundColor,
+                onUpdateConfig = onUpdateFrostedGlassConfig,
+            )
+
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }
     }
@@ -170,54 +217,273 @@ private fun SectionHeader(text: String) {
     AppSectionHeader(text = text)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DynamicColorCard(
+private fun ColorPaletteCard(
     supported: Boolean,
-    checked: Boolean,
+    mode: AppColorPaletteMode,
+    customColor: Color,
     iconBackgroundColor: Color,
-    onCheckedChange: (Boolean) -> Unit
+    onSelectMode: (AppColorPaletteMode) -> Unit,
+    onSelectPreset: (CustomColorPreset) -> Unit,
+    onOpenCustomPicker: () -> Unit,
 ) {
-    val primarySwatch by animateColorAsState(MaterialTheme.colorScheme.primary, label = "swatchPrimary")
-    val secondarySwatch by animateColorAsState(MaterialTheme.colorScheme.secondary, label = "swatchSecondary")
-    val tertiarySwatch by animateColorAsState(MaterialTheme.colorScheme.tertiary, label = "swatchTertiary")
-    val containerSwatch by animateColorAsState(MaterialTheme.colorScheme.primaryContainer, label = "swatchContainer")
+    val (spacing) = LocalAppDimensions.current
+    val colorScheme = MaterialTheme.colorScheme
+    val primarySwatch by animateColorAsState(colorScheme.primary, label = "swatchPrimary")
+    val secondarySwatch by animateColorAsState(colorScheme.secondary, label = "swatchSecondary")
+    val tertiarySwatch by animateColorAsState(colorScheme.tertiary, label = "swatchTertiary")
+    val containerSwatch by animateColorAsState(colorScheme.primaryContainer, label = "swatchContainer")
 
-    AppearanceToggleCard(
-        title = "System Color Palette",
-        subtitle = if (supported) {
-            "Use the Material color palette configured in Android settings"
+    val customColorArgb = (customColor.toArgb().toLong() and 0xFFFFFFFFL)
+    val matchingPreset = remember(customColorArgb) {
+        CustomColorPreset.matchingArgbOrNull(customColorArgb)
+    }
+    val customHexLabel = remember(customColorArgb) {
+        String.format("#%06X", (customColorArgb and 0x00FFFFFFL).toInt())
+    }
+    val activeLabel = when (mode) {
+        AppColorPaletteMode.System -> if (supported) {
+            "Active: Android Material You"
         } else {
-            "Requires Android 12 or higher"
-        },
-        activeLabel = if (checked) "Active: Android Material You" else "Active: Payables Default",
-        icon = {
-            Icon(
-                imageVector = Icons.Filled.Palette,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        iconBackgroundColor = iconBackgroundColor,
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = supported,
+            "Active: Payables Default"
+        }
+        AppColorPaletteMode.Default -> "Active: Payables Default"
+        AppColorPaletteMode.Custom -> "Active: ${matchingPreset?.displayName ?: customHexLabel}"
+    }
+    val subtitle = when (mode) {
+        AppColorPaletteMode.System -> if (supported) {
+            "Match the Material color palette configured in Android settings"
+        } else {
+            "System dynamic palette requires Android 12 or higher"
+        }
+        AppColorPaletteMode.Default -> "Use Payables' signature Cobalt & Emerald color scheme"
+        AppColorPaletteMode.Custom -> "Personalize the app's Material 3 light & dark palette from any seed color"
+    }
+
+    AppGroupedStaticCard(
+        isFirst = true,
+        isLast = true,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(primarySwatch, secondarySwatch, tertiarySwatch, containerSwatch).forEach { swatch ->
-                Box(
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIconBadge(backgroundColor = iconBackgroundColor) {
+                    Icon(
+                        imageVector = Icons.Filled.Palette,
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                    )
+                }
+
+                Column(
                     modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(swatch)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                            shape = CircleShape
+                        .weight(1f)
+                        .padding(start = 16.dp, end = 12.dp),
+                ) {
+                    Text(
+                        text = "App Color Palette",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onSurface,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            AppConnectedButtonGroup(
+                options = AppColorPaletteMode.entries,
+                selectedOption = mode,
+                onOptionSelected = onSelectMode,
+                label = { it.displayName },
+                showCheckmarkOnSelected = true,
+                optionEnabled = { option -> (option != AppColorPaletteMode.System) || supported },
+                modifier = Modifier.testTag("color_palette_mode_group"),
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = activeLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(primarySwatch, secondarySwatch, tertiarySwatch, containerSwatch).forEach { swatch ->
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .border(
+                                    width = 1.dp,
+                                    color = colorScheme.outline.copy(alpha = 0.35f),
+                                    shape = CircleShape,
+                                ),
                         )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = mode == AppColorPaletteMode.Custom,
+                enter = expandVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                    fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = shrinkVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                    fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "Seed Color",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CustomColorPreset.entries.forEach { preset ->
+                            val isSelected = matchingPreset == preset
+                            CustomSeedSwatchTile(
+                                preset = preset,
+                                selected = isSelected,
+                                onSelect = { onSelectPreset(preset) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+                            .clickable(onClick = onOpenCustomPicker)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("custom_palette_picker_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(customColor)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = colorScheme.outline.copy(alpha = 0.45f),
+                                    shape = CircleShape,
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp),
+                        ) {
+                            Text(
+                                text = "Custom Color Picker",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Choose any color ($customHexLabel)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.Colorize,
+                            contentDescription = "Open custom color picker",
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomSeedSwatchTile(
+    preset: CustomColorPreset,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onSelect,
+            )
+            .padding(vertical = 4.dp)
+            .testTag("custom_seed_preset_${preset.name.lowercase()}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(preset.seedColor)
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) colorScheme.onSurface else colorScheme.outline.copy(alpha = 0.35f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = contrastColorsFor(preset.seedColor).primary,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = preset.displayName,
+            style = if (selected) {
+                MaterialTheme.typography.labelSmallEmphasized
+            } else {
+                MaterialTheme.typography.labelSmall
+            },
+            color = if (selected) colorScheme.primary else colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -247,7 +513,7 @@ private fun GradientBackgroundCard(
             Icon(
                 imageVector = Icons.Filled.Gradient,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary
+                tint = MaterialTheme.colorScheme.tertiary,
             )
         },
         iconBackgroundColor = iconBackgroundColor,
@@ -282,9 +548,196 @@ private fun GradientBackgroundCard(
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                    shape = CircleShape
-                )
+                    shape = CircleShape,
+                ),
         )
+    }
+}
+
+private data class FrostedGlassRoleToggle(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val iconTint: Color,
+    val checked: Boolean,
+    val testTag: String,
+    val onToggle: (Boolean) -> Unit,
+)
+
+@Composable
+private fun FrostedGlassDesignSection(
+    config: FrostedGlassConfig,
+    selectedPreset: AppGradientPreset,
+    useGradientBackground: Boolean,
+    useDarkTheme: Boolean,
+    iconBackgroundColor: Color,
+    onUpdateConfig: (FrostedGlassConfig) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val previewPalette = remember(colorScheme, useDarkTheme, selectedPreset) {
+        resolveAppGradientPalette(
+            colorScheme = colorScheme,
+            isDarkTheme = useDarkTheme,
+            preset = selectedPreset,
+        ).forSwatchPreview(useDarkTheme)
+    }
+    val (topTint, bottomTint, _, topBorder, bottomBorder) = remember(colorScheme, useDarkTheme, previewPalette, useGradientBackground) {
+        resolveFrostedGlassPalette(
+            colorScheme = colorScheme,
+            isDarkTheme = useDarkTheme,
+            backdropPalette = if (useGradientBackground) previewPalette else null,
+        )
+    }
+
+    val activeLabel = when {
+        !config.enabled -> "Active: Solid Material 3"
+        config.enabledRoleCount == 4 -> "Active: All Surfaces"
+        else -> "Active: ${config.enabledRoleCount} of 4 Surfaces"
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AppearanceToggleCard(
+            title = "Frosted Glass Design",
+            subtitle = "Apply translucent acrylic glass across buttons, cards, menus, and sheets",
+            activeLabel = activeLabel,
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.BlurOn,
+                    contentDescription = null,
+                    tint = colorScheme.secondary,
+                )
+            },
+            iconBackgroundColor = iconBackgroundColor,
+            checked = config.enabled,
+            onCheckedChange = { enabled ->
+                val next = if (enabled && (config.enabledRoleCount == 0)) {
+                    FrostedGlassConfig(enabled = true)
+                } else {
+                    config.copy(enabled = enabled)
+                }
+                onUpdateConfig(next)
+            },
+            isFirst = true,
+            isLast = !config.enabled,
+            switchTestTag = "frosted_glass_design_switch",
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 48.dp, height = 18.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (config.enabled) {
+                            Modifier
+                                .animatedAppGradientBackground(
+                                    enabled = useGradientBackground,
+                                    palette = previewPalette,
+                                    label = "frostedGlassPreviewBackdrop",
+                                )
+                                .background(
+                                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        listOf(topTint, bottomTint),
+                                    ),
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        listOf(topBorder, bottomBorder),
+                                    ),
+                                    shape = CircleShape,
+                                )
+                        } else {
+                            Modifier
+                                .background(colorScheme.surfaceContainer)
+                                .border(
+                                    width = 1.dp,
+                                    color = colorScheme.outline.copy(alpha = 0.35f),
+                                    shape = CircleShape,
+                                )
+                        },
+                    ),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = config.enabled,
+            enter = expandVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = shrinkVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+        ) {
+            val roleItems = listOf(
+                FrostedGlassRoleToggle(
+                    title = "Cards",
+                    subtitle = "Grouped cards, lists, and search bar",
+                    icon = Icons.Filled.ViewAgenda,
+                    iconTint = colorScheme.primary,
+                    checked = config.cards,
+                    testTag = "frosted_glass_cards_switch",
+                ) { onUpdateConfig(config.copy(cards = it)) },
+                FrostedGlassRoleToggle(
+                    title = "Buttons",
+                    subtitle = "Action pills, toggles, and icon buttons",
+                    icon = Icons.Filled.SmartButton,
+                    iconTint = colorScheme.secondary,
+                    checked = config.buttons,
+                    testTag = "frosted_glass_buttons_switch",
+                ) { onUpdateConfig(config.copy(buttons = it)) },
+                FrostedGlassRoleToggle(
+                    title = "Menus",
+                    subtitle = "Overflow and dropdown option menus",
+                    icon = Icons.Filled.MoreVert,
+                    iconTint = colorScheme.tertiary,
+                    checked = config.menus,
+                    testTag = "frosted_glass_menus_switch",
+                ) { onUpdateConfig(config.copy(menus = it)) },
+                FrostedGlassRoleToggle(
+                    title = "Sheets & Dialogs",
+                    subtitle = "Bottom sheets, alerts, and pickers",
+                    icon = Icons.Filled.Layers,
+                    iconTint = colorScheme.primary,
+                    checked = config.sheetsAndDialogs,
+                    testTag = "frosted_glass_sheets_switch",
+                ) { onUpdateConfig(config.copy(sheetsAndDialogs = it)) },
+            )
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                roleItems.forEachIndexed { index, item ->
+                    val isLastItem = index == roleItems.lastIndex
+                    AppSegmentedListItem(
+                        onClick = { item.onToggle(!item.checked) },
+                        isFirst = false,
+                        isLast = isLastItem,
+                        leadingContent = {
+                            AppIconBadge(backgroundColor = iconBackgroundColor) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = null,
+                                    tint = item.iconTint,
+                                )
+                            }
+                        },
+                        supportingContent = {
+                            Text(
+                                text = item.subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        },
+                        trailingContent = {
+                            AppSwitch(
+                                checked = item.checked,
+                                onCheckedChange = item.onToggle,
+                                modifier = Modifier.testTag(item.testTag),
+                            )
+                        },
+                    ) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -300,7 +753,7 @@ private fun GradientPresetGrid(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .selectableGroup()
+            .selectableGroup(),
     ) {
         Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -376,7 +829,7 @@ private fun GradientPresetSwatchTile(
                     width = if (selected) 2.dp else 1.dp,
                     color = borderColor,
                     shape = swatchShape,
-                )
+                ),
         ) {
             if (selected) {
                 Box(
@@ -428,18 +881,20 @@ private fun AppearanceToggleCard(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    isFirst: Boolean = true,
+    isLast: Boolean = true,
     switchTestTag: String? = null,
     expandedContent: (@Composable ColumnScope.() -> Unit)? = null,
     previewContent: @Composable () -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val interaction = remember { MutableInteractionSource() }
     val cardAlpha = if (enabled) 1f else 0.5f
 
     AppGroupedCard(
         onClick = { if (enabled) onCheckedChange(!checked) },
-        isFirst = true,
-        isLast = true,
+        isFirst = isFirst,
+        isLast = isLast,
         enabled = enabled,
         modifier = Modifier.graphicsLayer { alpha = cardAlpha },
         interactionSource = interaction,
@@ -447,29 +902,29 @@ private fun AppearanceToggleCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card)
+                .padding(spacing.card),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppIconBadge(backgroundColor = iconBackgroundColor) { icon() }
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 16.dp, end = 12.dp)
+                        .padding(start = 16.dp, end = 12.dp),
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
 
@@ -490,12 +945,12 @@ private fun AppearanceToggleCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
                     text = activeLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 previewContent()
@@ -515,7 +970,7 @@ private fun ThemeOptionCard(
     onSelect: () -> Unit,
     iconBackgroundColor: Color,
     isFirst: Boolean,
-    isLast: Boolean
+    isLast: Boolean,
 ) {
     AppSegmentedListItem(
         selected = selected,
@@ -560,7 +1015,7 @@ fun AppearanceScreenLightDefaultPreview() {
     AppTheme(darkTheme = false, useDynamicColor = false) {
         AppearanceScreen(
             selectedTheme = AppThemeChoice.Light,
-            useDynamicColor = false
+            useDynamicColor = false,
         )
     }
 }
@@ -571,7 +1026,7 @@ fun AppearanceScreenDarkDefaultPreview() {
     AppTheme(darkTheme = true, useDynamicColor = false) {
         AppearanceScreen(
             selectedTheme = AppThemeChoice.Dark,
-            useDynamicColor = false
+            useDynamicColor = false,
         )
     }
 }
