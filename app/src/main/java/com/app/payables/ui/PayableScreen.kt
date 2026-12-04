@@ -868,6 +868,12 @@ data class PayableItemData(
     val iconName: String = "Payment",
     // Chronological price history segments (empty = single constant price from billingDateMillis)
     val priceHistory: List<PriceHistoryEntry> = emptyList(),
+    // Configured future/latest price from entity (may differ from active-cycle price before effectiveDate)
+    val configuredPrice: String = price,
+    val configuredCurrency: String = currency,
+    val configuredConvertedPrice: Double? = convertedPrice,
+    val configuredMainCurrency: String? = mainCurrency,
+    val configuredExchangeRate: Double? = exchangeRate,
 )
 
 enum class SortOption {

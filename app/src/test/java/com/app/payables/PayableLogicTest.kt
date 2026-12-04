@@ -2,6 +2,7 @@ package com.app.payables
 
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
+import com.app.payables.data.PriceHistoryEntry
 import com.app.payables.widget.WidgetUtils
 import com.app.payables.work.WidgetRefreshWorker
 import org.junit.Assert.assertEquals
@@ -95,6 +96,53 @@ class PayableLogicTest {
         assertEquals("Overdue", WidgetUtils.formatDueText(-1))
         assertEquals("Due in 2 weeks", WidgetUtils.formatDueText(14, withDuePrefix = true))
         assertEquals("1 Month", WidgetUtils.formatDueText(35, capitalizeUnit = true))
+    }
+
+    @Test
+    fun widgetUtils_respectsEndDateAndActiveCyclePrice() {
+        val today = LocalDate.of(2026, 12, 4)
+        val expiredRecurring = Payable.create(
+            id = "expired-sub",
+            title = "Old Lease",
+            amount = "100.00",
+            isRecurring = true,
+            billingDate = LocalDate.of(2026, 1, 1),
+            endDate = LocalDate.of(2026, 6, 1),
+            billingCycle = "Monthly",
+            currency = "EUR",
+        )
+        assertEquals(LocalDate.of(2026, 6, 1), WidgetUtils.calculateNextDueDate(expiredRecurring, today))
+
+        val scheduledFuture = Payable.create(
+            id = "future-hike",
+            title = "Music",
+            amount = "11.99",
+            isRecurring = true,
+            billingDate = LocalDate.of(2026, 1, 5),
+            billingCycle = "Monthly",
+            currency = "EUR",
+            priceHistory = listOf(
+                PriceHistoryEntry(LocalDate.of(2026, 1, 5).toEpochDay() * Payable.MILLIS_PER_DAY, "9.99", "EUR"),
+                PriceHistoryEntry(LocalDate.of(2026, 12, 5).toEpochDay() * Payable.MILLIS_PER_DAY, "11.99", "EUR"),
+            ),
+        )
+        assertEquals(9.99, WidgetUtils.convertPayableAmount(scheduledFuture, "EUR", emptyMap(), today), 0.0001)
+        assertEquals(
+            11.99,
+            WidgetUtils.convertPayableAmount(scheduledFuture, "EUR", emptyMap(), LocalDate.of(2026, 12, 5)),
+            0.0001,
+        )
+
+        val summary = WidgetUtils.buildFourByTwoSummary(
+            payables = listOf(expiredRecurring, scheduledFuture),
+            mainCurrency = "EUR",
+            ratesByCode = emptyMap(),
+            showTomorrow = false,
+            today = today,
+        )
+        // Expired recurring stays in the past and does not inflate "Due Soon" total or count
+        assertEquals(1, summary.count)
+        assertEquals(listOf("future-hike"), summary.upcomingPayables.map { it.payable.id })
     }
 
     @Test

@@ -259,11 +259,31 @@ fun ViewPayableScreen(
                     ) {
                         // === TOP SECTION: Payment Details ===
                         
-                        // Amount
+                        // Amount (currently active cycle)
                         PayableDetailRow(
                             label = "Amount:",
                             value = CurrencyFormatter.formatCurrency(payable.price, payable.currency, platformLocale),
                         )
+
+                        // Next scheduled price change (if a future effective entry exists before endDate)
+                        val nextScheduledPrice = remember(payable.priceHistory, payable.endDateMillis) {
+                            val todayMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY
+                            val endMillis = payable.endDateMillis
+                            Payable.normalizePriceHistory(payable.priceHistory).firstOrNull { (effectiveDateMillis) ->
+                                (effectiveDateMillis > todayMillis) && ((endMillis == null) || (effectiveDateMillis <= endMillis))
+                            }
+                        }
+                        if ((nextScheduledPrice != null) &&
+                            ((nextScheduledPrice.amount != payable.price) || (nextScheduledPrice.currency != payable.currency))
+                        ) {
+                            Spacer(modifier = Modifier.height(spacing.sm))
+                            val effectiveDate = LocalDate.ofEpochDay(nextScheduledPrice.effectiveDateMillis / Payable.MILLIS_PER_DAY)
+                            PayableDetailRow(
+                                label = "From ${effectiveDate.format(viewPayableDateFormatter)}:",
+                                value = CurrencyFormatter.formatCurrency(nextScheduledPrice.amount, nextScheduledPrice.currency, platformLocale),
+                                valueColor = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         
                         // Converted Amount (if different currency from main)
                         if ((payable.convertedPrice != null) && (payable.mainCurrency != null) && (payable.currency != payable.mainCurrency)) {

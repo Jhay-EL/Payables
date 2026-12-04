@@ -244,45 +244,73 @@ object WidgetUtils {
     }
 
     /**
-     * Converts a payable's amount to [mainCurrency] using cached [ratesByCode] first,
+     * Converts a payable's active-cycle amount as of [today] to [mainCurrency] using cached [ratesByCode] first,
      * falling back to stored conversion only if it matches [mainCurrency].
      */
     fun convertPayableAmount(
         payable: Payable,
         mainCurrency: String,
         ratesByCode: Map<String, ExchangeRate>,
+        today: LocalDate = LocalDate.now(),
     ): Double {
-        val originalAmount = payable.amount.toDoubleOrNull() ?: 0.0
-        if (payable.currency == mainCurrency) return originalAmount
-
-        val fromEntry = ratesByCode[payable.currency]
-        val toEntry = ratesByCode[mainCurrency]
-        if ((fromEntry != null) && (fromEntry.rate > 0.0)) {
-            if (fromEntry.baseCurrency == mainCurrency) {
-                return originalAmount / fromEntry.rate
-            }
-            if ((toEntry != null) && (toEntry.baseCurrency == fromEntry.baseCurrency) && (toEntry.rate > 0.0)) {
-                return originalAmount * (toEntry.rate / fromEntry.rate)
-            }
+        val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
+        val activeLookupDate = if ((endDate != null) && today.isAfter(endDate)) endDate else today
+        val activeEntry = if (payable.priceHistory.isNotEmpty()) {
+            Payable.resolvePriceEntryForDate(
+                date = activeLookupDate,
+                fallbackAmount = payable.amount,
+                fallbackCurrency = payable.currency,
+                fallbackMainCurrency = payable.savedMainCurrency,
+                fallbackExchangeRate = payable.savedExchangeRate,
+                fallbackConvertedPrice = payable.savedConvertedPrice,
+                priceHistory = payable.priceHistory,
+            )
+        } else {
+            null
         }
-        if ((toEntry != null) && (toEntry.baseCurrency == payable.currency) && (toEntry.rate > 0.0)) {
-            return originalAmount * toEntry.rate
-        }
+        val sourceAmountStr = activeEntry?.amount ?: payable.amount
+        val sourceCurrency = activeEntry?.currency ?: payable.currency
+        val storedMain = if (activeEntry != null) activeEntry.savedMainCurrency else payable.savedMainCurrency
+        val storedConverted = if (activeEntry != null) activeEntry.savedConvertedPrice else payable.savedConvertedPrice
 
-        if ((payable.savedMainCurrency == mainCurrency) && (payable.savedConvertedPrice != null)) {
-            return payable.savedConvertedPrice
+        val originalAmount = sourceAmountStr.toDoubleOrNull() ?: 0.0
+        if (sourceCurrency == mainCurrency) return originalAmount
+
+        val live = Payable.resolveCurrencyConversion(
+            amount = originalAmount,
+            fromCurrency = sourceCurrency,
+            mainCurrency = mainCurrency,
+            ratesByCode = ratesByCode,
+        )
+        if (live != null) return live.convertedPrice
+
+        if ((storedMain == mainCurrency) && (storedConverted != null)) {
+            return storedConverted
         }
         return originalAmount
     }
 
-    fun calculateNextDueDate(payable: Payable): LocalDate {
+    fun calculateNextDueDate(
+        payable: Payable,
+        today: LocalDate = LocalDate.now(),
+    ): LocalDate {
         val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
-        return Payable.calculateNextDueDate(billingDate, payable.billingCycle, payable.isRecurring)
+        val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
+        return Payable.resolveDisplayDueDate(
+            billingDate = billingDate,
+            cycle = payable.billingCycle,
+            isRecurring = payable.isRecurring,
+            endDate = endDate,
+            today = today,
+        )
     }
 
-    fun sortPayablesByDueDate(payables: List<Payable>): List<PayableWithDueDate> {
+    fun sortPayablesByDueDate(
+        payables: List<Payable>,
+        today: LocalDate = LocalDate.now(),
+    ): List<PayableWithDueDate> {
         return payables
-            .map { PayableWithDueDate(it, calculateNextDueDate(it)) }
+            .map { PayableWithDueDate(it, calculateNextDueDate(it, today)) }
             .sortedWith(
                 compareBy<PayableWithDueDate> { (_, dueDate) -> dueDate.toEpochDay() }
                     .thenBy { (payable) -> payable.title.lowercase(Locale.getDefault()) }
@@ -295,7 +323,7 @@ object WidgetUtils {
         showAllActive: Boolean,
         today: LocalDate = LocalDate.now(),
     ): List<PayableWithDueDate> {
-        val sorted = sortPayablesByDueDate(payables)
+        val sorted = sortPayablesByDueDate(payables, today)
         if (showAllActive) return sorted
         val monthEnd = today.plusMonths(1)
         return sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && dueDate.isBefore(monthEnd) }
@@ -315,14 +343,14 @@ object WidgetUtils {
         ratesByCode: Map<String, ExchangeRate>,
         today: LocalDate = LocalDate.now(),
     ): NextDueSummary {
-        val next = sortPayablesByDueDate(payables).firstOrNull()
+        val next = sortPayablesByDueDate(payables, today).firstOrNull()
             ?: return NextDueSummary(
                 payable = null,
                 dueDate = null,
                 daysUntil = null,
                 formattedAmount = formatAmount(mainCurrency, 0.0),
             )
-        val convertedAmount = convertPayableAmount(next.payable, mainCurrency, ratesByCode)
+        val convertedAmount = convertPayableAmount(next.payable, mainCurrency, ratesByCode, today)
         val daysUntil = ChronoUnit.DAYS.between(today, next.dueDate)
         return NextDueSummary(
             payable = next.payable,
@@ -339,13 +367,13 @@ object WidgetUtils {
         showTomorrow: Boolean,
         today: LocalDate = LocalDate.now(),
     ): FourByTwoSummary {
-        val sorted = sortPayablesByDueDate(payables)
+        val sorted = sortPayablesByDueDate(payables, today)
         val monthEnd = today.plusMonths(1)
         val dueSoonPayables = sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && dueDate.isBefore(monthEnd) }
 
         return if (showTomorrow) {
             val nextDue = sorted.firstOrNull()
-            val amount = nextDue?.let { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode) } ?: 0.0
+            val amount = nextDue?.let { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode, today) } ?: 0.0
             FourByTwoSummary(
                 formattedAmount = formatAmount(mainCurrency, amount),
                 primaryLabel = "Next Due",
@@ -354,7 +382,7 @@ object WidgetUtils {
                 upcomingPayables = sorted,
             )
         } else {
-            val totalDueSoon = dueSoonPayables.sumOf { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode) }
+            val totalDueSoon = dueSoonPayables.sumOf { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode, today) }
             val monthName = today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
             FourByTwoSummary(
                 formattedAmount = formatAmount(mainCurrency, totalDueSoon),
