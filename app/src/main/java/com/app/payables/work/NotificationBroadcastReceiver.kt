@@ -27,7 +27,7 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
 
         Log.d(TAG, "Received notification trigger for payable: $payableId")
 
-        val app = context.applicationContext as? PayablesApplication ?: run {
+        val app = (context.applicationContext as? PayablesApplication) ?: run {
             Log.e(TAG, "PayablesApplication not available")
             return
         }
@@ -64,7 +64,7 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                 val dueDate = NotificationScheduleCalculator.resolveDueDateForDelivery(payable, today)
                 val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
 
-                if (endDate != null && dueDate.isAfter(endDate)) {
+                if ((endDate != null) && dueDate.isAfter(endDate)) {
                     Log.d(TAG, "Skipping notification for ${payable.title} - past end date ($endDate)")
                     alarmScheduler.cancelAlarm(payable.id)
                     return@launch
@@ -81,7 +81,7 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                     val sent = notificationManager.sendDuePayableNotification(
                         payable = payable,
                         showOnLockscreen = showOnLockscreen,
-                        daysBeforeDue = daysUntilDue
+                        daysBeforeDue = daysUntilDue,
                     )
                     if (sent) {
                         settingsManager.markCycleNotified(payable.id, dueDate.toEpochDay())
@@ -92,11 +92,11 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                 }
 
                 // Reschedule the next notification for recurring payables
-                if (payable.isRecurring && !payable.isPaused && !payable.isFinished) {
+                if (payable.isRecurring) {
                     val rescheduled = alarmScheduler.rescheduleNextAlarm(
                         payable = payable,
                         settingsManager = settingsManager,
-                        advanceIfReminderPassed = true
+                        advanceIfReminderPassed = true,
                     )
                     if (rescheduled) {
                         Log.d(TAG, "Rescheduled next notification for: ${payable.title}")

@@ -15,7 +15,7 @@ sealed class ScheduleComputation {
     data class Schedule(
         val triggerAtMillis: Long,
         val targetDueDate: LocalDate,
-        val reminderDate: LocalDate
+        val reminderDate: LocalDate,
     ) : ScheduleComputation()
 
     data class Skip(val reason: String) : ScheduleComputation()
@@ -39,7 +39,7 @@ object NotificationScheduleCalculator {
         nowMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
         lastNotifiedDueEpochDay: Long? = null,
-        forceAdvanceCurrentCycle: Boolean = false
+        forceAdvanceCurrentCycle: Boolean = false,
     ): ScheduleComputation {
         if (payable.isPaused || payable.isFinished) {
             return ScheduleComputation.Skip("Payable is paused or finished")
@@ -53,22 +53,22 @@ object NotificationScheduleCalculator {
             billingDate = billingDate,
             cycle = payable.billingCycle,
             isRecurring = payable.isRecurring,
-            today = today
+            today = today,
         )
 
-        if (endDate != null && candidateDue.isAfter(endDate)) {
+        if ((endDate != null) && candidateDue.isAfter(endDate)) {
             return ScheduleComputation.Skip("Next due date is past endDate")
         }
 
         val alreadyNotifiedThisCycle = forceAdvanceCurrentCycle ||
-            (lastNotifiedDueEpochDay != null && lastNotifiedDueEpochDay == candidateDue.toEpochDay())
+            ((lastNotifiedDueEpochDay != null) && (lastNotifiedDueEpochDay == candidateDue.toEpochDay()))
 
         if (alreadyNotifiedThisCycle) {
             if (!payable.isRecurring) {
                 return ScheduleComputation.Skip("One-time payable already notified")
             }
             candidateDue = Payable.advanceDueDateByCycle(candidateDue, payable.billingCycle)
-            if (endDate != null && candidateDue.isAfter(endDate)) {
+            if ((endDate != null) && candidateDue.isAfter(endDate)) {
                 return ScheduleComputation.Skip("Advanced due date is past endDate")
             }
         }
@@ -82,7 +82,7 @@ object NotificationScheduleCalculator {
             minute = minute,
             nowMillis = nowMillis,
             today = today,
-            zoneId = zoneId
+            zoneId = zoneId,
         )
     }
 
@@ -95,7 +95,7 @@ object NotificationScheduleCalculator {
         minute: Int,
         nowMillis: Long,
         today: LocalDate,
-        zoneId: ZoneId
+        zoneId: ZoneId,
     ): ScheduleComputation {
         val idealReminderDate = candidateDue.minusDays(reminderPrefDays.toLong())
         val idealMillis = toTriggerMillis(idealReminderDate, hour, minute, zoneId)
@@ -103,7 +103,7 @@ object NotificationScheduleCalculator {
             return ScheduleComputation.Schedule(
                 triggerAtMillis = idealMillis,
                 targetDueDate = candidateDue,
-                reminderDate = idealReminderDate
+                reminderDate = idealReminderDate,
             )
         }
 
@@ -115,7 +115,7 @@ object NotificationScheduleCalculator {
                 return ScheduleComputation.Schedule(
                     triggerAtMillis = todayMillis,
                     targetDueDate = candidateDue,
-                    reminderDate = today
+                    reminderDate = today,
                 )
             }
             val tomorrow = today.plusDays(1)
@@ -124,7 +124,7 @@ object NotificationScheduleCalculator {
                 return ScheduleComputation.Schedule(
                     triggerAtMillis = tomorrowMillis,
                     targetDueDate = candidateDue,
-                    reminderDate = tomorrow
+                    reminderDate = tomorrow,
                 )
             }
         }
@@ -134,7 +134,7 @@ object NotificationScheduleCalculator {
         }
 
         val nextCycleDue = Payable.advanceDueDateByCycle(candidateDue, payable.billingCycle)
-        if (endDate != null && nextCycleDue.isAfter(endDate)) {
+        if ((endDate != null) && nextCycleDue.isAfter(endDate)) {
             return ScheduleComputation.Skip("Next recurring cycle is past endDate")
         }
 
@@ -144,7 +144,7 @@ object NotificationScheduleCalculator {
             return ScheduleComputation.Schedule(
                 triggerAtMillis = nextMillis,
                 targetDueDate = nextCycleDue,
-                reminderDate = nextReminderDate
+                reminderDate = nextReminderDate,
             )
         }
 
@@ -154,7 +154,7 @@ object NotificationScheduleCalculator {
             return ScheduleComputation.Schedule(
                 triggerAtMillis = toTriggerMillis(tomorrow, hour, minute, zoneId),
                 targetDueDate = nextCycleDue,
-                reminderDate = tomorrow
+                reminderDate = tomorrow,
             )
         }
 
@@ -166,14 +166,14 @@ object NotificationScheduleCalculator {
      */
     fun resolveDueDateForDelivery(
         payable: Payable,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
     ): LocalDate {
         val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
         return Payable.calculateNextDueDate(
             billingDate = billingDate,
             cycle = payable.billingCycle,
             isRecurring = payable.isRecurring,
-            today = today
+            today = today,
         )
     }
 
@@ -198,7 +198,7 @@ object NotificationScheduleCalculator {
         date: LocalDate,
         hour: Int,
         minute: Int,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): Long {
         return LocalDateTime.of(date, LocalTime.of(hour, minute))
             .atZone(zoneId)

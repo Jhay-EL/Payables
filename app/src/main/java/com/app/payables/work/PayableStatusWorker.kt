@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import com.app.payables.PayablesApplication
 import com.app.payables.util.AlarmScheduler
 import com.app.payables.util.SettingsManager
+import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.flow.first
 
 class PayableStatusWorker(
@@ -22,6 +23,9 @@ class PayableStatusWorker(
         Log.d(TAG, "Starting payable status worker")
 
         return try {
+            if (WidgetUtils.hasAnyActiveWidgets(applicationContext)) {
+                WidgetUtils.updateAllWidgetProviders(applicationContext)
+            }
             val application = applicationContext as PayablesApplication
             val repository = application.payableRepository
             val settingsManager = SettingsManager(applicationContext)

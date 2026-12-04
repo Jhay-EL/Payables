@@ -3,11 +3,14 @@ package com.app.payables
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.widget.WidgetUtils
+import com.app.payables.work.WidgetRefreshWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class PayableLogicTest {
 
@@ -256,5 +259,21 @@ class PayableLogicTest {
         )
         assertEquals(1344, uriW)
         assertEquals(672, uriH)
+    }
+
+    @Test
+    fun computeDelayUntilNextMidnightMillis_targetsNextDayAfterMidnight() {
+        val zone = ZoneId.of("Europe/Rome")
+        val midday = ZonedDateTime.of(2026, 12, 4, 15, 0, 0, 0, zone)
+        // Next 00:01:00 on 2026-12-05 is 9h 1m later = 32,460,000 ms
+        assertEquals(32_460_000L, WidgetRefreshWorker.computeDelayUntilNextMidnightMillis(midday))
+
+        val lateNight = ZonedDateTime.of(2026, 12, 4, 23, 59, 30, 0, zone)
+        // Next 00:01:00 on 2026-12-05 is 90 seconds later
+        assertEquals(90_000L, WidgetRefreshWorker.computeDelayUntilNextMidnightMillis(lateNight))
+
+        val rightAfterMidnight = ZonedDateTime.of(2026, 12, 5, 0, 0, 30, 0, zone)
+        // Schedules next calendar day (2026-12-06 00:01:00) cleanly even during the first minute
+        assertEquals(86_430_000L, WidgetRefreshWorker.computeDelayUntilNextMidnightMillis(rightAfterMidnight))
     }
 }

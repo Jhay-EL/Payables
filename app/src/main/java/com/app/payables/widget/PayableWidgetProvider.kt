@@ -12,6 +12,8 @@ import android.widget.RemoteViews
 import com.app.payables.MainActivity
 import com.app.payables.PayablesApplication
 import com.app.payables.R
+import com.app.payables.data.Category
+import com.app.payables.data.ExchangeRate
 
 class PayableWidgetProvider : BasePayableWidgetProvider() {
 
@@ -38,7 +40,7 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
             context,
             WIDGET_CLICK_REQUEST_CODE,
             appIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(android.R.id.background, pendingIntent)
     }
@@ -56,7 +58,7 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
             context,
             ITEM_CLICK_REQUEST_CODE,
             templateIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag
+            PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag,
         )
         views.setPendingIntentTemplate(R.id.list_payables, pendingIntent)
     }
@@ -64,7 +66,7 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
     override suspend fun updateWithRealData(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetId: Int
+        appWidgetId: Int,
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_payables)
         setupClickIntent(context, views)
@@ -79,27 +81,27 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
 
             val dao = app.database.payableDao()
             val categoryDao = app.database.categoryDao()
-            val ratesByCode = app.database.exchangeRateDao().getAllRatesList().associateBy { it.currencyCode }
+            val ratesByCode = app.database.exchangeRateDao().getAllRatesList().associateBy(ExchangeRate::currencyCode)
             val settings = app.settingsManager
             val textColor = WidgetUtils.getResolvedTextColor(context, settings)
 
             applyWidgetStyling(context, views, settings, textColor)
 
             val payables = dao.getActivePayablesList()
-            val categoryColorsByName = categoryDao.getAllCategoriesList().associate { it.name to it.colorValue }
+            val categoryColorsByName = categoryDao.getAllCategoriesList().associateBy(Category::name, Category::colorValue)
             val mainCurrency = settings.getDefaultCurrency()
             val showTomorrow = settings.getWidgetShowTomorrow()
-            val summary = WidgetUtils.buildFourByTwoSummary(
+            val (formattedAmount, primaryLabel, count, countLabel, upcomingPayables) = WidgetUtils.buildFourByTwoSummary(
                 payables = payables,
                 mainCurrency = mainCurrency,
                 ratesByCode = ratesByCode,
-                showTomorrow = showTomorrow
+                showTomorrow = showTomorrow,
             )
 
-            views.setTextViewText(R.id.text_total_amount, summary.formattedAmount)
-            views.setTextViewText(R.id.text_total_label, summary.primaryLabel)
-            views.setTextViewText(R.id.text_count, summary.count.toString())
-            views.setTextViewText(R.id.text_count_label, summary.countLabel)
+            views.setTextViewText(R.id.text_total_amount, formattedAmount)
+            views.setTextViewText(R.id.text_total_label, primaryLabel)
+            views.setTextViewText(R.id.text_count, count.toString())
+            views.setTextViewText(R.id.text_count_label, countLabel)
 
             val showCount = settings.getWidgetShowCount()
             views.setViewVisibility(R.id.text_count, if (showCount) View.VISIBLE else View.INVISIBLE)
@@ -113,13 +115,13 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
                     val itemsBuilder = RemoteViews.RemoteCollectionItems.Builder()
                         .setHasStableIds(true)
                         .setViewTypeCount(1)
-                    summary.upcomingPayables.take(MAX_COLLECTION_ITEMS).forEachIndexed { index, item ->
+                    upcomingPayables.take(MAX_COLLECTION_ITEMS).forEachIndexed { index, (payable, dueDate) ->
                         val itemViews = WidgetUtils.buildUpcomingItemRemoteViews(
                             context = context,
-                            payable = item.payable,
-                            dueDate = item.dueDate,
+                            payable = payable,
+                            dueDate = dueDate,
                             textColor = textColor,
-                            categoryColorsByName = categoryColorsByName
+                            categoryColorsByName = categoryColorsByName,
                         )
                         itemsBuilder.addItem(index.toLong(), itemViews)
                     }
@@ -134,20 +136,20 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
                 views.setEmptyView(R.id.list_payables, R.id.text_empty)
                 views.setViewVisibility(
                     R.id.text_empty,
-                    if (summary.upcomingPayables.isEmpty()) View.VISIBLE else View.GONE
+                    if (upcomingPayables.isEmpty()) View.VISIBLE else View.GONE,
                 )
             } else {
                 views.setViewVisibility(R.id.list_payables, View.GONE)
                 views.setViewVisibility(R.id.text_empty, View.GONE)
             }
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+            if (shouldNotifyLegacyList) {
+                @Suppress("DEPRECATION")
+                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.list_payables)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
-        }
-
-        appWidgetManager.updateAppWidget(appWidgetId, views)
-        if (shouldNotifyLegacyList) {
-            @Suppress("DEPRECATION")
-            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.list_payables)
         }
     }
 
@@ -155,7 +157,7 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
         context: Context,
         views: RemoteViews,
         settings: com.app.payables.util.SettingsManager,
-        textColor: Int
+        textColor: Int,
     ) {
         val secondaryColor = WidgetUtils.withAlpha(textColor, 0xCC)
 
@@ -170,7 +172,7 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
             views = views,
             settings = settings,
             targetAspectRatio = targetAspectRatio,
-            targetWidthDp = targetWidthDp
+            targetWidthDp = targetWidthDp,
         )
     }
 }

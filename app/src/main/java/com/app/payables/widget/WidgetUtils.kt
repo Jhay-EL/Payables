@@ -1,5 +1,7 @@
 package com.app.payables.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,7 +15,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
-import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -21,18 +22,26 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
+import androidx.exifinterface.media.ExifInterface
 import com.app.payables.R
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.theme.resolveAppColorScheme
+import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.storedColorToArgb
+import com.app.payables.util.storedColorToComposeColor
+import com.app.payables.work.WidgetRefreshWorker
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
-import java.util.Currency
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -51,20 +60,27 @@ object WidgetUtils {
     private const val WIDGET_BG_CACHE_DIR = "widget_backgrounds"
     private const val MAX_CACHED_FILES_PER_ASPECT = 2
     const val ACTION_WIDGET_UPDATE = "com.app.payables.ACTION_WIDGET_UPDATE"
+    const val ACTION_MIDNIGHT_WIDGET_REFRESH = "com.app.payables.ACTION_MIDNIGHT_WIDGET_REFRESH"
     const val EXTRA_PAYABLE_ID = "widget_payable_id"
+    private val widgetUpdateMutex = Mutex()
+    private val widgetProviderClasses: List<Class<out BasePayableWidgetProvider>> = listOf(
+        PayableWidgetProvider::class.java,
+        PayableWidgetProvider2x2::class.java,
+        PayableWidgetProvider2x1::class.java,
+    )
 
     data class CropRect(val left: Int, val top: Int, val width: Int, val height: Int)
 
     data class PayableWithDueDate(
         val payable: Payable,
-        val dueDate: LocalDate
+        val dueDate: LocalDate,
     )
 
     data class NextDueSummary(
         val payable: Payable?,
         val dueDate: LocalDate?,
         val daysUntil: Long?,
-        val formattedAmount: String
+        val formattedAmount: String,
     )
 
     data class FourByTwoSummary(
@@ -72,14 +88,45 @@ object WidgetUtils {
         val primaryLabel: String,
         val count: Int,
         val countLabel: String,
-        val upcomingPayables: List<PayableWithDueDate>
+        val upcomingPayables: List<PayableWithDueDate>,
     )
 
+    fun hasAnyActiveWidgets(context: Context): Boolean {
+        return try {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            widgetProviderClasses.any { providerClass ->
+                appWidgetManager.getAppWidgetIds(ComponentName(context, providerClass)).isNotEmpty()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun <T> withUpdateLock(block: suspend () -> T): T = widgetUpdateMutex.withLock { block() }
+
+    suspend fun updateAllWidgetProviders(context: Context) {
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        val providers = listOf(
+            PayableWidgetProvider(),
+            PayableWidgetProvider2x2(),
+            PayableWidgetProvider2x1(),
+        )
+        for (provider in providers) {
+            val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, provider::class.java))
+            if (ids.isNotEmpty()) {
+                provider.refreshWidgets(context, appWidgetManager, ids)
+            }
+        }
+    }
+
     fun notifyAllWidgetsUpdated(context: Context) {
+        if (!hasAnyActiveWidgets(context)) return
+        WidgetRefreshWorker.syncSchedulingWithActiveWidgets(context)
         val intent = Intent(ACTION_WIDGET_UPDATE).apply {
             setPackage(context.packageName)
         }
         context.sendBroadcast(intent)
+        WidgetRefreshWorker.enqueueImmediate(context)
     }
 
     private fun isDarkThemeActive(context: Context, settings: SettingsManager): Boolean {
@@ -93,10 +140,6 @@ object WidgetUtils {
         }
     }
 
-    fun getResolvedTextColor(settings: SettingsManager): Int {
-        return storedColorToArgb(settings.getWidgetTextColor())
-    }
-
     fun getResolvedTextColor(context: Context, settings: SettingsManager): Int {
         if (settings.hasWidgetTextColor()) {
             return storedColorToArgb(settings.getWidgetTextColor())
@@ -104,12 +147,9 @@ object WidgetUtils {
         return resolveAppColorScheme(
             context = context,
             darkTheme = isDarkThemeActive(context, settings),
-            useDynamicColor = settings.isDynamicColorEnabled()
+            colorPaletteMode = settings.getColorPaletteMode(),
+            customSeedColor = storedColorToComposeColor(settings.getCustomPaletteColorArgb()),
         ).onSurface.toArgb()
-    }
-
-    fun getResolvedBackgroundColor(settings: SettingsManager): Int {
-        return storedColorToArgb(settings.getWidgetBackgroundColor())
     }
 
     fun getResolvedBackgroundColor(context: Context, settings: SettingsManager): Int {
@@ -119,7 +159,8 @@ object WidgetUtils {
         return resolveAppColorScheme(
             context = context,
             darkTheme = isDarkThemeActive(context, settings),
-            useDynamicColor = settings.isDynamicColorEnabled()
+            colorPaletteMode = settings.getColorPaletteMode(),
+            customSeedColor = storedColorToComposeColor(settings.getCustomPaletteColorArgb()),
         ).primaryContainer.toArgb()
     }
 
@@ -132,7 +173,7 @@ object WidgetUtils {
         views: RemoteViews,
         settings: SettingsManager,
         targetAspectRatio: Float? = null,
-        targetWidthDp: Float = 250f
+        targetWidthDp: Float = 250f,
     ) {
         val bgColor = getResolvedBackgroundColor(context, settings)
         val transparency = settings.getWidgetTransparency().coerceIn(0f, 1f)
@@ -158,7 +199,7 @@ object WidgetUtils {
             uriString = bgImageUri,
             blurDp = blurDp,
             targetAspectRatio = targetAspectRatio,
-            targetWidthDp = targetWidthDp
+            targetWidthDp = targetWidthDp,
         )
         if (contentUri != null) {
             views.setViewVisibility(R.id.widget_background_image, View.VISIBLE)
@@ -181,7 +222,7 @@ object WidgetUtils {
         dueDate: LocalDate,
         textColor: Int,
         categoryColorsByName: Map<String, Long>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_payable_list_item)
         val daysUntil = ChronoUnit.DAYS.between(today, dueDate)
@@ -202,14 +243,6 @@ object WidgetUtils {
         return views
     }
 
-    fun getCurrencySymbol(currencyCode: String): String {
-        return try {
-            Currency.getInstance(currencyCode).symbol
-        } catch (_: Exception) {
-            currencyCode
-        }
-    }
-
     /**
      * Converts a payable's amount to [mainCurrency] using cached [ratesByCode] first,
      * falling back to stored conversion only if it matches [mainCurrency].
@@ -217,26 +250,26 @@ object WidgetUtils {
     fun convertPayableAmount(
         payable: Payable,
         mainCurrency: String,
-        ratesByCode: Map<String, ExchangeRate>
+        ratesByCode: Map<String, ExchangeRate>,
     ): Double {
         val originalAmount = payable.amount.toDoubleOrNull() ?: 0.0
         if (payable.currency == mainCurrency) return originalAmount
 
         val fromEntry = ratesByCode[payable.currency]
         val toEntry = ratesByCode[mainCurrency]
-        if (fromEntry != null && fromEntry.rate > 0.0) {
+        if ((fromEntry != null) && (fromEntry.rate > 0.0)) {
             if (fromEntry.baseCurrency == mainCurrency) {
                 return originalAmount / fromEntry.rate
             }
-            if (toEntry != null && toEntry.baseCurrency == fromEntry.baseCurrency && toEntry.rate > 0.0) {
+            if ((toEntry != null) && (toEntry.baseCurrency == fromEntry.baseCurrency) && (toEntry.rate > 0.0)) {
                 return originalAmount * (toEntry.rate / fromEntry.rate)
             }
         }
-        if (toEntry != null && toEntry.baseCurrency == payable.currency && toEntry.rate > 0.0) {
+        if ((toEntry != null) && (toEntry.baseCurrency == payable.currency) && (toEntry.rate > 0.0)) {
             return originalAmount * toEntry.rate
         }
 
-        if (payable.savedMainCurrency == mainCurrency && payable.savedConvertedPrice != null) {
+        if ((payable.savedMainCurrency == mainCurrency) && (payable.savedConvertedPrice != null)) {
             return payable.savedConvertedPrice
         }
         return originalAmount
@@ -251,40 +284,43 @@ object WidgetUtils {
         return payables
             .map { PayableWithDueDate(it, calculateNextDueDate(it)) }
             .sortedWith(
-                compareBy<PayableWithDueDate> { it.dueDate.toEpochDay() }
-                    .thenBy { it.payable.title.lowercase(Locale.getDefault()) }
-                    .thenBy { it.payable.id }
+                compareBy<PayableWithDueDate> { (_, dueDate) -> dueDate.toEpochDay() }
+                    .thenBy { (payable) -> payable.title.lowercase(Locale.getDefault()) }
+                    .thenBy { (payable) -> payable.id },
             )
     }
 
     fun getUpcomingPayables(
         payables: List<Payable>,
         showAllActive: Boolean,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
     ): List<PayableWithDueDate> {
         val sorted = sortPayablesByDueDate(payables)
         if (showAllActive) return sorted
         val monthEnd = today.plusMonths(1)
-        return sorted.filter { !it.dueDate.isBefore(today) && it.dueDate.isBefore(monthEnd) }
+        return sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && dueDate.isBefore(monthEnd) }
     }
 
-    fun formatAmount(currencyCode: String, amount: Double): String {
-        val symbol = getCurrencySymbol(currencyCode)
-        return "$symbol ${String.format(Locale.getDefault(), "%.2f", amount)}"
+    fun formatAmount(
+        currencyCode: String,
+        amount: Double,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        return CurrencyFormatter.formatCurrency(amount, currencyCode, locale)
     }
 
     fun buildNextDueSummary(
         payables: List<Payable>,
         mainCurrency: String,
         ratesByCode: Map<String, ExchangeRate>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
     ): NextDueSummary {
         val next = sortPayablesByDueDate(payables).firstOrNull()
             ?: return NextDueSummary(
                 payable = null,
                 dueDate = null,
                 daysUntil = null,
-                formattedAmount = formatAmount(mainCurrency, 0.0)
+                formattedAmount = formatAmount(mainCurrency, 0.0),
             )
         val convertedAmount = convertPayableAmount(next.payable, mainCurrency, ratesByCode)
         val daysUntil = ChronoUnit.DAYS.between(today, next.dueDate)
@@ -292,7 +328,7 @@ object WidgetUtils {
             payable = next.payable,
             dueDate = next.dueDate,
             daysUntil = daysUntil,
-            formattedAmount = formatAmount(mainCurrency, convertedAmount)
+            formattedAmount = formatAmount(mainCurrency, convertedAmount),
         )
     }
 
@@ -301,31 +337,31 @@ object WidgetUtils {
         mainCurrency: String,
         ratesByCode: Map<String, ExchangeRate>,
         showTomorrow: Boolean,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
     ): FourByTwoSummary {
         val sorted = sortPayablesByDueDate(payables)
         val monthEnd = today.plusMonths(1)
-        val dueSoonPayables = sorted.filter { !it.dueDate.isBefore(today) && it.dueDate.isBefore(monthEnd) }
+        val dueSoonPayables = sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && dueDate.isBefore(monthEnd) }
 
         return if (showTomorrow) {
             val nextDue = sorted.firstOrNull()
-            val amount = nextDue?.let { convertPayableAmount(it.payable, mainCurrency, ratesByCode) } ?: 0.0
+            val amount = nextDue?.let { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode) } ?: 0.0
             FourByTwoSummary(
                 formattedAmount = formatAmount(mainCurrency, amount),
                 primaryLabel = "Next Due",
                 count = sorted.size,
                 countLabel = "Total Active",
-                upcomingPayables = sorted
+                upcomingPayables = sorted,
             )
         } else {
-            val totalDueSoon = dueSoonPayables.sumOf { convertPayableAmount(it.payable, mainCurrency, ratesByCode) }
+            val totalDueSoon = dueSoonPayables.sumOf { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode) }
             val monthName = today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
             FourByTwoSummary(
                 formattedAmount = formatAmount(mainCurrency, totalDueSoon),
                 primaryLabel = "$monthName ${today.year}",
                 count = dueSoonPayables.size,
                 countLabel = "Due Soon",
-                upcomingPayables = dueSoonPayables
+                upcomingPayables = dueSoonPayables,
             )
         }
     }
@@ -342,7 +378,7 @@ object WidgetUtils {
             daysUntil < 30L -> {
                 val weeks = daysUntil / 7L
                 val unit = when {
-                    weeks == 1L && capitalizeUnit -> "Week"
+                    (weeks == 1L) && capitalizeUnit -> "Week"
                     weeks == 1L -> "week"
                     capitalizeUnit -> "Weeks"
                     else -> "weeks"
@@ -352,7 +388,7 @@ object WidgetUtils {
             else -> {
                 val months = daysUntil / 30L
                 val unit = when {
-                    months == 1L && capitalizeUnit -> "Month"
+                    (months == 1L) && capitalizeUnit -> "Month"
                     months == 1L -> "month"
                     capitalizeUnit -> "Months"
                     else -> "months"
@@ -364,7 +400,7 @@ object WidgetUtils {
     }
 
     fun computeCenterCropRect(srcWidth: Int, srcHeight: Int, targetAspectRatio: Float): CropRect {
-        if (srcWidth <= 0 || srcHeight <= 0 || targetAspectRatio <= 0f) {
+        if ((srcWidth <= 0) || (srcHeight <= 0) || (targetAspectRatio <= 0f)) {
             return CropRect(0, 0, srcWidth.coerceAtLeast(1), srcHeight.coerceAtLeast(1))
         }
         val srcAspect = srcWidth.toFloat() / srcHeight.toFloat()
@@ -383,7 +419,7 @@ object WidgetUtils {
         srcWidth: Int,
         srcHeight: Int,
         maxPixels: Int,
-        maxWidthPx: Int
+        maxWidthPx: Int,
     ): Pair<Int, Int> {
         val safeW = srcWidth.coerceAtLeast(1)
         val safeH = srcHeight.coerceAtLeast(1)
@@ -411,15 +447,15 @@ object WidgetUtils {
         fullHeight: Int,
         reqWidth: Int,
         reqHeight: Int,
-        maxDecodeDim: Int = MAX_DECODE_DIM_PX
+        maxDecodeDim: Int = MAX_DECODE_DIM_PX,
     ): Int {
         var sampleSize = 1
         while (max(fullWidth / sampleSize, fullHeight / sampleSize) > maxDecodeDim) {
             sampleSize *= 2
         }
         while (
-            (regionWidth / (sampleSize * 2)) >= reqWidth &&
-            (regionHeight / (sampleSize * 2)) >= reqHeight
+            ((regionWidth / (sampleSize * 2)) >= reqWidth) &&
+            ((regionHeight / (sampleSize * 2)) >= reqHeight)
         ) {
             sampleSize *= 2
         }
@@ -427,10 +463,10 @@ object WidgetUtils {
     }
 
     private fun isOrientationSwappingDimensions(orientation: Int): Boolean {
-        return orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
-            orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
-            orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
-            orientation == ExifInterface.ORIENTATION_TRANSVERSE
+        return (orientation == ExifInterface.ORIENTATION_ROTATE_90) ||
+            (orientation == ExifInterface.ORIENTATION_ROTATE_270) ||
+            (orientation == ExifInterface.ORIENTATION_TRANSPOSE) ||
+            (orientation == ExifInterface.ORIENTATION_TRANSVERSE)
     }
 
     private fun loadWidgetBackgroundContentUri(
@@ -438,7 +474,7 @@ object WidgetUtils {
         uriString: String,
         blurDp: Float,
         targetAspectRatio: Float?,
-        targetWidthDp: Float
+        targetWidthDp: Float,
     ): Uri? {
         return try {
             val launcherPackages = queryHomeLauncherPackages(context)
@@ -449,13 +485,14 @@ object WidgetUtils {
             val targetMaxWidthPx = (displayWidthPx * widthRatio).roundToInt().coerceIn(720, 1600)
             val aspectTag = targetAspectRatio?.let { "${(it * 10).roundToInt()}" } ?: "auto"
             val blurBucket = (blurDp * 10f).roundToInt()
-            val cacheKey = "${uriString}|${blurBucket}|${aspectTag}|${targetMaxWidthPx}|${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S}"
+            val cacheKey = "$uriString|$blurBucket|$aspectTag|$targetMaxWidthPx|${Build.VERSION.SDK_INT >= Build.VERSION_CODES.S}"
             val cacheHash = shortSha256(cacheKey)
 
-            val cacheDir = File(context.cacheDir, WIDGET_BG_CACHE_DIR).apply { mkdirs() }
+            // Persist rendered backgrounds under filesDir so OS/Device Care cache cleaners don't purge them
+            val cacheDir = File(context.filesDir, WIDGET_BG_CACHE_DIR).apply { mkdirs() }
             val existingFile = cacheDir.listFiles { file ->
                 file.isFile &&
-                    file.length() > 0L &&
+                    (file.length() > 0L) &&
                     file.name.startsWith("widget_bg_${aspectTag}_${cacheHash}.")
             }?.firstOrNull()
 
@@ -470,13 +507,13 @@ object WidgetUtils {
                     targetWidthDp = targetWidthDp,
                     maxPixels = targetMaxWidthPx * targetMaxWidthPx,
                     maxWidthPx = targetMaxWidthPx,
-                    useRgb565 = false
+                    useRgb565 = false,
                 ) ?: return null
 
-                val usePng = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || rendered.hasAlpha()
+                val usePng = (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) || rendered.hasAlpha()
                 val ext = if (usePng) "png" else "jpg"
-                val destFile = File(cacheDir, "widget_bg_${aspectTag}_${cacheHash}.$ext")
-                val tmpFile = File(cacheDir, "widget_bg_${aspectTag}_${cacheHash}.${System.nanoTime()}.tmp")
+                val destFile = File(cacheDir, "widget_bg_${aspectTag}_$cacheHash.$ext")
+                val tmpFile = File(cacheDir, "widget_bg_${aspectTag}_$cacheHash.${System.nanoTime()}.tmp")
 
                 try {
                     tmpFile.outputStream().use { output ->
@@ -515,7 +552,7 @@ object WidgetUtils {
         val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.packageManager.queryIntentActivities(
                 homeIntent,
-                PackageManager.ResolveInfoFlags.of(0L)
+                PackageManager.ResolveInfoFlags.of(0L),
             )
         } else {
             @Suppress("DEPRECATION")
@@ -538,9 +575,14 @@ object WidgetUtils {
     }
 
     private fun clearCachedBackgroundFiles(context: Context) {
-        val cacheDir = File(context.cacheDir, WIDGET_BG_CACHE_DIR)
-        if (!cacheDir.exists()) return
-        cacheDir.listFiles()?.forEach { it.delete() }
+        listOf(
+            File(context.filesDir, WIDGET_BG_CACHE_DIR),
+            File(context.cacheDir, WIDGET_BG_CACHE_DIR),
+        ).forEach { dir ->
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { it.delete() }
+            }
+        }
     }
 
     private fun pruneOldCachedBackgroundFiles(cacheDir: File, aspectTag: String, keepFile: File) {
@@ -549,7 +591,7 @@ object WidgetUtils {
             file.isFile &&
                 file.name.startsWith(prefix) &&
                 !file.name.endsWith(".tmp") &&
-                file.name != keepFile.name
+                (file.name != keepFile.name)
         }?.sortedByDescending { it.lastModified() } ?: return
 
         // Keep at most 1 previous file in addition to keepFile so in-flight RemoteViews binds don't race.
@@ -566,7 +608,7 @@ object WidgetUtils {
         uriString: String,
         blurDp: Float,
         targetAspectRatio: Float?,
-        targetWidthDp: Float
+        targetWidthDp: Float,
     ): Bitmap? {
         val useRgb565 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         val bytesPerPixel = if (useRgb565) 2 else 4
@@ -580,7 +622,7 @@ object WidgetUtils {
             targetWidthDp = targetWidthDp,
             maxPixels = maxPixels,
             maxWidthPx = displayWidthPx,
-            useRgb565 = useRgb565
+            useRgb565 = useRgb565,
         )
     }
 
@@ -592,22 +634,22 @@ object WidgetUtils {
         targetWidthDp: Float,
         maxPixels: Int,
         maxWidthPx: Int,
-        useRgb565: Boolean
+        useRgb565: Boolean,
     ): Bitmap? {
         return try {
-            val uri = Uri.parse(uriString)
+            val uri = uriString.toUri()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             openUriStream(context, uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
             }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            if ((bounds.outWidth <= 0) || (bounds.outHeight <= 0)) return null
 
             val exifOrientation = readExifOrientation(context, uri)
             val swapsAxes = isOrientationSwappingDimensions(exifOrientation)
             val rawOrientedW = if (swapsAxes) bounds.outHeight else bounds.outWidth
             val rawOrientedH = if (swapsAxes) bounds.outWidth else bounds.outHeight
 
-            val rawCrop = if (targetAspectRatio != null && targetAspectRatio > 0f) {
+            val rawCrop = if ((targetAspectRatio != null) && (targetAspectRatio > 0f)) {
                 computeCenterCropRect(rawOrientedW, rawOrientedH, targetAspectRatio)
             } else {
                 CropRect(0, 0, rawOrientedW, rawOrientedH)
@@ -617,7 +659,7 @@ object WidgetUtils {
                 srcWidth = rawCrop.width,
                 srcHeight = rawCrop.height,
                 maxPixels = maxPixels,
-                maxWidthPx = maxWidthPx
+                maxWidthPx = maxWidthPx,
             )
 
             val sampleSize = computeInSampleSizeForRegion(
@@ -626,7 +668,7 @@ object WidgetUtils {
                 fullWidth = bounds.outWidth,
                 fullHeight = bounds.outHeight,
                 reqWidth = reqW,
-                reqHeight = reqH
+                reqHeight = reqH,
             )
 
             val decodeOpts = BitmapFactory.Options().apply {
@@ -641,9 +683,9 @@ object WidgetUtils {
                 if (it !== decoded) decoded.recycle()
             }
 
-            val cropped = if (targetAspectRatio != null && targetAspectRatio > 0f) {
+            val cropped = if ((targetAspectRatio != null) && (targetAspectRatio > 0f)) {
                 val rect = computeCenterCropRect(oriented.width, oriented.height, targetAspectRatio)
-                if (rect.width != oriented.width || rect.height != oriented.height) {
+                if ((rect.width != oriented.width) || (rect.height != oriented.height)) {
                     Bitmap.createBitmap(oriented, rect.left, rect.top, rect.width, rect.height).also {
                         if (it !== oriented) oriented.recycle()
                     }
@@ -658,10 +700,10 @@ object WidgetUtils {
                 srcWidth = cropped.width,
                 srcHeight = cropped.height,
                 maxPixels = maxPixels,
-                maxWidthPx = maxWidthPx
+                maxWidthPx = maxWidthPx,
             )
-            val resized = if (cropped.width != finalW || cropped.height != finalH) {
-                Bitmap.createScaledBitmap(cropped, finalW, finalH, true).also {
+            val resized = if ((cropped.width != finalW) || (cropped.height != finalH)) {
+                cropped.scale(finalW, finalH).also {
                     if (it !== cropped) cropped.recycle()
                 }
             } else {
@@ -700,7 +742,7 @@ object WidgetUtils {
     }
 
     private fun convertToDitheredRgb565(source: Bitmap): Bitmap {
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.RGB_565)
+        val output = createBitmap(source.width, source.height, Bitmap.Config.RGB_565)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         val rect = Rect(0, 0, source.width, source.height)
@@ -713,7 +755,7 @@ object WidgetUtils {
             openUriStream(context, uri)?.use { stream ->
                 ExifInterface(stream).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
+                    ExifInterface.ORIENTATION_NORMAL,
                 )
             } ?: ExifInterface.ORIENTATION_NORMAL
         } catch (_: Exception) {
@@ -758,14 +800,14 @@ object WidgetUtils {
         val factor = (1f + (blurDp / 2.5f)).coerceIn(1.2f, 12f)
         val smallW = (source.width / factor).roundToInt().coerceAtLeast(8)
         val smallH = (source.height / factor).roundToInt().coerceAtLeast(8)
-        val downscaled = Bitmap.createScaledBitmap(source, smallW, smallH, true)
-        val upscaled = Bitmap.createScaledBitmap(downscaled, source.width, source.height, true)
+        val downscaled = source.scale(smallW, smallH)
+        val upscaled = downscaled.scale(source.width, source.height)
         if (downscaled !== upscaled) downscaled.recycle()
         return upscaled
     }
 
     private fun roundCorners(source: Bitmap, radiusPx: Float): Bitmap {
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val output = createBitmap(source.width, source.height)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val rect = RectF(0f, 0f, source.width.toFloat(), source.height.toFloat())

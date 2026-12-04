@@ -34,7 +34,7 @@ class AppNotificationManager(private val context: Context) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_HIGH
+                NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Notifications for upcoming payable due dates"
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
@@ -59,11 +59,8 @@ class AppNotificationManager(private val context: Context) {
     }
 
     fun hasNotificationPermission(): Boolean {
-        val hasPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
+        val hasPermission = (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) ||
+            (ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         Log.d(TAG, "Notification permission status: $hasPermission")
         return hasPermission
     }
@@ -112,7 +109,7 @@ class AppNotificationManager(private val context: Context) {
     fun sendDuePayableNotification(
         payable: Payable,
         showOnLockscreen: Boolean = true,
-        daysBeforeDue: Int = 0
+        daysBeforeDue: Int = 0,
     ): Boolean {
         return try {
             if (!hasNotificationPermission()) {
@@ -149,12 +146,12 @@ class AppNotificationManager(private val context: Context) {
                 context,
                 payable.id.hashCode(),
                 intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
             val contentText = NotificationScheduleCalculator.buildDueContentText(
                 title = payable.title,
-                daysUntilDue = daysBeforeDue
+                daysUntilDue = daysBeforeDue,
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)

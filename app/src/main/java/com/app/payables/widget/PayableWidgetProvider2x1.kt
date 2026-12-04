@@ -23,7 +23,7 @@ class PayableWidgetProvider2x1 : BasePayableWidgetProvider() {
             context = context,
             payableId = null,
             extraKey = EXTRA_PAYABLE_ID,
-            emptyRequestCode = EMPTY_REQUEST_CODE
+            emptyRequestCode = EMPTY_REQUEST_CODE,
         )
         views.setOnClickPendingIntent(android.R.id.background, pendingIntent)
     }
@@ -31,23 +31,23 @@ class PayableWidgetProvider2x1 : BasePayableWidgetProvider() {
     override suspend fun updateWithRealData(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetId: Int
+        appWidgetId: Int,
     ) {
         updateNextDueWidget(
             context = context,
             appWidgetManager = appWidgetManager,
             appWidgetId = appWidgetId,
             extraPayableIdKey = EXTRA_PAYABLE_ID,
-            emptyRequestCode = EMPTY_REQUEST_CODE
-        ) { views, summary, textColor ->
+            emptyRequestCode = EMPTY_REQUEST_CODE,
+        ) { views, (payable, _, daysUntil, formattedAmount), textColor ->
             views.setTextColor(R.id.text_label, WidgetUtils.withAlpha(textColor, 0xCC))
             views.setTextColor(R.id.text_amount, textColor)
 
-            views.setTextViewText(R.id.text_amount, summary.formattedAmount)
-            if (summary.payable != null && summary.daysUntil != null) {
+            views.setTextViewText(R.id.text_amount, formattedAmount)
+            if ((payable != null) && (daysUntil != null)) {
                 views.setTextViewText(
                     R.id.text_label,
-                    WidgetUtils.formatDueText(summary.daysUntil, withDuePrefix = true)
+                    WidgetUtils.formatDueText(daysUntil, withDuePrefix = true),
                 )
             } else {
                 views.setTextViewText(R.id.text_label, "No Payables")

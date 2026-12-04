@@ -23,7 +23,7 @@ class PayableWidgetProvider2x2 : BasePayableWidgetProvider() {
             context = context,
             payableId = null,
             extraKey = EXTRA_PAYABLE_ID,
-            emptyRequestCode = EMPTY_REQUEST_CODE
+            emptyRequestCode = EMPTY_REQUEST_CODE,
         )
         views.setOnClickPendingIntent(android.R.id.background, pendingIntent)
     }
@@ -31,25 +31,25 @@ class PayableWidgetProvider2x2 : BasePayableWidgetProvider() {
     override suspend fun updateWithRealData(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetId: Int
+        appWidgetId: Int,
     ) {
         updateNextDueWidget(
             context = context,
             appWidgetManager = appWidgetManager,
             appWidgetId = appWidgetId,
             extraPayableIdKey = EXTRA_PAYABLE_ID,
-            emptyRequestCode = EMPTY_REQUEST_CODE
-        ) { views, summary, textColor ->
+            emptyRequestCode = EMPTY_REQUEST_CODE,
+        ) { views, (payable, _, daysUntil, formattedAmount), textColor ->
             views.setTextColor(R.id.text_amount, textColor)
             views.setTextColor(R.id.text_title, textColor)
             views.setTextColor(R.id.text_due_date, WidgetUtils.withAlpha(textColor, 0xCC))
 
-            views.setTextViewText(R.id.text_amount, summary.formattedAmount)
-            if (summary.payable != null && summary.daysUntil != null) {
-                views.setTextViewText(R.id.text_title, summary.payable.title)
+            views.setTextViewText(R.id.text_amount, formattedAmount)
+            if ((payable != null) && (daysUntil != null)) {
+                views.setTextViewText(R.id.text_title, payable.title)
                 views.setTextViewText(
                     R.id.text_due_date,
-                    WidgetUtils.formatDueText(summary.daysUntil, capitalizeUnit = true)
+                    WidgetUtils.formatDueText(daysUntil, capitalizeUnit = true),
                 )
             } else {
                 views.setTextViewText(R.id.text_title, "No Payables")
