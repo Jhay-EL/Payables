@@ -86,7 +86,7 @@ fun EraseDataScreen(
                         dialogText = "Are you sure you want to remove all active payables? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository?.deleteActivePayables()
+                                payableRepository?.deleteActivePayables(categoryRepository)
                             }
                         }
                         showDialog = true
@@ -102,7 +102,7 @@ fun EraseDataScreen(
                         dialogText = "Are you sure you want to remove all finished payables? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository?.deleteFinishedPayables()
+                                payableRepository?.deleteFinishedPayables(categoryRepository)
                             }
                         }
                         showDialog = true
@@ -118,7 +118,7 @@ fun EraseDataScreen(
                         dialogText = "Are you sure you want to remove all paused payables? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository?.deletePausedPayables()
+                                payableRepository?.deletePausedPayables(categoryRepository)
                             }
                         }
                         showDialog = true
@@ -191,7 +191,7 @@ fun EraseDataScreen(
                         dialogText = "Are you absolutely sure you want to remove ALL data from this app? This action cannot be undone."
                         onConfirm = {
                             coroutineScope.launch {
-                                payableRepository?.deleteAllPayables()
+                                payableRepository?.deleteAllPayables(categoryRepository)
                                 customPaymentMethodRepository?.deleteAllCustomPaymentMethods()
                                 categoryRepository?.deleteAllCustomCategories()
                                 ImportedIconsStore.clearAllIcons(context)

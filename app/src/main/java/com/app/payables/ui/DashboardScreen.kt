@@ -649,6 +649,7 @@ fun DashboardScreen(
             }
             EditScreenState.EditCategory -> {
                 if ((editingCategoryIndex in mutableCategories.indices) && mutableCategories.isNotEmpty()) {
+                    val editingCategory = mutableCategories[editingCategoryIndex]
                     AddCategoryScreen(
                         onBack = { 
                             showEditCategoryFullScreen = false 
@@ -657,12 +658,15 @@ fun DashboardScreen(
                         onSave = { updated ->
                             coroutineScope.launch {
                                 repository.updateCategory(updated)
+                                if (editingCategory.name != updated.name) {
+                                    payableRepository.renameCategory(editingCategory.name, updated.name)
+                                }
                             }
                             showEditCategoryFullScreen = false
                             editingCategoryIndex = -1
                         },
                         onOpenCustomIcons = { showCustomIconsFullScreen = true },
-                        initialCategory = mutableCategories[editingCategoryIndex],
+                        initialCategory = editingCategory,
                         titleText = "Edit Category",
                     )
                 } else {
@@ -789,7 +793,7 @@ fun DashboardScreen(
                         onPause = {
                             showViewPayableFullScreen = false
                             coroutineScope.launch {
-                                payableRepository.pausePayable(payable.id)?.let { updated ->
+                                payableRepository.pausePayable(payable.id, repository)?.let { updated ->
                                     pendingSavedPayables[updated.id] = updated
                                 }
                             }
@@ -797,7 +801,7 @@ fun DashboardScreen(
                         onUnpause = {
                             showViewPayableFullScreen = false
                             coroutineScope.launch {
-                                payableRepository.unpausePayable(payable.id)?.let { updated ->
+                                payableRepository.unpausePayable(payable.id, repository)?.let { updated ->
                                     pendingSavedPayables[updated.id] = updated
                                 }
                             }
@@ -805,7 +809,7 @@ fun DashboardScreen(
                         onFinish = {
                             showViewPayableFullScreen = false
                             coroutineScope.launch {
-                                payableRepository.finishPayable(payable.id)?.let { updated ->
+                                payableRepository.finishPayable(payable.id, repository)?.let { updated ->
                                     pendingSavedPayables[updated.id] = updated
                                 }
                             }
@@ -813,7 +817,7 @@ fun DashboardScreen(
                         onUnfinish = {
                             showViewPayableFullScreen = false
                             coroutineScope.launch {
-                                payableRepository.unfinishPayable(payable.id)?.let { updated ->
+                                payableRepository.unfinishPayable(payable.id, repository)?.let { updated ->
                                     pendingSavedPayables[updated.id] = updated
                                 }
                             }
@@ -953,7 +957,9 @@ fun DashboardScreen(
 
     // Delete confirmation dialog
     if (showDeleteConfirmDialog && (categoryToDeleteIndex in mutableCategories.indices)) {
-        val (deleteCategoryName, _, _, _, deleteCategoryId) = mutableCategories[categoryToDeleteIndex]
+        val categoryToDelete = mutableCategories[categoryToDeleteIndex]
+        val deleteCategoryName = categoryToDelete.name
+        val deleteCategoryId = categoryToDelete.id
         
         fun closeDialog() {
             showDeleteConfirmDialog = false

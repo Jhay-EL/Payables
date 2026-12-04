@@ -345,25 +345,25 @@ fun InsightsScreen(
                         onPause = {
                             selectedPayableId = null
                             coroutineScope.launch {
-                                payableRepository.pausePayable(displayPayable.id)
+                                payableRepository.pausePayable(displayPayable.id, categoryRepository)
                             }
                         },
                         onUnpause = {
                             selectedPayableId = null
                             coroutineScope.launch {
-                                payableRepository.unpausePayable(displayPayable.id)
+                                payableRepository.unpausePayable(displayPayable.id, categoryRepository)
                             }
                         },
                         onFinish = {
                             selectedPayableId = null
                             coroutineScope.launch {
-                                payableRepository.finishPayable(displayPayable.id)
+                                payableRepository.finishPayable(displayPayable.id, categoryRepository)
                             }
                         },
                         onUnfinish = {
                             selectedPayableId = null
                             coroutineScope.launch {
-                                payableRepository.unfinishPayable(displayPayable.id)
+                                payableRepository.unfinishPayable(displayPayable.id, categoryRepository)
                             }
                         },
                         onDelete = {

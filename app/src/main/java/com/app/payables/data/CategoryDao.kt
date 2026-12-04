@@ -54,4 +54,7 @@ interface CategoryDao {
     
     @Query("UPDATE categories SET count = :count WHERE id = :id")
     suspend fun updateCategoryCount(id: String, count: String)
+
+    @Query("UPDATE categories SET count = :count WHERE name = :name")
+    suspend fun updateCategoryCountByName(name: String, count: String)
 }

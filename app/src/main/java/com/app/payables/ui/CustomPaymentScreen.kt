@@ -71,17 +71,25 @@ fun CustomPaymentScreen(
         "LocalAtm" to Icons.Filled.LocalAtm,
     )
 
-    val canSave = paymentMethodName.text.isNotBlank() && lastFourDigits.text.isNotBlank()
+    var isProcessing by remember { mutableStateOf(value = false) }
+    val trimmedName = paymentMethodName.text.trim()
+    val canSave = !isProcessing &&
+        trimmedName.isNotBlank() &&
+        !trimmedName.equals("Custom", ignoreCase = true) &&
+        !trimmedName.equals("Not set", ignoreCase = true) &&
+        lastFourDigits.text.isNotBlank()
 
     // Save custom payment method to database
     fun saveCustomPaymentMethod() {
+        if (isProcessing) return
         if ((customPaymentMethodRepository != null) && canSave) {
+            isProcessing = true
             coroutineScope.launch {
                 try {
                     if (isEditing) {
                         // Update existing payment method
                         val updatedMethod = editingPaymentMethod.copy(
-                            name = paymentMethodName.text.trim(),
+                            name = trimmedName,
                             lastFourDigits = lastFourDigits.text.trim(),
                             iconName = selectedIcon,
                             colorValue = selectedColor.value.toLong(),
@@ -92,7 +100,7 @@ fun CustomPaymentScreen(
                     } else {
                         // Create new payment method
                         val customPaymentMethod = CustomPaymentMethod.create(
-                            name = paymentMethodName.text.trim(),
+                            name = trimmedName,
                             lastFourDigits = lastFourDigits.text.trim(),
                             iconName = selectedIcon,
                             colorValue = selectedColor.value.toLong(),
@@ -102,13 +110,15 @@ fun CustomPaymentScreen(
                     }
                 } catch (_: Exception) {
                     // Handle error - in a real app you might show a snack bar or dialog
+                } finally {
+                    isProcessing = false
                 }
             }
         } else {
             // If no repository, just call the callback (for preview/testing)
             if (isEditing) {
                 val updatedMethod = editingPaymentMethod.copy(
-                    name = paymentMethodName.text.trim(),
+                    name = trimmedName,
                     lastFourDigits = lastFourDigits.text.trim(),
                     iconName = selectedIcon,
                     colorValue = selectedColor.value.toLong(),
@@ -116,7 +126,7 @@ fun CustomPaymentScreen(
                 onSave(updatedMethod)
             } else {
                 val customPaymentMethod = CustomPaymentMethod.create(
-                    name = paymentMethodName.text.trim(),
+                    name = trimmedName,
                     lastFourDigits = lastFourDigits.text.trim(),
                     iconName = selectedIcon,
                     colorValue = selectedColor.value.toLong(),
@@ -287,11 +297,17 @@ fun CustomPaymentScreen(
             confirmButton = {
                 AppTextButton(
                     onClick = {
+                        if (isProcessing) return@AppTextButton
                         showDeleteDialog = false
                         editingPaymentMethod?.let { method ->
+                            isProcessing = true
                             coroutineScope.launch {
-                                customPaymentMethodRepository?.deleteCustomPaymentMethod(method)
-                                onDelete()
+                                try {
+                                    customPaymentMethodRepository?.deleteCustomPaymentMethod(method)
+                                    onDelete()
+                                } finally {
+                                    isProcessing = false
+                                }
                             }
                         }
                     },

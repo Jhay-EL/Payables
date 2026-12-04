@@ -56,6 +56,18 @@ interface PayableDao {
 
     @Query("UPDATE payables SET paymentMethod = 'Not set'")
     suspend fun resetAllPaymentMethods()
+
+    @Query("UPDATE payables SET category = :newName WHERE category = :oldName")
+    suspend fun renameCategory(oldName: String, newName: String)
+
+    @Query("UPDATE payables SET category = 'Not set' WHERE category = :categoryName")
+    suspend fun resetCategoryToDefault(categoryName: String)
+
+    @Query("UPDATE payables SET paymentMethod = :newName WHERE paymentMethod = :oldName")
+    suspend fun renamePaymentMethod(oldName: String, newName: String)
+
+    @Query("UPDATE payables SET paymentMethod = 'Not set' WHERE paymentMethod = :name")
+    suspend fun resetPaymentMethodToDefault(name: String)
     
     @Query("SELECT COUNT(*) FROM payables")
     suspend fun getPayablesCount(): Int
@@ -63,26 +75,8 @@ interface PayableDao {
     @Query("SELECT COUNT(*) FROM payables WHERE isRecurring = 1")
     suspend fun getRecurringPayablesCount(): Int
     
-    @Query("SELECT COUNT(*) FROM payables WHERE category = :category")
+    @Query("SELECT COUNT(*) FROM payables WHERE category = :category AND isPaused = 0 AND isFinished = 0")
     suspend fun getPayablesCountByCategory(category: String): Int
-    
-    @Query(
-        """
-        SELECT SUM(CAST(amount AS REAL)) 
-        FROM payables 
-        WHERE currency = :currency AND isRecurring = 1 AND billingCycle = :cycle
-    """,
-    )
-    suspend fun getTotalAmountByCurrencyAndCycle(currency: String, cycle: String): Double?
-    
-    @Query(
-        """
-        SELECT SUM(CAST(amount AS REAL)) 
-        FROM payables 
-        WHERE currency = :currency
-    """,
-    )
-    suspend fun getTotalAmountByCurrency(currency: String): Double?
     
     @Query("SELECT DISTINCT currency FROM payables ORDER BY currency ASC")
     suspend fun getAllUsedCurrencies(): List<String>
@@ -98,9 +92,6 @@ interface PayableDao {
     """,
     )
     fun searchPayables(query: String): Flow<List<Payable>>
-
-    @Query("SELECT * FROM payables WHERE isFinished = 0 AND endDateMillis IS NOT NULL")
-    suspend fun getActivePayablesWithEndDate(): List<Payable>
 
     @Query("SELECT * FROM payables WHERE isFinished = 0 AND isPaused = 0 ORDER BY billingDateMillis ASC")
     suspend fun getActivePayablesList(): List<Payable>

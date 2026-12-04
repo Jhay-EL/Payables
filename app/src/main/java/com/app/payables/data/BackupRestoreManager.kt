@@ -349,9 +349,13 @@ object BackupRestoreManager {
                 }
                 normalizedMethodsUpdate.forEach { customPaymentMethodDao.updateCustomPaymentMethod(it) }
 
-                // Refresh stored category counts to stay consistent with restored payables
+                // Refresh stored active category counts to stay consistent with restored payables
                 val allPayables = payableDao.getAllPayablesList()
-                val countsByCategory = allPayables.groupingBy(Payable::category).eachCount()
+                val countsByCategory = allPayables
+                    .asSequence()
+                    .filter { !it.isPaused && !it.isFinished }
+                    .groupingBy(Payable::category)
+                    .eachCount()
                 categoryDao.getAllCategoriesList().forEach { cat ->
                     val actualCount = (countsByCategory[cat.name] ?: 0).toString()
                     if (cat.count != actualCount) {

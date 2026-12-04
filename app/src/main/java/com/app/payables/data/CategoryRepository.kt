@@ -10,6 +10,7 @@ import com.app.payables.work.CloudBackupSyncWorker
 class CategoryRepository(
     private val categoryDao: CategoryDao,
     private val context: Context? = null,
+    private val payableDao: PayableDao? = null,
 ) {
 
     private fun triggerWidgetUpdate() {
@@ -62,21 +63,39 @@ class CategoryRepository(
     }
 
     suspend fun deleteAllCustomCategories() {
+        val customCategories = categoryDao.getNonDefaultCategoriesList()
         categoryDao.deleteAllNonDefaultCategories()
+        customCategories.forEach { category ->
+            payableDao?.resetCategoryToDefault(category.name)
+        }
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     
-    // Delete a category by ID
+    // Delete a category by ID and reset orphaned payables to "Not set"
     suspend fun deleteCategory(id: String) {
+        val existing = categoryDao.getCategoryById(id)
         categoryDao.deleteCategoryById(id)
+        if (existing != null) {
+            payableDao?.resetCategoryToDefault(existing.name)
+        }
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     
-    // Update category count
-    suspend fun updateCategoryCount(id: String, count: String) {
-        categoryDao.updateCategoryCount(id, count)
+    // Update category count by category name
+    suspend fun updateCategoryCountByName(name: String, count: String) {
+        categoryDao.updateCategoryCountByName(name, count)
+    }
+
+    /** Refreshes stored counts for all categories from [countsByCategory]. */
+    suspend fun syncAllCounts(countsByCategory: Map<String, Int>) {
+        categoryDao.getAllCategoriesList().forEach { category ->
+            val actualCount = (countsByCategory[category.name] ?: 0).toString()
+            if (category.count != actualCount) {
+                categoryDao.updateCategoryCount(category.id, actualCount)
+            }
+        }
     }
     
 }

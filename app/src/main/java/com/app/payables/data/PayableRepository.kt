@@ -125,8 +125,8 @@ class PayableRepository(
         endDate: LocalDate? = null,
         billingCycle: String = "Monthly",
         currency: String = "EUR",
-        category: String = "General",
-        paymentMethod: String = "None",
+        category: String = "Not set",
+        paymentMethod: String = "Not set",
         website: String = "",
         notes: String = "",
         iconName: String = "Payment",
@@ -173,16 +173,16 @@ class PayableRepository(
         // Trigger widget update
         triggerWidgetUpdate()
         
-        // Update category count if repository provided
-        categoryRepository?.let { repo ->
-            val currentCount = getPayablesCountByCategory(category)
-            repo.updateCategoryCount(category, currentCount.toString())
-        }
+        // Sync active category count if repository provided
+        syncCategoryCount(category, categoryRepository)
         return payable
     }
 
     // Insert a new payable (object version)
-    suspend fun insertPayable(payable: Payable): Payable {
+    suspend fun insertPayable(
+        payable: Payable,
+        categoryRepository: CategoryRepository? = null,
+    ): Payable {
         payableDao.insertPayable(payable)
         
         // Schedule notification if payable is active
@@ -190,6 +190,9 @@ class PayableRepository(
             scheduleNotificationForPayable(payable)
         }
         
+        // Sync active category count if repository provided
+        syncCategoryCount(payable.category, categoryRepository)
+
         // Trigger cloud backup if enabled
         triggerCloudBackupIfNeeded()
         
@@ -199,7 +202,15 @@ class PayableRepository(
     }
     
     // Update an existing payable
-    suspend fun updatePayable(payable: Payable): Payable {
+    suspend fun updatePayable(
+        payable: Payable,
+        categoryRepository: CategoryRepository? = null,
+    ): Payable {
+        val previousCategory = if (categoryRepository != null) {
+            payableDao.getPayableById(payable.id)?.category
+        } else {
+            null
+        }
         val persisted = payable.copy(updatedAt = System.currentTimeMillis())
         payableDao.updatePayable(persisted)
 
@@ -211,6 +222,12 @@ class PayableRepository(
         if (!persisted.isPaused && !persisted.isFinished) {
             scheduleNotificationForPayable(persisted)
         }
+
+        // Sync category counts when updating (including both old & new categories if moved)
+        if (!previousCategory.isNullOrBlank() && (previousCategory != persisted.category)) {
+            syncCategoryCount(previousCategory, categoryRepository)
+        }
+        syncCategoryCount(persisted.category, categoryRepository)
 
         // Trigger cloud backup if enabled
         triggerCloudBackupIfNeeded()
@@ -279,40 +296,48 @@ class PayableRepository(
 
         // Update category count if repository provided
         payable?.category?.let { category ->
-            categoryRepository?.let { repo ->
-                val newCount = getPayablesCountByCategory(category)
-                repo.updateCategoryCount(category, newCount.toString())
-            }
+            syncCategoryCount(category, categoryRepository)
         }
     }
 
-    suspend fun deleteActivePayables() {
+    /** Updates stored category names across existing payables when a category is renamed. */
+    suspend fun renameCategory(oldName: String, newName: String) {
+        if (oldName == newName) return
+        payableDao.renameCategory(oldName, newName)
+        triggerCloudBackupIfNeeded()
+        triggerWidgetUpdate()
+    }
+
+    suspend fun deleteActivePayables(categoryRepository: CategoryRepository? = null) {
         val settingsManager = context?.let { SettingsManager(it) }
         payableDao.getActivePayablesList().forEach { (id) ->
             alarmScheduler?.cancelAlarm(id)
             settingsManager?.clearNotifiedState(id)
         }
         payableDao.deleteActivePayables()
+        syncAllCategoryCounts(categoryRepository)
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
-    suspend fun deleteFinishedPayables() {
+    suspend fun deleteFinishedPayables(categoryRepository: CategoryRepository? = null) {
         val settingsManager = context?.let { SettingsManager(it) }
         payableDao.getAllPayablesList().asSequence().filter(Payable::isFinished).forEach { (id) ->
             alarmScheduler?.cancelAlarm(id)
             settingsManager?.clearNotifiedState(id)
         }
         payableDao.deleteFinishedPayables()
+        syncAllCategoryCounts(categoryRepository)
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
-    suspend fun deletePausedPayables() {
+    suspend fun deletePausedPayables(categoryRepository: CategoryRepository? = null) {
         val settingsManager = context?.let { SettingsManager(it) }
         payableDao.getAllPayablesList().asSequence().filter(Payable::isPaused).forEach { (id) ->
             alarmScheduler?.cancelAlarm(id)
             settingsManager?.clearNotifiedState(id)
         }
         payableDao.deletePausedPayables()
+        syncAllCategoryCounts(categoryRepository)
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
@@ -321,16 +346,20 @@ class PayableRepository(
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
-    suspend fun deleteAllPayables() {
+    suspend fun deleteAllPayables(categoryRepository: CategoryRepository? = null) {
         payableDao.getAllPayablesList().forEach { (id) -> alarmScheduler?.cancelAlarm(id) }
         context?.let { SettingsManager(it).clearAllNotifiedStates() }
         payableDao.deleteAllPayables()
+        syncAllCategoryCounts(categoryRepository)
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
     }
     
     // Pause a payable by ID
-    suspend fun pausePayable(id: String): Payable? {
+    suspend fun pausePayable(
+        id: String,
+        categoryRepository: CategoryRepository? = null,
+    ): Payable? {
         val payable = payableDao.getPayableById(id) ?: return null
         // Cancel any scheduled alarms when pausing
         alarmScheduler?.cancelAlarm(id)
@@ -341,6 +370,7 @@ class PayableRepository(
             updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(pausedPayable)
+        syncCategoryCount(pausedPayable.category, categoryRepository)
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
         return pausedPayable
@@ -348,16 +378,27 @@ class PayableRepository(
 
     // Unpause a payable by ID
     // When unpausing, the billing cycle restarts from today to exclude paused periods from payment history
-    suspend fun unpausePayable(id: String): Payable? {
+    suspend fun unpausePayable(
+        id: String,
+        categoryRepository: CategoryRepository? = null,
+    ): Payable? {
         val payable = payableDao.getPayableById(id) ?: return null
+        val newBillingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY
+        val reconciledHistory = Payable.rebaseInitialHistoryDate(
+            priceHistory = payable.priceHistory,
+            oldBillingDateMillis = payable.billingDateMillis,
+            newBillingDateMillis = newBillingDateMillis,
+        )
         val unpausedPayable = payable.copy(
             isPaused = false,
             pausedAtMillis = null,
-            billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
+            billingDateMillis = newBillingDateMillis,
+            priceHistory = reconciledHistory,
             updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(unpausedPayable)
         context?.let { SettingsManager(it).clearNotifiedState(id) }
+        syncCategoryCount(unpausedPayable.category, categoryRepository)
 
         // Reschedule notification alarm
         scheduleNotificationForPayable(unpausedPayable)
@@ -369,7 +410,10 @@ class PayableRepository(
     }
 
     // Mark a payable as finished
-    suspend fun finishPayable(id: String): Payable? {
+    suspend fun finishPayable(
+        id: String,
+        categoryRepository: CategoryRepository? = null,
+    ): Payable? {
         val payable = payableDao.getPayableById(id) ?: return null
         // Cancel alarms
         alarmScheduler?.cancelAlarm(id)
@@ -380,6 +424,7 @@ class PayableRepository(
             updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(finishedPayable)
+        syncCategoryCount(finishedPayable.category, categoryRepository)
 
         // Trigger cloud backup & widget update
         triggerCloudBackupIfNeeded()
@@ -388,16 +433,27 @@ class PayableRepository(
     }
 
     // Re-activate a finished payable
-    suspend fun unfinishPayable(id: String): Payable? {
+    suspend fun unfinishPayable(
+        id: String,
+        categoryRepository: CategoryRepository? = null,
+    ): Payable? {
         val payable = payableDao.getPayableById(id) ?: return null
+        val newBillingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY
+        val reconciledHistory = Payable.rebaseInitialHistoryDate(
+            priceHistory = payable.priceHistory,
+            oldBillingDateMillis = payable.billingDateMillis,
+            newBillingDateMillis = newBillingDateMillis,
+        )
         val unfinishedPayable = payable.copy(
             isFinished = false,
             finishedAtMillis = null,
-            billingDateMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY,
+            billingDateMillis = newBillingDateMillis,
+            priceHistory = reconciledHistory,
             updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(unfinishedPayable)
         context?.let { SettingsManager(it).clearNotifiedState(id) }
+        syncCategoryCount(unfinishedPayable.category, categoryRepository)
 
         // Reschedule alarm
         scheduleNotificationForPayable(unfinishedPayable)
@@ -406,6 +462,23 @@ class PayableRepository(
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
         return unfinishedPayable
+    }
+
+    private suspend fun syncCategoryCount(
+        category: String,
+        categoryRepository: CategoryRepository?,
+    ) {
+        if ((categoryRepository == null) || (category == "Not set")) return
+        val activeCount = getPayablesCountByCategory(category)
+        categoryRepository.updateCategoryCountByName(category, activeCount.toString())
+    }
+
+    private suspend fun syncAllCategoryCounts(categoryRepository: CategoryRepository?) {
+        if (categoryRepository == null) return
+        val countsByCategory = payableDao.getActivePayablesList()
+            .groupingBy(Payable::category)
+            .eachCount()
+        categoryRepository.syncAllCounts(countsByCategory)
     }
 
     // Get payables count by category (useful for updating category counts)
@@ -481,11 +554,25 @@ class PayableRepository(
         }
     }
 
+    private fun activeEntryForToday(payable: Payable): PriceHistoryEntry? {
+        if (payable.priceHistory.isEmpty()) return null
+        return Payable.resolvePriceEntryForDate(
+            date = LocalDate.now(),
+            fallbackAmount = payable.amount,
+            fallbackCurrency = payable.currency,
+            fallbackMainCurrency = payable.savedMainCurrency,
+            fallbackExchangeRate = payable.savedExchangeRate,
+            fallbackConvertedPrice = payable.savedConvertedPrice,
+            priceHistory = payable.priceHistory,
+        )
+    }
+
     private fun scalePayableForTimeframe(
         payable: Payable,
         timeframe: SpendingTimeframe,
     ): Double {
-        val amountValue = SpendingInsightsCalculator.parseAmount(payable.amount)
+        val activeEntry = activeEntryForToday(payable)
+        val amountValue = SpendingInsightsCalculator.parseAmount(activeEntry?.amount ?: payable.amount)
         return SpendingInsightsCalculator.scaleAmountForTimeframe(
             amountValue = amountValue,
             billingCycle = payable.billingCycle,
@@ -499,19 +586,25 @@ class PayableRepository(
         mainCurrency: String,
         exchangeRatesByCode: Map<String, ExchangeRate>,
     ): Double {
-        val originalAmount = SpendingInsightsCalculator.parseAmount(payable.amount)
-        if (payable.currency == mainCurrency) return originalAmount
+        val activeEntry = activeEntryForToday(payable)
+        val sourceAmountStr = activeEntry?.amount ?: payable.amount
+        val sourceCurrency = activeEntry?.currency ?: payable.currency
+        val storedMain = if (activeEntry != null) activeEntry.savedMainCurrency else payable.savedMainCurrency
+        val storedConverted = if (activeEntry != null) activeEntry.savedConvertedPrice else payable.savedConvertedPrice
+
+        val originalAmount = SpendingInsightsCalculator.parseAmount(sourceAmountStr)
+        if (sourceCurrency == mainCurrency) return originalAmount
 
         val live = Payable.resolveCurrencyConversion(
             amount = originalAmount,
-            fromCurrency = payable.currency,
+            fromCurrency = sourceCurrency,
             mainCurrency = mainCurrency,
             ratesByCode = exchangeRatesByCode,
         )
         return when {
             live != null -> live.convertedPrice
-            (payable.savedMainCurrency == mainCurrency) && (payable.savedConvertedPrice != null) ->
-                payable.savedConvertedPrice
+            (storedMain == mainCurrency) && (storedConverted != null) ->
+                storedConverted
             else -> originalAmount
         }
     }
