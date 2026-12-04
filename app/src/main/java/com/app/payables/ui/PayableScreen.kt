@@ -541,21 +541,21 @@ private fun SortOptionsSheet(
 }
 
 @Composable
-private fun PayableCard(
+internal fun PayableCard(
     title: String,
     subtitle: String,
     amountLabel: String,
-    originalCurrency: String,
-    originalPrice: String,
+    originalCurrency: String = "",
+    originalPrice: String = "",
     convertedAmount: Double? = null,
     convertedCurrency: String? = null,
     badge: String,
-    icon: ImageVector,
+    icon: ImageVector = Icons.Filled.Payment,
     backgroundColor: Color,
     customIconUri: String? = null,
-    isFirst: Boolean,
-    isLast: Boolean,
-    onClick: () -> Unit,
+    isFirst: Boolean = true,
+    isLast: Boolean = true,
+    onClick: (() -> Unit)? = null,
 ) {
     val (_, _, _, _, _, groupTopCornerRadius, groupBottomCornerRadius, groupInnerCornerRadius) = LocalDashboardTheme.current
     val (spacing, _, iconSizes, cardDimensions) = LocalAppDimensions.current
@@ -576,33 +576,35 @@ private fun PayableCard(
     )
 
     val useFrostedGlass = LocalUseFrostedGlassCards.current
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = if (isLast) 0.dp else cardDimensions.stackedGap)
-            .pressableCard(interactionSource = interactionSource)
-            .then(
-                if (useFrostedGlass) {
-                    Modifier.frostedGlassCard(
-                        shape = cardShape,
-                        customTintColor = backgroundColor,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        shape = cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (useFrostedGlass) Color.Transparent else backgroundColor,
-        ),
-        elevation = if (useFrostedGlass) {
-            zeroCardElevation()
-        } else {
-            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
-        },
-        interactionSource = interactionSource,
-    ) {
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .padding(bottom = if (isLast) 0.dp else cardDimensions.stackedGap)
+        .then(
+            if (onClick != null) {
+                Modifier.pressableCard(interactionSource = interactionSource)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (useFrostedGlass) {
+                Modifier.frostedGlassCard(
+                    shape = cardShape,
+                    customTintColor = backgroundColor,
+                )
+            } else {
+                Modifier
+            },
+        )
+    val cardColors = CardDefaults.cardColors(
+        containerColor = if (useFrostedGlass) Color.Transparent else backgroundColor,
+    )
+    val cardElevation = if (useFrostedGlass) {
+        zeroCardElevation()
+    } else {
+        CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+    }
+    val cardContent: @Composable ColumnScope.() -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -728,6 +730,26 @@ private fun PayableCard(
                 }
             }
         }
+    }
+
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = cardModifier,
+            shape = cardShape,
+            colors = cardColors,
+            elevation = cardElevation,
+            interactionSource = interactionSource,
+            content = cardContent,
+        )
+    } else {
+        Card(
+            modifier = cardModifier,
+            shape = cardShape,
+            colors = cardColors,
+            elevation = cardElevation,
+            content = cardContent,
+        )
     }
 }
 

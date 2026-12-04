@@ -4,7 +4,6 @@ package com.app.payables.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -20,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -623,6 +623,7 @@ fun AddPayableScreen(
                         }
                     },
                     selectedIcon = selectedIcon,
+                    previewIconVector = editingPayable?.icon ?: Icons.Filled.Payment,
                     selectedColor = selectedColor,
                     tempColor = tempColor,
                     screenState = screenState,
@@ -680,13 +681,7 @@ fun AddPayableScreen(
                 }
                 
                 AddPayableScreenState.CustomColor -> {
-                    var currencySymbol = selectedCurrency
-                    for ((code, _, symbol) in currencies) {
-                        if (code == selectedCurrency) {
-                            currencySymbol = symbol
-                            break
-                        }
-                    }
+                    val previewAmountValue = CurrencyFormatter.parseAmount(amount.text, platformLocale) ?: 0.0
                     CustomColorScreen(
                         onBack = { 
                             selectedColor = tempColor
@@ -698,7 +693,7 @@ fun AddPayableScreen(
                         brandColors = brandColors,
                         initialColor = tempColor,
                         previewTitle = title.text.ifBlank { if (editingPayable != null) "Edit Payable" else "New Payable" },
-                        previewAmount = "$currencySymbol ${amount.text.ifEmpty { "0.00" }}",
+                        previewAmount = CurrencyFormatter.formatCurrency(previewAmountValue, selectedCurrency, platformLocale),
                         previewSubtitle = description.text.ifBlank { "No description" },
                         previewBadge = formatBillingDateBadge(
                             billingDate = billingDate,
@@ -707,6 +702,7 @@ fun AddPayableScreen(
                             endDate = if (isRecurring) endDate else null,
                         ),
                         previewIcon = selectedIcon,
+                        previewIconVector = editingPayable?.icon ?: Icons.Filled.Payment,
                     )
                 }
 
@@ -871,6 +867,7 @@ private fun MainAddPayableContent(
     onPaymentExpandedChange: (Boolean) -> Unit,
     onPaymentSelect: (String) -> Unit,
     selectedIcon: Uri?,
+    previewIconVector: ImageVector = Icons.Filled.Payment,
     selectedColor: Color,
     tempColor: Color,
     screenState: AddPayableScreenState,
@@ -942,22 +939,23 @@ private fun MainAddPayableContent(
                 titleTransitionState = titleTransitionState,
             )
 
-            // Header card similar to screenshot
+            // Card preview matching the actual PayableCard on PayableScreen
             val platformLocale = LocalLocale.current.platformLocale
             val currencySymbol = CurrencyFormatter.currencySymbol(selectedCurrency, platformLocale)
             val previewAmount = CurrencyFormatter.parseAmount(amount.text, platformLocale) ?: 0.0
-            HeaderCard(
+            PayableCard(
                 title = title.text.ifBlank { if (isEditMode) "Edit Payable" else "New Payable" },
-                amountLabel = CurrencyFormatter.formatCurrency(previewAmount, selectedCurrency, platformLocale),
                 subtitle = description.text.ifBlank { "No description" },
+                amountLabel = CurrencyFormatter.formatCurrency(previewAmount, selectedCurrency, platformLocale),
                 badge = formatBillingDateBadge(
                     billingDate = billingDate,
                     cycle = selectedCycle,
                     isRecurring = isRecurring,
                     endDate = if (isRecurring) endDate else null,
                 ),
-                customIcon = selectedIcon,
+                icon = previewIconVector,
                 backgroundColor = if (screenState == AddPayableScreenState.CustomColor) tempColor else selectedColor,
+                customIconUri = selectedIcon?.toString(),
             )
 
             Spacer(Modifier.height(dims.spacing.section))
@@ -1244,7 +1242,7 @@ private fun MainAddPayableContent(
 private fun CustomizationOptionCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onClick: () -> Unit,
     isFirst: Boolean,
     isLast: Boolean,
@@ -1333,107 +1331,6 @@ private fun CustomizationOptionCard(
 @Composable
 private fun SectionHeader(text: String) {
     AppSectionHeader(text = text)
-}
-
-@Composable
-private fun HeaderCard(
-    title: String,
-    amountLabel: String,
-    subtitle: String,
-    badge: String,
-    customIcon: Uri? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
-) {
-    // Calculate if the background is bright or dark to determine text color
-    val (textColor, secondaryTextColor) = contrastColorsFor(backgroundColor)
-    val (spacing, _, iconSizes, cardDimensions) = LocalAppDimensions.current
-    val (_, _, _, _, _, groupTopCornerRadius) = LocalDashboardTheme.current
-    val useFrostedGlass = LocalUseFrostedGlassCards.current
-    val cardShape = RoundedCornerShape(groupTopCornerRadius)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (useFrostedGlass) {
-                    Modifier.frostedGlassCard(
-                        shape = cardShape,
-                        customTintColor = backgroundColor,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        shape = cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (useFrostedGlass) Color.Transparent else backgroundColor,
-        ),
-        elevation = if (useFrostedGlass) {
-            zeroCardElevation()
-        } else {
-            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
-        },
-    ) {
-        Column(modifier = Modifier.padding(spacing.card)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Icon aligned to center of content
-                if (customIcon != null) {
-                    var imageModel by remember(customIcon) { mutableStateOf<Any?>(customIcon) }
-                    // Custom icon - maintains natural aspect ratio, no square constraint
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = "Brand Logo",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        onError = { (_) ->
-                            val currentModel = imageModel.toString()
-                            if (currentModel.contains("/symbol")) {
-                                imageModel = currentModel.replace("/symbol", "/icon")
-                            } else if (currentModel.contains("/icon")) {
-                                imageModel = currentModel.replace("/icon", "/logo")
-                            }
-                        },
-                        modifier = Modifier
-                            .height(iconSizes.heroBadgeContainer)
-                            .widthIn(min = 40.dp, max = 120.dp)
-                            .wrapContentWidth(),
-                    )
-                } else {
-                    // Default icon with background container
-                    AppIconBadge(
-                        backgroundColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                        size = iconSizes.heroBadgeContainer,
-                    ) {
-                        Icon(Icons.Filled.Dashboard, contentDescription = null)
-                    }
-                }
-
-                // Main content column with title, subtitle, and badge
-                Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
-                    // Title and subtitle in a column
-                    Text(title, style = MaterialTheme.typography.titleLargeEmphasized, color = textColor)
-
-                    Spacer(Modifier.height(4.dp))
-
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = secondaryTextColor)
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // Badge row
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Event, contentDescription = null, tint = secondaryTextColor)
-                        Spacer(Modifier.width(8.dp))
-                        Text(badge, style = MaterialTheme.typography.bodyMedium, color = secondaryTextColor)
-                    }
-                }
-
-                // Amount label on the right
-                Box(
-                    modifier = Modifier
-                        .background(textColor.copy(alpha = 0.16f), MaterialTheme.shapes.medium)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) { Text(amountLabel, style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(), color = textColor) }
-            }
-        }
-    }
 }
 
 @Composable

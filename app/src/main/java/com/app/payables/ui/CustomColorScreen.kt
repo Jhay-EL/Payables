@@ -10,10 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,11 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.theme.*
@@ -37,7 +35,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import coil.compose.AsyncImage
 import android.net.Uri
 
 @Composable
@@ -51,6 +48,7 @@ fun CustomColorScreen(
     previewAmount: String = "$ 0.00",
     previewBadge: String = "Due Today",
     previewIcon: Uri? = null,
+    previewIconVector: ImageVector = Icons.Filled.Payment,
     showPreview: Boolean = true,
 ) {
     val (spacing) = LocalAppDimensions.current
@@ -127,14 +125,15 @@ fun CustomColorScreen(
                 )
                 Spacer(Modifier.height(16.dp))
 
-                // Preview HeaderCard
-                HeaderCard(
+                // Preview matching the actual card on PayableScreen
+                PayableCard(
                     title = previewTitle,
-                    amountLabel = previewAmount,
                     subtitle = previewSubtitle,
+                    amountLabel = previewAmount,
                     badge = previewBadge,
-                    customIcon = previewIcon,
+                    icon = previewIconVector,
                     backgroundColor = color,
+                    customIconUri = previewIcon?.toString(),
                 )
                 
                 Spacer(Modifier.height(48.dp))
@@ -401,106 +400,6 @@ private fun parseHex(text: String): Color? {
 private fun CustomColorPreview() {
     AppTheme {
         CustomColorScreen()
-    }
-}
-
-@Composable
-private fun HeaderCard(
-    title: String,
-    amountLabel: String,
-    subtitle: String,
-    badge: String,
-    customIcon: Uri? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
-) {
-    // Calculate if the background is bright or dark to determine text color
-    val (textColor, secondaryTextColor) = contrastColorsFor(backgroundColor)
-    val (spacing, _, iconSizes, cardDimensions) = LocalAppDimensions.current
-    val useFrostedGlass = LocalUseFrostedGlassCards.current
-    val cardShape = RoundedCornerShape(LocalDashboardTheme.current.groupTopCornerRadius)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (useFrostedGlass) {
-                    Modifier.frostedGlassCard(
-                        shape = cardShape,
-                        customTintColor = backgroundColor,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        shape = cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (useFrostedGlass) Color.Transparent else backgroundColor,
-        ),
-        elevation = if (useFrostedGlass) {
-            zeroCardElevation()
-        } else {
-            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
-        },
-    ) {
-        Column(modifier = Modifier.padding(spacing.card)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Icon aligned to center of content
-                if (customIcon != null) {
-                    var imageModel by remember(customIcon) { mutableStateOf<Any?>(customIcon) }
-                    // Custom icon - maintains natural aspect ratio, no square constraint
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = "Brand Logo",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        onError = { (_) ->
-                            val currentModel = imageModel.toString()
-                            if (currentModel.contains("/symbol")) {
-                                imageModel = currentModel.replace("/symbol", "/icon")
-                            } else if (currentModel.contains("/icon")) {
-                                imageModel = currentModel.replace("/icon", "/logo")
-                            }
-                        },
-                        modifier = Modifier
-                            .height(iconSizes.heroBadgeContainer)
-                            .widthIn(min = 40.dp, max = 120.dp)
-                            .wrapContentWidth(),
-                    )
-                } else {
-                    // Default icon with background container
-                    AppIconBadge(
-                        backgroundColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                        size = iconSizes.heroBadgeContainer,
-                    ) {
-                        Icon(Icons.Filled.Dashboard, contentDescription = null)
-                    }
-                }
-
-                // Main content column with title, subtitle, and badge
-                Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
-                    // Title and subtitle in a column
-                    Text(title, style = MaterialTheme.typography.titleLargeEmphasized, color = textColor)
-
-                    Spacer(Modifier.height(4.dp))
-
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = secondaryTextColor)
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // Badge row
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Event, contentDescription = null, tint = secondaryTextColor)
-                        Spacer(Modifier.width(8.dp))
-                        Text(badge, style = MaterialTheme.typography.bodyMedium, color = secondaryTextColor)
-                    }
-                }
-
-                // Amount label on the right
-                Box(
-                    modifier = Modifier
-                        .background(textColor.copy(alpha = 0.16f), MaterialTheme.shapes.medium)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) { Text(amountLabel, style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(), color = textColor) }
-            }
-        }
     }
 }
 
