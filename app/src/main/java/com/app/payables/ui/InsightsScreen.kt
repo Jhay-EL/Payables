@@ -2,84 +2,192 @@
 
 package com.app.payables.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PauseCircleOutline
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import java.time.LocalDate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
+import com.app.payables.data.BreakdownDimension
+import com.app.payables.data.CustomPaymentMethod
 import com.app.payables.data.ExchangeRate
-import com.app.payables.theme.*
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
-import kotlinx.coroutines.launch
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.ui.graphics.Brush
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
-import androidx.compose.animation.core.*
-import androidx.compose.ui.text.TextStyle
+import com.app.payables.data.ForecastTrend
+import com.app.payables.data.HistoricalSpendSummary
+import com.app.payables.data.MonthlyCashFlowPoint
+import com.app.payables.data.PausedAndExpiringSummary
+import com.app.payables.data.Payable
+import com.app.payables.data.PriceChangeInsight
+import com.app.payables.data.RankedCostType
+import com.app.payables.data.RankedPayable
+import com.app.payables.data.SpendingInsightsCalculator
 import com.app.payables.data.SpendingTimeframe
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.activity.compose.BackHandler
+import com.app.payables.theme.AppCollapsingTopBar
+import com.app.payables.theme.AppConnectedButtonGroup
+import com.app.payables.theme.AppHeroTitle
+import com.app.payables.theme.AppIconButton
+import com.app.payables.theme.AppLoadingIndicator
+import com.app.payables.theme.AppOverflowMenu
+import com.app.payables.theme.AppOverflowMenuItem
+import com.app.payables.theme.AppSectionHeader
+import com.app.payables.theme.AppTextButton
+import com.app.payables.theme.AppTheme
+import com.app.payables.theme.AppTopBarScaffold
+import com.app.payables.theme.AppTransitions
+import com.app.payables.theme.LocalAppDimensions
+import com.app.payables.theme.LocalDashboardTheme
+import com.app.payables.theme.LocalUseFrostedGlassCards
+import com.app.payables.theme.appBarScreenBottomPadding
+import com.app.payables.theme.frostedGlassCard
+import com.app.payables.theme.rememberPinnedTopBarScrollBehavior
+import com.app.payables.theme.rememberTitleFlingBehavior
+import com.app.payables.theme.rememberTitleMagnetEffect
+import com.app.payables.theme.rememberTitleTransitionState
+import com.app.payables.theme.withTabularNumbers
+import com.app.payables.theme.zeroCardElevation
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.storedColorToComposeColor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle as JavaTextStyle
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+
+private enum class InsightsSubScreen {
+    Overview,
+    ViewPayable,
+    EditPayable,
+}
+
+private data class BreakdownDisplayItem(
+    val key: String,
+    val displayName: String,
+    val amount: Double,
+    val color: Color,
+    val percentage: Int,
+)
+
+private val fallbackPalette = listOf(
+    Color(0xFF42A5F5),
+    Color(0xFF66BB6A),
+    Color(0xFFFFA726),
+    Color(0xFFAB47BC),
+    Color(0xFF26A69A),
+    Color(0xFFEC407A),
+    Color(0xFF7E57C2),
+)
 
 @Composable
 fun InsightsScreen(
     onBack: () -> Unit = {},
 ) {
-
     val context = LocalContext.current
-    val payableRepository = (context.applicationContext as PayablesApplication).payableRepository
-    val categoryRepository = (context.applicationContext as PayablesApplication).categoryRepository
-    val currencyExchangeRepository = (context.applicationContext as PayablesApplication).currencyExchangeRepository
+    val app = context.applicationContext as PayablesApplication
+    val payableRepository = app.payableRepository
+    val categoryRepository = app.categoryRepository
+    val customPaymentMethodRepository = app.customPaymentMethodRepository
+    val currencyExchangeRepository = app.currencyExchangeRepository
     val settingsManager = remember { SettingsManager(context) }
     val mainCurrency = settingsManager.getDefaultCurrency()
+    val coroutineScope = rememberCoroutineScope()
 
     var spendingTimeframe by remember { mutableStateOf(SpendingTimeframe.Monthly) }
     var avgCostTimeframe by remember { mutableStateOf(SpendingTimeframe.Monthly) }
+    var breakdownDimension by remember { mutableStateOf(BreakdownDimension.Category) }
+    var isRefreshingRates by remember { mutableStateOf(false) }
+
+    var selectedPayableId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showEditPayable by rememberSaveable { mutableStateOf(false) }
 
     // Ensure exchange rates are loaded when screen opens
     LaunchedEffect(mainCurrency) {
         currencyExchangeRepository.ensureRatesUpdated(mainCurrency)
     }
 
-    // Fetch exchange rates
     val exchangeRates by currencyExchangeRepository.getAllRates().collectAsState(initial = emptyList())
     val exchangeRatesByCode: Map<String, ExchangeRate> by remember(exchangeRates) {
         derivedStateOf { exchangeRates.associateBy { (currencyCode) -> currencyCode } }
@@ -89,43 +197,207 @@ fun InsightsScreen(
         payableRepository.getAverageCostConverted(avgCostTimeframe, mainCurrency, exchangeRatesByCode)
     }.collectAsState(initial = 0.0)
 
-    val spendingPerCategory by remember(spendingTimeframe, mainCurrency, exchangeRatesByCode) {
-        payableRepository.getSpendingPerCategoryConverted(spendingTimeframe, mainCurrency, exchangeRatesByCode)
-    }.collectAsState(initial = null)
     val categories by categoryRepository.getAllCategories().collectAsState(initial = emptyList())
+    val customPaymentMethods by customPaymentMethodRepository.getAllCustomPaymentMethods().collectAsState(initial = emptyList())
 
-    // Get raw payables and enrich with converted amounts
-    val rawActivePayables by payableRepository.getActivePayables().collectAsState(initial = emptyList())
+    // Observe all payables (null until initial emission) so history, paused savings, and active metrics share one source
+    val rawAllPayables by payableRepository.getAllPayables().collectAsState(initial = null)
 
-    val activePayables: List<PayableItemData> by remember(rawActivePayables, mainCurrency, exchangeRatesByCode) {
+    val allPayables: List<PayableItemData>? by remember(rawAllPayables, mainCurrency, exchangeRatesByCode) {
         derivedStateOf {
-            rawActivePayables.map { entity ->
+            rawAllPayables?.map { entity ->
                 entity.toEnrichedPayableItemData(mainCurrency, exchangeRatesByCode)
             }
         }
     }
 
-    val topFiveMostExpensive: List<PayableItemData> by remember(activePayables) {
+    val activePayables: List<PayableItemData>? by remember(allPayables) {
         derivedStateOf {
-            val ranked = activePayables.sortedByDescending(::estimatedAnnualOrRemainingCost)
-            if (ranked.size <= 5) ranked else ranked.subList(0, 5)
+            allPayables?.filter { !it.isPaused && !it.isFinished }
         }
     }
 
-    InsightsScreenContent(
-        onBack = onBack,
-        summaryTitle = "Average ${avgCostTimeframe.name} Cost",
-        avgCost = avgCost,
-        avgCostTimeframe = avgCostTimeframe,
-        spendingPerCategory = spendingPerCategory,
-        categories = categories,
-        topFiveMostExpensive = topFiveMostExpensive,
-        activePayables = activePayables,
-        onTimeframeSelected = { spendingTimeframe = it },
-        onAvgCostTimeframeSelected = { avgCostTimeframe = it },
-        spendingTimeframe = spendingTimeframe,
-        mainCurrency = mainCurrency,
-    )
+    val breakdownMap: Map<String, Double>? by remember(activePayables, breakdownDimension, spendingTimeframe) {
+        derivedStateOf {
+            activePayables?.let {
+                SpendingInsightsCalculator.calculateBreakdown(it, breakdownDimension, spendingTimeframe)
+            }
+        }
+    }
+
+    val topFiveMostExpensive: List<RankedPayable>? by remember(activePayables) {
+        derivedStateOf {
+            activePayables?.let { SpendingInsightsCalculator.topExpensivePayables(it, limit = 5) }
+        }
+    }
+
+    val historicalSummary: HistoricalSpendSummary? by remember(allPayables) {
+        derivedStateOf {
+            allPayables?.let { SpendingInsightsCalculator.calculateHistoricalSpend(it) }
+        }
+    }
+
+    val recentPriceChanges: List<PriceChangeInsight> by remember(allPayables, mainCurrency) {
+        derivedStateOf {
+            allPayables?.let {
+                SpendingInsightsCalculator.extractRecentPriceChanges(it, mainCurrency = mainCurrency, limit = 5)
+            } ?: emptyList()
+        }
+    }
+
+    val pausedAndExpiring: PausedAndExpiringSummary? by remember(allPayables) {
+        derivedStateOf {
+            allPayables?.let { SpendingInsightsCalculator.calculatePausedAndExpiring(it) }
+        }
+    }
+
+    val unconvertedCount by remember(activePayables, mainCurrency) {
+        derivedStateOf {
+            activePayables?.let { SpendingInsightsCalculator.countUnconvertedPayables(it, mainCurrency) } ?: 0
+        }
+    }
+
+    val selectedPayable by remember(allPayables, selectedPayableId) {
+        derivedStateOf {
+            selectedPayableId?.let { id -> allPayables?.find { it.id == id } }
+        }
+    }
+    var lastViewedPayable by remember { mutableStateOf<PayableItemData?>(null) }
+    SideEffect {
+        val current = selectedPayable
+        if (current != null) {
+            lastViewedPayable = current
+        } else if (selectedPayableId == null) {
+            lastViewedPayable = null
+        }
+    }
+
+    val activeSubScreen = when {
+        showEditPayable && (selectedPayableId != null) -> InsightsSubScreen.EditPayable
+        selectedPayableId != null -> InsightsSubScreen.ViewPayable
+        else -> InsightsSubScreen.Overview
+    }
+
+    BackHandler(enabled = activeSubScreen != InsightsSubScreen.Overview) {
+        if (showEditPayable) {
+            showEditPayable = false
+        } else {
+            selectedPayableId = null
+        }
+    }
+
+    AnimatedContent(
+        targetState = activeSubScreen,
+        transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
+            isForward = { initial, target -> target.ordinal > initial.ordinal },
+        ),
+        label = "InsightsSubScreenTransition",
+    ) { subScreen ->
+        when (subScreen) {
+            InsightsSubScreen.Overview -> {
+                InsightsScreenContent(
+                    onBack = onBack,
+                    summaryTitle = "Average ${avgCostTimeframe.name} Cost",
+                    avgCost = avgCost,
+                    avgCostTimeframe = avgCostTimeframe,
+                    breakdownMap = breakdownMap,
+                    breakdownDimension = breakdownDimension,
+                    onBreakdownDimensionSelected = { breakdownDimension = it },
+                    categories = categories,
+                    customPaymentMethods = customPaymentMethods,
+                    topFiveMostExpensive = topFiveMostExpensive,
+                    activePayables = activePayables,
+                    historicalSummary = historicalSummary,
+                    recentPriceChanges = recentPriceChanges,
+                    pausedAndExpiring = pausedAndExpiring,
+                    unconvertedCount = unconvertedCount,
+                    isRefreshingRates = isRefreshingRates,
+                    onRefreshRates = {
+                        if (!isRefreshingRates) {
+                            isRefreshingRates = true
+                            coroutineScope.launch {
+                                try {
+                                    currencyExchangeRepository.refreshRates(mainCurrency)
+                                } finally {
+                                    isRefreshingRates = false
+                                }
+                            }
+                        }
+                    },
+                    onPayableClick = { payable ->
+                        lastViewedPayable = payable
+                        selectedPayableId = payable.id
+                    },
+                    onTimeframeSelected = { spendingTimeframe = it },
+                    onAvgCostTimeframeSelected = { avgCostTimeframe = it },
+                    spendingTimeframe = spendingTimeframe,
+                    mainCurrency = mainCurrency,
+                )
+            }
+            InsightsSubScreen.ViewPayable -> {
+                val displayPayable = selectedPayable ?: lastViewedPayable?.takeIf { it.id == selectedPayableId }
+                if (displayPayable != null) {
+                    ViewPayableScreen(
+                        payable = displayPayable,
+                        customPaymentMethodRepository = customPaymentMethodRepository,
+                        onBack = { selectedPayableId = null },
+                        onEdit = { showEditPayable = true },
+                        onPause = {
+                            selectedPayableId = null
+                            coroutineScope.launch {
+                                payableRepository.pausePayable(displayPayable.id)
+                            }
+                        },
+                        onUnpause = {
+                            selectedPayableId = null
+                            coroutineScope.launch {
+                                payableRepository.unpausePayable(displayPayable.id)
+                            }
+                        },
+                        onFinish = {
+                            selectedPayableId = null
+                            coroutineScope.launch {
+                                payableRepository.finishPayable(displayPayable.id)
+                            }
+                        },
+                        onUnfinish = {
+                            selectedPayableId = null
+                            coroutineScope.launch {
+                                payableRepository.unfinishPayable(displayPayable.id)
+                            }
+                        },
+                        onDelete = {
+                            selectedPayableId = null
+                            coroutineScope.launch {
+                                payableRepository.deletePayable(displayPayable.id, categoryRepository)
+                            }
+                        },
+                    )
+                } else {
+                    LaunchedEffect(Unit) {
+                        selectedPayableId = null
+                    }
+                }
+            }
+            InsightsSubScreen.EditPayable -> {
+                val editingPayable = selectedPayable ?: lastViewedPayable?.takeIf { it.id == selectedPayableId }
+                AddPayableScreen(
+                    onBack = { showEditPayable = false },
+                    onSave = { savedPayable ->
+                        if (savedPayable != null) {
+                            lastViewedPayable = savedPayable.toEnrichedPayableItemData(mainCurrency, exchangeRatesByCode)
+                            selectedPayableId = savedPayable.id
+                        }
+                        showEditPayable = false
+                    },
+                    payableRepository = payableRepository,
+                    categoryRepository = categoryRepository,
+                    customPaymentMethodRepository = customPaymentMethodRepository,
+                    editingPayable = editingPayable,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -134,10 +406,20 @@ fun InsightsScreenContent(
     summaryTitle: String,
     avgCost: Double,
     avgCostTimeframe: SpendingTimeframe,
-    spendingPerCategory: Map<String, Double>?,
+    breakdownMap: Map<String, Double>?,
+    breakdownDimension: BreakdownDimension = BreakdownDimension.Category,
+    onBreakdownDimensionSelected: (BreakdownDimension) -> Unit = {},
     categories: List<CategoryData>,
-    topFiveMostExpensive: List<PayableItemData>?,
-    activePayables: List<PayableItemData> = emptyList(),
+    customPaymentMethods: List<CustomPaymentMethod> = emptyList(),
+    topFiveMostExpensive: List<RankedPayable>?,
+    activePayables: List<PayableItemData>? = emptyList(),
+    historicalSummary: HistoricalSpendSummary? = null,
+    recentPriceChanges: List<PriceChangeInsight> = emptyList(),
+    pausedAndExpiring: PausedAndExpiringSummary? = null,
+    unconvertedCount: Int = 0,
+    isRefreshingRates: Boolean = false,
+    onRefreshRates: () -> Unit = {},
+    onPayableClick: (PayableItemData) -> Unit = {},
     onTimeframeSelected: (SpendingTimeframe) -> Unit,
     onAvgCostTimeframeSelected: (SpendingTimeframe) -> Unit,
     spendingTimeframe: SpendingTimeframe,
@@ -200,10 +482,25 @@ fun InsightsScreenContent(
                 )
             }
 
+            if (unconvertedCount > 0) {
+                item {
+                    UnconvertedRatesBanner(
+                        unconvertedCount = unconvertedCount,
+                        isRefreshingRates = isRefreshingRates,
+                        onRefreshRates = onRefreshRates,
+                    )
+                }
+            }
+
             item {
                 SpendingBreakdownCard(
-                    spendingPerCategory = spendingPerCategory,
+                    breakdownMap = breakdownMap,
+                    breakdownDimension = breakdownDimension,
+                    onBreakdownDimensionSelected = onBreakdownDimensionSelected,
                     categories = categories,
+                    customPaymentMethods = customPaymentMethods,
+                    activePayables = activePayables.orEmpty(),
+                    onPayableClick = onPayableClick,
                     onTimeframeSelected = onTimeframeSelected,
                     spendingTimeframe = spendingTimeframe,
                     mainCurrency = mainCurrency,
@@ -217,122 +514,168 @@ fun InsightsScreenContent(
                 )
             }
 
+            if (historicalSummary != null) {
+                item {
+                    SpendingHistoryCard(
+                        summary = historicalSummary,
+                        recentPriceChanges = recentPriceChanges,
+                        mainCurrency = mainCurrency,
+                        onPayableClick = onPayableClick,
+                    )
+                }
+            }
+
+            if ((pausedAndExpiring != null) && ((pausedAndExpiring.pausedCount > 0) || pausedAndExpiring.expiringSoon.isNotEmpty())) {
+                item {
+                    PausedAndExpiringCard(
+                        summary = pausedAndExpiring,
+                        mainCurrency = mainCurrency,
+                        onPayableClick = onPayableClick,
+                    )
+                }
+            }
+
             item {
                 TopFiveCard(
                     topFivePayables = topFiveMostExpensive,
                     mainCurrency = mainCurrency,
+                    onPayableClick = onPayableClick,
                 )
             }
         }
     }
 }
 
-private fun estimatedAnnualOrRemainingCost(payable: PayableItemData): Double {
-    val amount = payable.convertedPrice ?: (payable.price.toDoubleOrNull() ?: 0.0)
-    return if (payable.endDateMillis != null) {
-        val endMillis = payable.endDateMillis
-        // If end date is in the past, cost is 0 (should be finished, but active check)
-        if (endMillis < System.currentTimeMillis()) {
-            0.0
+@Composable
+private fun UnconvertedRatesBanner(
+    unconvertedCount: Int,
+    isRefreshingRates: Boolean,
+    onRefreshRates: () -> Unit,
+) {
+    val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
+    val shape = MaterialTheme.shapes.largeIncreased
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = spacing.md)
+            .then(
+                if (useFrostedGlass) {
+                    Modifier.frostedGlassCard(shape = shape)
+                } else {
+                    Modifier
+                },
+            ),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (useFrostedGlass) {
+                Color.Transparent
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+            },
+        ),
+        elevation = if (useFrostedGlass) {
+            zeroCardElevation()
         } else {
-            // Calculate total remaining cost based on actual future occurrences
-            val endDate = LocalDate.ofEpochDay(endMillis / 86400000L)
-            // Ensure we start counting from the next due date
-            var currentDue = LocalDate.ofEpochDay(payable.nextDueDateMillis / 86400000L)
-
-            var count = 0
-            // Safety cap to prevent infinite loops logic errors, though unlikely
-            val maxIterations = 1000
-
-            while (!currentDue.isAfter(endDate) && (count < maxIterations)) {
-                count++
-                currentDue = when (payable.billingCycle) {
-                    "Weekly" -> currentDue.plusWeeks(1)
-                    "Monthly" -> currentDue.plusMonths(1)
-                    "Quarterly" -> currentDue.plusMonths(3)
-                    "Yearly" -> currentDue.plusYears(1)
-                    else -> currentDue.plusMonths(1)
-                }
+            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.md, vertical = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(spacing.sm))
+            Text(
+                text = "Exchange rates unavailable for $unconvertedCount payable" +
+                    "${if (unconvertedCount == 1) "" else "s"}; totals include unconverted amounts.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            AppTextButton(
+                onClick = onRefreshRates,
+                enabled = !isRefreshingRates,
+            ) {
+                Text(text = if (isRefreshingRates) "Refreshing..." else "Retry")
             }
-            amount * count
-        }
-    } else {
-        // Standard annualized calculation for indefinite payables
-        when (payable.billingCycle) {
-            "Weekly" -> amount * 52.14285714 // 365.0 / 7.0
-            "Monthly" -> amount * 12.0
-            "Quarterly" -> amount * 4.0
-            "Yearly" -> amount
-            else -> amount
         }
     }
 }
 
-@Preview(showBackground = true, heightDp = 1500)
+@Preview(showBackground = true, heightDp = 1900)
 @Composable
 private fun InsightsScreenPreview() {
+    val todayMillis = LocalDate.now().plusDays(3).toEpochDay() * Payable.MILLIS_PER_DAY
+    val samplePayables = listOf(
+        PayableItemData(
+            id = "1",
+            name = "Adobe Creative Cloud",
+            planType = "All Apps",
+            price = "52.99",
+            currency = "EUR",
+            dueDate = "in 3 days",
+            icon = Icons.Default.Brush,
+            backgroundColor = Color(0xFFFF0000),
+            category = "Utilities",
+            billingCycle = "Monthly",
+            nextDueDateMillis = todayMillis,
+            billingDateMillis = LocalDate.now().minusMonths(4).toEpochDay() * Payable.MILLIS_PER_DAY,
+        ),
+        PayableItemData(
+            id = "2",
+            name = "Netflix",
+            planType = "Premium",
+            price = "19.99",
+            currency = "EUR",
+            dueDate = "in 3 days",
+            icon = Icons.Default.Movie,
+            backgroundColor = Color(0xFFE50914),
+            category = "Entertainment",
+            billingCycle = "Monthly",
+            nextDueDateMillis = todayMillis,
+            billingDateMillis = LocalDate.now().minusMonths(8).toEpochDay() * Payable.MILLIS_PER_DAY,
+        ),
+        PayableItemData(
+            id = "3",
+            name = "Spotify",
+            planType = "Family",
+            price = "14.99",
+            currency = "EUR",
+            dueDate = "in 5 days",
+            icon = Icons.Default.MusicNote,
+            backgroundColor = Color(0xFF1DB954),
+            category = "Entertainment",
+            billingCycle = "Monthly",
+            nextDueDateMillis = todayMillis,
+            billingDateMillis = LocalDate.now().minusMonths(6).toEpochDay() * Payable.MILLIS_PER_DAY,
+        ),
+    )
     AppTheme {
         InsightsScreenContent(
             onBack = {},
             summaryTitle = "Average Monthly Cost",
-            avgCost = 123.45,
+            avgCost = 87.97,
             avgCostTimeframe = SpendingTimeframe.Monthly,
-            spendingPerCategory = mapOf(
-                "Entertainment" to 50.0,
-                "Utilities" to 73.45,
+            breakdownMap = mapOf(
+                "Entertainment" to 34.98,
+                "Utilities" to 52.99,
             ),
             categories = listOf(
                 CategoryData("Entertainment", "2", Color(0xFFE91E63), Icons.Default.Movie),
                 CategoryData("Utilities", "1", Color(0xFF4CAF50), Icons.Default.Lightbulb),
             ),
-            topFiveMostExpensive = listOf(
-                PayableItemData(
-                    id = "1",
-                    name = "Adobe Creative Cloud",
-                    planType = "All Apps",
-                    price = "52.99",
-                    currency = "USD",
-                    dueDate = "in 10 days",
-                    icon = Icons.Default.Brush,
-                    backgroundColor = Color(0xFFFF0000),
-                    billingCycle = "Monthly",
-                ),
-                PayableItemData(
-                    id = "2",
-                    name = "Netflix",
-                    planType = "Premium",
-                    price = "19.99",
-                    currency = "USD",
-                    dueDate = "in 3 days",
-                    icon = Icons.Default.Movie,
-                    backgroundColor = Color(0xFFE50914),
-                    billingCycle = "Monthly",
-                ),
-            ),
-            activePayables = listOf(
-                PayableItemData(
-                    id = "1",
-                    name = "Netflix",
-                    planType = "Premium",
-                    price = "19.99",
-                    currency = "USD",
-                    dueDate = "in 3 days",
-                    icon = Icons.Default.Movie,
-                    backgroundColor = Color(0xFFE50914),
-                    billingCycle = "Monthly",
-                ),
-                PayableItemData(
-                    id = "2",
-                    name = "Spotify",
-                    planType = "Family",
-                    price = "14.99",
-                    currency = "USD",
-                    dueDate = "in 5 days",
-                    icon = Icons.Default.MusicNote,
-                    backgroundColor = Color(0xFF1DB954),
-                    billingCycle = "Monthly",
-                ),
-            ),
+            topFiveMostExpensive = SpendingInsightsCalculator.topExpensivePayables(samplePayables),
+            activePayables = samplePayables,
+            historicalSummary = SpendingInsightsCalculator.calculateHistoricalSpend(samplePayables),
             onTimeframeSelected = {},
             onAvgCostTimeframeSelected = {},
             spendingTimeframe = SpendingTimeframe.Monthly,
@@ -342,8 +685,9 @@ private fun InsightsScreenPreview() {
 
 @Composable
 private fun TopFiveCard(
-    topFivePayables: List<PayableItemData>?,
+    topFivePayables: List<RankedPayable>?,
     mainCurrency: String = "EUR",
+    onPayableClick: (PayableItemData) -> Unit = {},
 ) {
     val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
     Column(
@@ -413,13 +757,14 @@ private fun TopFiveCard(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
-                    topFivePayables.forEachIndexed { index, payable ->
-                        key(payable.id) {
+                    topFivePayables.forEachIndexed { index, ranked ->
+                        key(ranked.payable.id) {
                             EnhancedTopFiveItem(
-                                payable = payable,
+                                ranked = ranked,
                                 rank = index + 1,
                                 delayMillis = index * 100,
                                 mainCurrency = mainCurrency,
+                                onClick = { onPayableClick(ranked.payable) },
                             )
                         }
                     }
@@ -431,34 +776,35 @@ private fun TopFiveCard(
 
 @Composable
 private fun EnhancedTopFiveItem(
-    payable: PayableItemData,
+    ranked: RankedPayable,
     rank: Int,
     delayMillis: Int,
     mainCurrency: String,
+    onClick: () -> Unit,
 ) {
+    val payable = ranked.payable
     val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
-    
-    // Animation
+
     val alpha = remember { Animatable(0f) }
     val slideY = remember { Animatable(20f) }
-    
+
     LaunchedEffect(Unit) {
         delay(delayMillis.milliseconds)
         launch { alpha.animateTo(1f, tween(300, easing = LinearOutSlowInEasing)) }
         launch { slideY.animateTo(0f, tween(400, easing = LinearOutSlowInEasing)) }
     }
-    
-    // Rank Color Logic
+
     val rankColor = when (rank) {
-        1 -> Color(0xFFFFD700) // Gold
-        2 -> Color(0xFFC0C0C0) // Silver
-        3 -> Color(0xFFCD7F32) // Bronze
+        1 -> Color(0xFFFFD700)
+        2 -> Color(0xFFC0C0C0)
+        3 -> Color(0xFFCD7F32)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    
+
     val useFrostedGlass = LocalUseFrostedGlassCards.current
     val cardShape = MaterialTheme.shapes.largeIncreased
     Card(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -492,7 +838,6 @@ private fun EnhancedTopFiveItem(
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Rank Badge
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -507,9 +852,10 @@ private fun EnhancedTopFiveItem(
                     color = rankColor,
                 )
             }
-            
+
             Spacer(modifier = Modifier.width(spacing.md))
-            
+
+            val subtitleText = buildTopFiveSubtitle(payable)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = payable.name,
@@ -518,34 +864,130 @@ private fun EnhancedTopFiveItem(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = payable.planType,
+                    text = subtitleText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            
+
+            Spacer(modifier = Modifier.width(spacing.sm))
+
             val platformLocale = LocalLocale.current.platformLocale
-            val displayAmount = payable.convertedPrice ?: (payable.price.toDoubleOrNull() ?: 0.0)
+            val cycleAmount = payable.convertedPrice ?: SpendingInsightsCalculator.parseAmount(payable.price)
             val displayCurrency = if (payable.convertedPrice != null) mainCurrency else payable.currency
-            Text(
-                text = CurrencyFormatter.formatCurrency(displayAmount, displayCurrency, platformLocale),
-                style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
-                color = MaterialTheme.colorScheme.primary,
-            )
+            val basisLabel = when (ranked.costType) {
+                RankedCostType.Annualized -> "/yr"
+                RankedCostType.Remaining -> " remaining"
+                RankedCostType.OneTime -> " one-time"
+            }
+
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = CurrencyFormatter.formatCurrency(ranked.rankedCost, displayCurrency, platformLocale) + basisLabel,
+                    style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (payable.isRecurring && (ranked.costType != RankedCostType.Annualized || !payable.billingCycle.equals("Yearly", ignoreCase = true))) {
+                    val shortCycle = shortCycleLabel(payable.billingCycle)
+                    Text(
+                        text = "${CurrencyFormatter.formatCurrency(cycleAmount, displayCurrency, platformLocale)}/$shortCycle",
+                        style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
+    }
+}
+
+private fun shortCycleLabel(cycle: String): String = when (cycle.trim().lowercase()) {
+    "weekly" -> "wk"
+    "monthly" -> "mo"
+    "quarterly" -> "qtr"
+    "yearly" -> "yr"
+    else -> cycle
+}
+
+private fun buildTopFiveSubtitle(payable: PayableItemData): String {
+    if (!payable.isRecurring) {
+        val desc = payable.rawDescription?.takeIf { it.isNotBlank() }
+        return if (desc != null) "$desc · One-time" else "One-time"
+    }
+    val plan = payable.planType.trim()
+    val cycle = payable.billingCycle.trim()
+    return if (plan.isEmpty() || plan.equals(cycle, ignoreCase = true)) {
+        cycle
+    } else {
+        "$plan · $cycle"
     }
 }
 
 @Composable
 private fun SpendingBreakdownCard(
-    spendingPerCategory: Map<String, Double>?,
+    breakdownMap: Map<String, Double>?,
+    breakdownDimension: BreakdownDimension,
+    onBreakdownDimensionSelected: (BreakdownDimension) -> Unit,
     categories: List<CategoryData>,
+    customPaymentMethods: List<CustomPaymentMethod>,
+    activePayables: List<PayableItemData>,
+    onPayableClick: (PayableItemData) -> Unit,
     onTimeframeSelected: (SpendingTimeframe) -> Unit,
     spendingTimeframe: SpendingTimeframe,
     mainCurrency: String = "EUR",
 ) {
     val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
     var showMenu by remember { mutableStateOf(value = false) }
+    var expandedKey by remember(breakdownDimension, spendingTimeframe) { mutableStateOf<String?>(null) }
+
+    val fallbackColor = MaterialTheme.colorScheme.outline
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+
+    val breakdownItems by remember(
+        breakdownMap,
+        breakdownDimension,
+        categories,
+        customPaymentMethods,
+        fallbackColor,
+        primaryColor,
+        secondaryColor,
+        tertiaryColor,
+    ) {
+        derivedStateOf {
+            if (breakdownMap.isNullOrEmpty()) {
+                emptyList()
+            } else {
+                val sorted = breakdownMap.entries
+                    .filter { it.value > 0.0 }
+                    .sortedByDescending { it.value }
+                val total = sorted.sumOf { it.value }
+                sorted.mapIndexed { index, (rawKey, amount) ->
+                    val (displayName, color) = resolveBreakdownDisplay(
+                        rawKey = rawKey,
+                        index = index,
+                        dimension = breakdownDimension,
+                        categories = categories,
+                        customPaymentMethods = customPaymentMethods,
+                        fallbackColor = fallbackColor,
+                        primaryColor = primaryColor,
+                        secondaryColor = secondaryColor,
+                        tertiaryColor = tertiaryColor,
+                    )
+                    val percentage = if (total > 0.0) ((amount / total) * 100.0).roundToInt() else 0
+                    BreakdownDisplayItem(
+                        key = rawKey,
+                        displayName = displayName,
+                        amount = amount,
+                        color = color,
+                        percentage = percentage,
+                    )
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -557,10 +999,17 @@ private fun SpendingBreakdownCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Spending Breakdown",
-                style = LocalDashboardTheme.current.sectionHeaderTextStyle,
-            )
+            Column {
+                Text(
+                    text = "Spending Breakdown",
+                    style = LocalDashboardTheme.current.sectionHeaderTextStyle,
+                )
+                Text(
+                    text = "${spendingTimeframe.name} · By ${breakdownDimension.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Box {
                 AppIconButton(
                     onClick = { showMenu = true },
@@ -570,10 +1019,7 @@ private fun SpendingBreakdownCard(
                 }
                 AppOverflowMenu(
                     expanded = showMenu,
-                    onDismissRequest = {
-                        android.util.Log.d("InsightsDropdown", "onDismissRequest called")
-                        showMenu = false
-                    },
+                    onDismissRequest = { showMenu = false },
                 ) {
                     SpendingTimeframe.entries.forEach { timeframeOption ->
                         AppOverflowMenuItem(
@@ -587,7 +1033,19 @@ private fun SpendingBreakdownCard(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(spacing.sm))
+
+        AppConnectedButtonGroup(
+            options = BreakdownDimension.entries,
+            selectedOption = breakdownDimension,
+            onOptionSelected = onBreakdownDimensionSelected,
+            label = { it.label },
+            showCheckmarkOnSelected = false,
+        )
+
         Spacer(modifier = Modifier.height(spacing.md))
+
         val useFrostedGlass = LocalUseFrostedGlassCards.current
         val breakdownShape = MaterialTheme.shapes.largeIncreased
         Card(
@@ -615,7 +1073,7 @@ private fun SpendingBreakdownCard(
             },
         ) {
             when {
-                spendingPerCategory == null -> {
+                breakdownMap == null -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -626,7 +1084,7 @@ private fun SpendingBreakdownCard(
                         AppLoadingIndicator()
                     }
                 }
-                spendingPerCategory.isEmpty() -> {
+                breakdownItems.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -635,7 +1093,7 @@ private fun SpendingBreakdownCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No spending data available.",
+                            text = "No recurring spending data available.",
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
@@ -647,21 +1105,39 @@ private fun SpendingBreakdownCard(
                             .padding(spacing.card),
                     ) {
                         ColumnChart(
-                            spendingPerCategory = spendingPerCategory,
-                            categories = categories,
+                            items = breakdownItems,
                             spendingTimeframe = spendingTimeframe,
                             mainCurrency = mainCurrency,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(150.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(modifier = Modifier.height(spacing.lg))
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs),
                         ) {
-                            spendingPerCategory.keys.forEach { categoryName ->
-                                val category = categories.find { (name) -> name == categoryName }
-                                if (category != null) {
+                            val platformLocale = LocalLocale.current.platformLocale
+                            breakdownItems.forEach { item ->
+                                val isExpanded = expandedKey == item.key
+                                val matchingPayables = remember(activePayables, breakdownDimension, item.key, isExpanded) {
+                                    if (isExpanded) {
+                                        SpendingInsightsCalculator.payablesMatchingBreakdownKey(
+                                            payables = activePayables,
+                                            dimension = breakdownDimension,
+                                            key = item.key,
+                                        )
+                                    } else {
+                                        emptyList()
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .clickable {
+                                            expandedKey = if (isExpanded) null else item.key
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -670,26 +1146,87 @@ private fun SpendingBreakdownCard(
                                             modifier = Modifier
                                                 .size(12.dp)
                                                 .background(
-                                                    category.color,
+                                                    item.color,
                                                     shape = MaterialTheme.shapes.extraSmall,
                                                 ),
                                         )
                                         Spacer(modifier = Modifier.width(spacing.sm))
                                         Text(
-                                            text = category.name,
+                                            text = item.displayName,
                                             style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        val platformLocale = LocalLocale.current.platformLocale
+                                        Spacer(modifier = Modifier.width(spacing.sm))
                                         Text(
-                                            text = CurrencyFormatter.formatCurrency(
-                                                amount = spendingPerCategory[categoryName] ?: 0.0,
-                                                currencyCode = mainCurrency,
-                                                locale = platformLocale,
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = "${CurrencyFormatter.formatCurrency(item.amount, mainCurrency, platformLocale)} (${item.percentage}%)",
+                                            style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
                                             fontWeight = FontWeight.Medium,
                                         )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = if (isExpanded) "Collapse" else "Expand",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = isExpanded && matchingPayables.isNotEmpty(),
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 20.dp, top = 6.dp, end = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            matchingPayables.forEach { payable ->
+                                                val pAmount = payable.convertedPrice ?: SpendingInsightsCalculator.parseAmount(payable.price)
+                                                val scaledAmount = SpendingInsightsCalculator.scaleAmountForTimeframe(
+                                                    amountValue = pAmount,
+                                                    billingCycle = payable.billingCycle,
+                                                    timeframe = spendingTimeframe,
+                                                    isRecurring = payable.isRecurring,
+                                                )
+                                                val displayCurrency = if (payable.convertedPrice != null) mainCurrency else payable.currency
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(MaterialTheme.shapes.small)
+                                                        .clickable { onPayableClick(payable) }
+                                                        .padding(vertical = 4.dp, horizontal = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = payable.name,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Text(
+                                                        text = CurrencyFormatter.formatCurrency(
+                                                            amount = if (payable.convertedPrice != null) scaledAmount else pAmount,
+                                                            currencyCode = displayCurrency,
+                                                            locale = platformLocale,
+                                                        ),
+                                                        style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(14.dp),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -699,50 +1236,86 @@ private fun SpendingBreakdownCard(
             }
         }
     }
-    
-    // Handle back button when menu is open (highest priority)
+
     BackHandler(enabled = showMenu) {
-        android.util.Log.d("InsightsBackHandler", "Closing menu")
         showMenu = false
+    }
+}
+
+private fun resolveBreakdownDisplay(
+    rawKey: String,
+    index: Int,
+    dimension: BreakdownDimension,
+    categories: List<CategoryData>,
+    customPaymentMethods: List<CustomPaymentMethod>,
+    fallbackColor: Color,
+    primaryColor: Color,
+    secondaryColor: Color,
+    tertiaryColor: Color,
+): Pair<String, Color> = when (dimension) {
+    BreakdownDimension.Category -> {
+        val matched = categories.find { it.name == rawKey }
+        val label = when {
+            matched != null -> matched.name
+            rawKey == "Not set" -> "Uncategorized"
+            else -> rawKey
+        }
+        label to (matched?.color ?: fallbackColor)
+    }
+    BreakdownDimension.PaymentMethod -> {
+        if (rawKey == "Not set") {
+            "Unassigned" to fallbackColor
+        } else {
+            val matched = customPaymentMethods.find { it.name == rawKey }
+            val color = matched?.let { storedColorToComposeColor(it.colorValue) }
+                ?: fallbackPalette[index % fallbackPalette.size]
+            rawKey to color
+        }
+    }
+    BreakdownDimension.BillingCycle -> {
+        val color = when (rawKey) {
+            "Monthly" -> primaryColor
+            "Yearly" -> secondaryColor
+            "Quarterly" -> tertiaryColor
+            "Weekly" -> fallbackPalette[0]
+            else -> fallbackPalette[index % fallbackPalette.size]
+        }
+        rawKey to color
     }
 }
 
 @Composable
 private fun ColumnChart(
-    spendingPerCategory: Map<String, Double>,
-    categories: List<CategoryData>,
+    items: List<BreakdownDisplayItem>,
     spendingTimeframe: SpendingTimeframe,
     modifier: Modifier = Modifier,
     mainCurrency: String = "EUR",
 ) {
     val platformLocale = LocalLocale.current.platformLocale
-    val maxSpending = spendingPerCategory.values.maxOrNull() ?: 0.0
+    val maxSpending = items.maxOfOrNull { it.amount } ?: 0.0
     val yAxisLabelCount = 5
+    val showDecimals = (maxSpending > 0.0) && (maxSpending < 10.0)
     val yAxisLabels = List(yAxisLabelCount) { i ->
         val value = maxSpending * (i.toFloat() / (yAxisLabelCount - 1))
         CurrencyFormatter.formatCurrency(
             amount = value,
             currencyCode = mainCurrency,
             locale = platformLocale,
-            showDecimals = false,
+            showDecimals = showDecimals,
         )
     }
 
-    val animatables = spendingPerCategory.keys.associateWith {
-        remember(it) { Animatable(0f) }
+    val itemKeys = remember(items) { items.map { it.key } }
+    val animatables: Map<String, Animatable<Float, AnimationVector1D>> = remember(itemKeys) {
+        itemKeys.associateWith { Animatable(0f) }
     }
 
-    LaunchedEffect(spendingTimeframe, spendingPerCategory) {
-        // Reset all animations to 0 first
-        animatables.values.forEach { animatable ->
-            animatable.snapTo(0f)
-        }
-        
-        // Then animate to target values
-        spendingPerCategory.forEach { (categoryName, spending) ->
-            val proportion = if (maxSpending > 0) (spending / maxSpending).toFloat() else 0f
+    LaunchedEffect(spendingTimeframe, items) {
+        animatables.values.forEach { it.snapTo(0f) }
+        items.forEach { item ->
+            val proportion = if (maxSpending > 0.0) (item.amount / maxSpending).toFloat() else 0f
             launch {
-                animatables[categoryName]?.animateTo(
+                animatables[item.key]?.animateTo(
                     targetValue = proportion,
                     animationSpec = tween(durationMillis = 800),
                 )
@@ -750,28 +1323,58 @@ private fun ColumnChart(
         }
     }
 
-    Row(modifier = modifier.fillMaxWidth()) {
-        YAxis(
-            labels = yAxisLabels,
-            modifier = Modifier.padding(end = 8.dp),
-        )
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val barCount = spendingPerCategory.size
-            val barWidth = size.width / (barCount * 1.5f)
-            val spacing = barWidth / 2
+    var yAxisWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
 
-            spendingPerCategory.keys.forEachIndexed { index, categoryName ->
-                val category = categories.find { (name) -> name == categoryName }
-                if (category != null) {
-                    val barHeight = size.height * (animatables[categoryName]?.value ?: 0f)
-                    val x = (index * (barWidth + spacing)) + (spacing / 2)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp),
+        ) {
+            YAxis(
+                labels = yAxisLabels,
+                modifier = Modifier
+                    .onSizeChanged { yAxisWidthPx = it.width }
+                    .padding(end = 8.dp),
+            )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val barCount = items.size.coerceAtLeast(1)
+                val slotWidth = size.width / barCount
+                val barWidth = (slotWidth * 0.58f).coerceAtMost(44.dp.toPx())
+
+                items.forEachIndexed { index, item ->
+                    val barHeight = size.height * (animatables[item.key]?.value ?: 0f)
+                    val x = (index * slotWidth) + ((slotWidth - barWidth) / 2f)
                     drawRoundRect(
-                        color = category.color,
-                        topLeft = androidx.compose.ui.geometry.Offset(x, size.height - barHeight),
-                        size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(x = 12f, y = 12f),
+                        color = item.color,
+                        topLeft = Offset(x, size.height - barHeight),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(x = 12f, y = 12f),
                     )
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = with(density) { yAxisWidthPx.toDp() }),
+        ) {
+            items.forEach { item ->
+                Text(
+                    text = item.displayName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 2.dp),
+                )
             }
         }
     }
@@ -789,7 +1392,11 @@ private fun YAxis(
         horizontalAlignment = Alignment.End,
     ) {
         labels.reversed().forEach { label ->
-            Text(text = label, style = style)
+            Text(
+                text = label,
+                style = style.withTabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -820,23 +1427,15 @@ private fun SummaryCard(
 
 @Composable
 private fun SpendingForecastCard(
-    payables: List<PayableItemData>,
+    payables: List<PayableItemData>?,
     mainCurrency: String,
 ) {
     val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
-    
-    // Calculate forecasts
-    val monthlyTotal = remember(payables) {
-        var total = 0.0
-        for (payable in payables) {
-            total += monthlyEquivalentCost(payable)
-        }
-        total
-    }
+    val platformLocale = LocalLocale.current.platformLocale
 
-    val forecast3m = monthlyTotal * 3
-    val forecast6m = monthlyTotal * 6
-    val forecast1y = monthlyTotal * 12
+    val forecast = remember(payables) {
+        payables?.let { SpendingInsightsCalculator.calculateSpendingForecast(it) }
+    }
 
     Column(
         modifier = Modifier
@@ -879,50 +1478,210 @@ private fun SpendingForecastCard(
                     .fillMaxWidth()
                     .padding(spacing.card),
             ) {
-                if (payables.isEmpty()) {
+                when {
+                    payables == null || forecast == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppLoadingIndicator()
+                        }
+                    }
+                    payables.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "No active payables to forecast.",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                    else -> {
+                        val today = remember { LocalDate.now() }
+                        val thisMonthLabel = remember(today, platformLocale) {
+                            "Rest of ${today.month.getDisplayName(JavaTextStyle.SHORT, platformLocale)}"
+                        }
+                        val nextMonthLabel = remember(today, platformLocale) {
+                            today.plusMonths(1).month.getDisplayName(JavaTextStyle.FULL, platformLocale)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        ) {
+                            CashFlowCalloutTile(
+                                label = thisMonthLabel,
+                                amount = forecast.dueRemainingThisMonth,
+                                mainCurrency = mainCurrency,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CashFlowCalloutTile(
+                                label = nextMonthLabel,
+                                amount = forecast.dueNextMonth,
+                                mainCurrency = mainCurrency,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(spacing.lg))
+
+                        ForecastBarChart(
+                            value1 = forecast.forecast3Months,
+                            value2 = forecast.forecast6Months,
+                            value3 = forecast.forecast1Year,
+                        )
+
+                        Spacer(modifier = Modifier.height(spacing.lg))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                            ForecastPeriodItem(
+                                label = "Next 3 Months",
+                                amount = forecast.forecast3Months,
+                                mainCurrency = mainCurrency,
+                                trend = forecast.trend3Months,
+                                color = MaterialTheme.colorScheme.tertiary,
+                            )
+                            ForecastPeriodItem(
+                                label = "Next 6 Months",
+                                amount = forecast.forecast6Months,
+                                mainCurrency = mainCurrency,
+                                trend = forecast.trend6Months,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                            ForecastPeriodItem(
+                                label = "Next 1 Year",
+                                amount = forecast.forecast1Year,
+                                mainCurrency = mainCurrency,
+                                trend = forecast.trend1Year,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        if (forecast.monthlyTimeline.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(spacing.lg))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Spacer(modifier = Modifier.height(spacing.md))
+                            MonthlyCashFlowTimeline(
+                                timeline = forecast.monthlyTimeline,
+                                mainCurrency = mainCurrency,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CashFlowCalloutTile(
+    label: String,
+    amount: Double,
+    mainCurrency: String,
+    modifier: Modifier = Modifier,
+) {
+    val platformLocale = LocalLocale.current.platformLocale
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = CurrencyFormatter.formatCurrency(amount, mainCurrency, platformLocale),
+                style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthlyCashFlowTimeline(
+    timeline: List<MonthlyCashFlowPoint>,
+    mainCurrency: String,
+) {
+    val platformLocale = LocalLocale.current.platformLocale
+    val maxAmount = timeline.maxOfOrNull { it.amount } ?: 0.0
+    val peakPoint = remember(timeline) { timeline.maxByOrNull { it.amount } }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val mutedColor = primaryColor.copy(alpha = 0.4f)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "12-Month Cash Flow",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            if ((peakPoint != null) && (peakPoint.amount > 0.0)) {
+                val peakMonth = peakPoint.month.month.getDisplayName(JavaTextStyle.SHORT, platformLocale)
+                Text(
+                    text = "Peak: $peakMonth (${CurrencyFormatter.formatCurrency(peakPoint.amount, mainCurrency, platformLocale)})",
+                    style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            timeline.forEach { point ->
+                val isPeak = (peakPoint != null) && (point.month == peakPoint.month) && (point.amount > 0.0)
+                val fraction = if (maxAmount > 0.0) (point.amount / maxAmount).toFloat().coerceIn(0.06f, 1f) else 0.06f
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(150.dp),
-                        contentAlignment = Alignment.Center,
+                            .weight(1f),
+                        contentAlignment = Alignment.BottomCenter,
                     ) {
-                        Text(
-                            text = "No active subscriptions to forecast.",
-                            style = MaterialTheme.typography.bodyLarge,
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.72f)
+                                .fillMaxHeight(fraction)
+                                .background(
+                                    color = if (isPeak) primaryColor else mutedColor,
+                                    shape = MaterialTheme.shapes.extraSmall,
+                                ),
                         )
                     }
-                } else {
-                    ForecastBarChart(
-                        value1 = forecast3m,
-                        value2 = forecast6m,
-                        value3 = forecast1y,
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = point.month.month.getDisplayName(JavaTextStyle.NARROW, platformLocale),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPeak) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
                     )
-                    
-                    Spacer(modifier = Modifier.height(spacing.lg))
-                    
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                        ForecastPeriodItem(
-                            label = "Next 3 Months",
-                            amount = forecast3m,
-                            mainCurrency = mainCurrency,
-                            trend = "Stable",
-                            color = MaterialTheme.colorScheme.tertiary,
-                        )
-                        ForecastPeriodItem(
-                            label = "Next 6 Months",
-                            amount = forecast6m,
-                            mainCurrency = mainCurrency,
-                            trend = "Stable",
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                        ForecastPeriodItem(
-                            label = "Next 1 Year",
-                            amount = forecast1y,
-                            mainCurrency = mainCurrency,
-                            trend = "Stable",
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
                 }
             }
         }
@@ -935,15 +1694,15 @@ private fun ForecastBarChart(
     value2: Double,
     value3: Double,
 ) {
-    val maxValue = value3.coerceAtLeast(1.0)
+    val maxValue = maxOf(value1, value2, value3, 1.0)
     val anim1 = remember { Animatable(0f) }
     val anim2 = remember { Animatable(0f) }
     val anim3 = remember { Animatable(0f) }
 
     LaunchedEffect(value1, value2, value3) {
-        anim1.animateTo((value1 / maxValue).toFloat(), tween(800, delayMillis = 0))
-        anim2.animateTo((value2 / maxValue).toFloat(), tween(800, delayMillis = 200))
-        anim3.animateTo((value3 / maxValue).toFloat(), tween(800, delayMillis = 400))
+        launch { anim1.animateTo((value1 / maxValue).toFloat(), tween(700, delayMillis = 0)) }
+        launch { anim2.animateTo((value2 / maxValue).toFloat(), tween(700, delayMillis = 150)) }
+        launch { anim3.animateTo((value3 / maxValue).toFloat(), tween(700, delayMillis = 300)) }
     }
 
     Column(
@@ -986,7 +1745,7 @@ private fun ForecastBar(
             modifier = Modifier.width(28.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        
+
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1019,7 +1778,7 @@ private fun ForecastPeriodItem(
     label: String,
     amount: Double,
     mainCurrency: String,
-    trend: String,
+    trend: ForecastTrend,
     color: Color,
 ) {
     val platformLocale = LocalLocale.current.platformLocale
@@ -1033,28 +1792,28 @@ private fun ForecastPeriodItem(
                 .background(color, MaterialTheme.shapes.extraSmall),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        
+
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        
-        val icon = when (trend) {
-            "Up" -> Icons.AutoMirrored.Filled.TrendingUp
-            "Down" -> Icons.AutoMirrored.Filled.TrendingDown
-            else -> Icons.AutoMirrored.Filled.TrendingFlat
+
+        val (icon, tint) = when (trend) {
+            ForecastTrend.Up -> Icons.AutoMirrored.Filled.TrendingUp to MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+            ForecastTrend.Down -> Icons.AutoMirrored.Filled.TrendingDown to MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+            ForecastTrend.Stable -> Icons.AutoMirrored.Filled.TrendingFlat to MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         }
-        
+
         Icon(
             imageVector = icon,
-            contentDescription = null,
+            contentDescription = trend.name,
             modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            tint = tint,
         )
-        
+
         Spacer(modifier = Modifier.width(8.dp))
-        
+
         Text(
             text = CurrencyFormatter.formatCurrency(amount, mainCurrency, platformLocale),
             style = MaterialTheme.typography.bodyMediumEmphasized.withTabularNumbers(),
@@ -1062,13 +1821,328 @@ private fun ForecastPeriodItem(
     }
 }
 
-private fun monthlyEquivalentCost(payable: PayableItemData): Double {
-    val amount = payable.convertedPrice ?: (payable.price.toDoubleOrNull() ?: 0.0)
-    return when (payable.billingCycle) {
-        "Weekly" -> amount * 4.345
-        "Monthly" -> amount
-        "Quarterly" -> amount / 3
-        "Yearly" -> amount / 12
-        else -> amount
+@Composable
+private fun SpendingHistoryCard(
+    summary: HistoricalSpendSummary,
+    recentPriceChanges: List<PriceChangeInsight>,
+    mainCurrency: String,
+    onPayableClick: (PayableItemData) -> Unit,
+) {
+    val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
+    val platformLocale = LocalLocale.current.platformLocale
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
+    val shape = MaterialTheme.shapes.largeIncreased
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = spacing.section),
+    ) {
+        AppSectionHeader(
+            text = "Spending History",
+            bottomPadding = spacing.md,
+        )
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (useFrostedGlass) {
+                        Modifier.frostedGlassCard(shape = shape)
+                    } else {
+                        Modifier
+                    },
+                ),
+            shape = shape,
+            colors = CardDefaults.cardColors(
+                containerColor = if (useFrostedGlass) {
+                    Color.Transparent
+                } else {
+                    LocalDashboardTheme.current.cardContainerColor
+                },
+            ),
+            elevation = if (useFrostedGlass) {
+                zeroCardElevation()
+            } else {
+                CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(spacing.card),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    HistoryMetricTile(
+                        label = "This Month",
+                        amount = summary.paidThisMonth,
+                        mainCurrency = mainCurrency,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HistoryMetricTile(
+                        label = "Year-to-Date",
+                        amount = summary.paidYearToDate,
+                        mainCurrency = mainCurrency,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HistoryMetricTile(
+                        label = "All Time",
+                        amount = summary.paidAllTime,
+                        mainCurrency = mainCurrency,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(spacing.sm))
+
+                Text(
+                    text = "Across ${summary.totalPaymentsCount} recorded payment${if (summary.totalPaymentsCount == 1) "" else "s"} (incl. paused & finished)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (recentPriceChanges.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(spacing.md))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(spacing.md))
+
+                    Text(
+                        text = "Recent Price Changes",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(modifier = Modifier.height(spacing.sm))
+
+                    val dateFmt = remember(platformLocale) {
+                        DateTimeFormatter.ofPattern("MMM d, yyyy", platformLocale)
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                        recentPriceChanges.forEach { change ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable { onPayableClick(change.payable) }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = change.payable.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val prevText = CurrencyFormatter.formatCurrency(change.previousAmount, change.previousCurrency, platformLocale)
+                                    val newText = CurrencyFormatter.formatCurrency(change.newAmount, change.newCurrency, platformLocale)
+                                    Text(
+                                        text = "$prevText -> $newText · ${change.effectiveDate.format(dateFmt)}",
+                                        style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                change.deltaInMainCurrency?.let { delta ->
+                                    val sign = if (delta >= 0.0) "+" else "-"
+                                    val deltaColor = if (delta >= 0.0) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                    val formattedDelta = CurrencyFormatter.formatCurrency(abs(delta), mainCurrency, platformLocale)
+                                    Text(
+                                        text = "$sign$formattedDelta/${shortCycleLabel(change.billingCycle)}",
+                                        style = MaterialTheme.typography.labelMedium.withTabularNumbers(),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = deltaColor,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryMetricTile(
+    label: String,
+    amount: Double,
+    mainCurrency: String,
+    modifier: Modifier = Modifier,
+) {
+    val platformLocale = LocalLocale.current.platformLocale
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = CurrencyFormatter.formatCurrency(amount, mainCurrency, platformLocale),
+                style = MaterialTheme.typography.titleSmall.withTabularNumbers(),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PausedAndExpiringCard(
+    summary: PausedAndExpiringSummary,
+    mainCurrency: String,
+    onPayableClick: (PayableItemData) -> Unit,
+) {
+    val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
+    val platformLocale = LocalLocale.current.platformLocale
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
+    val shape = MaterialTheme.shapes.largeIncreased
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = spacing.section),
+    ) {
+        AppSectionHeader(
+            text = "Savings & Expiring Soon",
+            bottomPadding = spacing.md,
+        )
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (useFrostedGlass) {
+                        Modifier.frostedGlassCard(shape = shape)
+                    } else {
+                        Modifier
+                    },
+                ),
+            shape = shape,
+            colors = CardDefaults.cardColors(
+                containerColor = if (useFrostedGlass) {
+                    Color.Transparent
+                } else {
+                    LocalDashboardTheme.current.cardContainerColor
+                },
+            ),
+            elevation = if (useFrostedGlass) {
+                zeroCardElevation()
+            } else {
+                CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(spacing.card),
+                verticalArrangement = Arrangement.spacedBy(spacing.md),
+            ) {
+                if (summary.pausedCount > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PauseCircleOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(spacing.sm))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Saved by Pausing (${summary.pausedCount})",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            val monthlyText = CurrencyFormatter.formatCurrency(summary.monthlySavedFromPaused, mainCurrency, platformLocale)
+                            val yearlyText = CurrencyFormatter.formatCurrency(summary.yearlySavedFromPaused, mainCurrency, platformLocale)
+                            Text(
+                                text = "$monthlyText/mo ($yearlyText/yr)",
+                                style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+
+                if ((summary.pausedCount > 0) && summary.expiringSoon.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                }
+
+                if (summary.expiringSoon.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(spacing.xs))
+                            Text(
+                                text = "Ending Within 90 Days",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        summary.expiringSoon.forEach { expiring ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable { onPayableClick(expiring.payable) }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = expiring.payable.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val daysLabel = when (expiring.daysRemaining) {
+                                        0L -> "Ends today"
+                                        1L -> "Ends tomorrow"
+                                        else -> "Ends in ${expiring.daysRemaining} days"
+                                    }
+                                    Text(
+                                        text = daysLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (expiring.monthlyDropOff > 0.0) {
+                                    Text(
+                                        text = "-${CurrencyFormatter.formatCurrency(expiring.monthlyDropOff, mainCurrency, platformLocale)}/mo",
+                                        style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -437,6 +437,7 @@ class PayableRepository(
                 .mapValues { (_, categoryPayables) ->
                     categoryPayables.sumOf { payable -> scalePayableForTimeframe(payable, timeframe) }
                 }
+                .filterValues { it > 0.0 }
         }
     }
 
@@ -448,7 +449,12 @@ class PayableRepository(
         return getActivePayables().map { payables ->
             payables.sumOf { payable ->
                 val convertedAmount = convertPayableAmount(payable, mainCurrency, exchangeRatesByCode)
-                scaleAmountForTimeframe(convertedAmount, payable.billingCycle, timeframe)
+                SpendingInsightsCalculator.scaleAmountForTimeframe(
+                    amountValue = convertedAmount,
+                    billingCycle = payable.billingCycle,
+                    timeframe = timeframe,
+                    isRecurring = payable.isRecurring,
+                )
             }
         }
     }
@@ -463,9 +469,15 @@ class PayableRepository(
                 .mapValues { (_, categoryPayables) ->
                     categoryPayables.sumOf { payable ->
                         val convertedAmount = convertPayableAmount(payable, mainCurrency, exchangeRatesByCode)
-                        scaleAmountForTimeframe(convertedAmount, payable.billingCycle, timeframe)
+                        SpendingInsightsCalculator.scaleAmountForTimeframe(
+                            amountValue = convertedAmount,
+                            billingCycle = payable.billingCycle,
+                            timeframe = timeframe,
+                            isRecurring = payable.isRecurring,
+                        )
                     }
                 }
+                .filterValues { it > 0.0 }
         }
     }
 
@@ -473,8 +485,13 @@ class PayableRepository(
         payable: Payable,
         timeframe: SpendingTimeframe,
     ): Double {
-        val amountValue = payable.amount.toDoubleOrNull() ?: 0.0
-        return scaleAmountForTimeframe(amountValue, payable.billingCycle, timeframe)
+        val amountValue = SpendingInsightsCalculator.parseAmount(payable.amount)
+        return SpendingInsightsCalculator.scaleAmountForTimeframe(
+            amountValue = amountValue,
+            billingCycle = payable.billingCycle,
+            timeframe = timeframe,
+            isRecurring = payable.isRecurring,
+        )
     }
 
     private fun convertPayableAmount(
@@ -482,7 +499,7 @@ class PayableRepository(
         mainCurrency: String,
         exchangeRatesByCode: Map<String, ExchangeRate>,
     ): Double {
-        val originalAmount = payable.amount.toDoubleOrNull() ?: 0.0
+        val originalAmount = SpendingInsightsCalculator.parseAmount(payable.amount)
         if (payable.currency == mainCurrency) return originalAmount
 
         val live = Payable.resolveCurrencyConversion(
@@ -496,26 +513,6 @@ class PayableRepository(
             (payable.savedMainCurrency == mainCurrency) && (payable.savedConvertedPrice != null) ->
                 payable.savedConvertedPrice
             else -> originalAmount
-        }
-    }
-
-    private fun scaleAmountForTimeframe(
-        amountValue: Double,
-        billingCycle: String,
-        timeframe: SpendingTimeframe,
-    ): Double {
-        val dailyAmount = when (billingCycle) {
-            "Weekly" -> amountValue / 7
-            "Monthly" -> amountValue / 30.4375
-            "Quarterly" -> amountValue / 91.3125
-            "Yearly" -> amountValue / 365.25
-            else -> amountValue
-        }
-        return when (timeframe) {
-            SpendingTimeframe.Daily -> dailyAmount
-            SpendingTimeframe.Weekly -> dailyAmount * 7
-            SpendingTimeframe.Monthly -> dailyAmount * 30.4375
-            SpendingTimeframe.Yearly -> dailyAmount * 365.25
         }
     }
 }

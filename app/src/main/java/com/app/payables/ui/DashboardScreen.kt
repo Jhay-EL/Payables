@@ -59,6 +59,7 @@ import androidx.core.content.edit
 import com.app.payables.PayablesApplication
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
+import com.app.payables.data.SpendingInsightsCalculator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.app.payables.util.CurrencyFormatter
@@ -274,6 +275,10 @@ fun DashboardScreen(
     // Derived: Active Payables (Not paused, Not finished)
     val activePayablesUI by remember { 
         derivedStateOf { allPayablesData.filter(::isActivePayable) }
+    }
+
+    val dashboardInsightsSummary by remember {
+        derivedStateOf { SpendingInsightsCalculator.summarizeForDashboard(activePayablesUI) }
     }
     
     // Derived: Paused Payables
@@ -610,6 +615,10 @@ fun DashboardScreen(
                                 item(key = "insights_preview", contentType = "insights_preview") {
                                     InsightsPreviewCard(
                                         onClick = onOpenInsights,
+                                        monthlyTotal = dashboardInsightsSummary.monthlyTotal,
+                                        mainCurrency = mainCurrency,
+                                        topCategoryName = dashboardInsightsSummary.topCategoryName,
+                                        activeCount = dashboardInsightsSummary.activeRecurringCount,
                                     )
                                 }
                             }
@@ -1973,9 +1982,14 @@ private fun DashboardScreenContent() {
 @Composable
 fun InsightsPreviewCard(
     onClick: () -> Unit,
+    monthlyTotal: Double? = null,
+    mainCurrency: String = "EUR",
+    topCategoryName: String? = null,
+    activeCount: Int = 0,
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
+    val platformLocale = LocalLocale.current.platformLocale
 
     Column(
         modifier = Modifier
@@ -2005,6 +2019,7 @@ fun InsightsPreviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.md),
                 ) {
@@ -2018,18 +2033,40 @@ fun InsightsPreviewCard(
                             modifier = Modifier.size(iconSizes.sm),
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Spending Insights",
                             style = MaterialTheme.typography.titleMediumEmphasized,
                         )
+                        val subtitle = if ((monthlyTotal != null) && (activeCount > 0)) {
+                            val formattedMonthly = CurrencyFormatter.formatCurrency(
+                                amount = monthlyTotal,
+                                currencyCode = mainCurrency,
+                                locale = platformLocale,
+                            )
+                            val topLabel = when (topCategoryName) {
+                                null -> null
+                                "Not set" -> "Uncategorized"
+                                else -> topCategoryName
+                            }
+                            if (topLabel != null) {
+                                "$formattedMonthly/mo · Top: $topLabel"
+                            } else {
+                                "$formattedMonthly/mo · $activeCount active"
+                            }
+                        } else {
+                            "Tap to view a breakdown of your spending"
+                        }
                         Text(
-                            text = "Tap to view a breakdown of your spending",
+                            text = subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(spacing.sm))
                 Icon(
                     Icons.Default.ChevronRight,
                     contentDescription = "View Insights",
