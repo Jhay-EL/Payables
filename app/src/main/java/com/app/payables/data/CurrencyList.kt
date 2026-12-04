@@ -3,7 +3,7 @@ package com.app.payables.data
 data class Currency(
     val code: String,
     val name: String,
-    val symbol: String
+    val symbol: String,
 )
 
 object CurrencyList {
@@ -46,22 +46,22 @@ object CurrencyList {
         Currency("ISK", "Icelandic Króna", "kr"),
     )
 
-    val supportedCodes: Set<String> = all.map { it.code }.toSet()
+    val supportedCodes: Set<String> = all.asSequence().map { (code) -> code }.toSet()
 
     fun isSupported(code: String): Boolean = code.trim().uppercase() in supportedCodes
 
     fun findByCode(code: String): Currency? {
         val normalized = code.trim().uppercase()
-        return all.firstOrNull { it.code == normalized }
+        return all.firstOrNull { (code) -> code == normalized }
     }
 
     fun search(query: String): List<Currency> {
         if (query.isBlank()) return all
         val q = query.trim().lowercase()
-        return all.filter { c ->
-            c.code.lowercase().contains(q) ||
-            c.name.lowercase().contains(q) ||
-            c.symbol.lowercase().contains(q)
+        return all.filter { (code, name, symbol) ->
+            code.lowercase().contains(q) ||
+                name.lowercase().contains(q) ||
+                symbol.lowercase().contains(q)
         }
     }
 }

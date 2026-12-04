@@ -35,7 +35,7 @@ sealed class CurrencyFetchResult {
  */
 class CurrencyApiService internal constructor(
     private val baseUrl: String,
-    private val defaultFallbackKey: String
+    private val defaultFallbackKey: String,
 ) {
     constructor() : this(BASE_URL, BuildConfig.FREECURRENCY_API_KEY)
 
@@ -54,10 +54,12 @@ class CurrencyApiService internal constructor(
             socketTimeoutMillis = 8_000
         }
         install(ContentNegotiation) {
-            json(Json {
-                ignoreUnknownKeys = true
-                isLenient = true
-            })
+            json(
+                Json {
+                    ignoreUnknownKeys = true
+                    isLenient = true
+                },
+            )
         }
     }
 
@@ -67,7 +69,7 @@ class CurrencyApiService internal constructor(
      */
     suspend fun fetchLatestRatesResult(
         baseCurrency: String,
-        apiKey: String? = null
+        apiKey: String? = null,
     ): CurrencyFetchResult {
         val effectiveKey = sanitizeApiKey(apiKey).ifEmpty { sanitizeApiKey(defaultFallbackKey) }
         if (effectiveKey.isEmpty()) {
@@ -83,7 +85,7 @@ class CurrencyApiService internal constructor(
      */
     suspend fun validateApiKey(
         apiKey: String,
-        baseCurrency: String = "EUR"
+        baseCurrency: String = "EUR",
     ): CurrencyFetchResult {
         val sanitized = sanitizeApiKey(apiKey)
         if (sanitized.isEmpty()) {
@@ -99,7 +101,7 @@ class CurrencyApiService internal constructor(
 
     private suspend fun requestRates(
         baseCurrency: String,
-        key: String
+        key: String,
     ): CurrencyFetchResult {
         val normalizedBase = baseCurrency.trim().uppercase()
         if (!CurrencyList.isSupported(normalizedBase)) {
@@ -152,16 +154,6 @@ class CurrencyApiService internal constructor(
     }
 
     /**
-     * Fetch latest exchange rates from the API.
-     *
-     * @param baseCurrency The base currency to get rates relative to (e.g., "EUR")
-     * @return ExchangeRateApiResponse containing all rates, or null on error
-     */
-    suspend fun fetchLatestRates(baseCurrency: String, apiKey: String? = null): ExchangeRateApiResponse? {
-        return (fetchLatestRatesResult(baseCurrency, apiKey) as? CurrencyFetchResult.Success)?.response
-    }
-
-    /**
      * Close the HTTP client when no longer needed.
      */
     fun close() {
@@ -189,11 +181,11 @@ class CurrencyApiService internal constructor(
 @Serializable
 data class ExchangeRateApiResponse(
     val meta: ExchangeRateMeta? = null,
-    val data: Map<String, Double> = emptyMap()
+    val data: Map<String, Double> = emptyMap(),
 )
 
 @Serializable
 data class ExchangeRateMeta(
     @SerialName("last_updated_at")
-    val lastUpdatedAt: String? = null
+    val lastUpdatedAt: String? = null,
 )

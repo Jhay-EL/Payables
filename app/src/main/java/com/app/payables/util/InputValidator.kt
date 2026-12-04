@@ -6,7 +6,7 @@ import android.util.Patterns
 
 data class ValidationResult(
     val successful: Boolean,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
 )
 
 object InputValidator {
@@ -15,7 +15,7 @@ object InputValidator {
         if (title.isBlank()) {
             return ValidationResult(
                 successful = false,
-                errorMessage = "Title cannot be empty"
+                errorMessage = "Title cannot be empty",
             )
         }
         return ValidationResult(successful = true)
@@ -25,17 +25,17 @@ object InputValidator {
         if (amount.isBlank()) {
             return ValidationResult(
                 successful = false,
-                errorMessage = "Amount cannot be empty"
+                errorMessage = "Amount cannot be empty",
             )
         }
-        val doubleAmount = amount.toDoubleOrNull() ?: return ValidationResult(
+        val doubleAmount = CurrencyFormatter.parseAmount(amount) ?: return ValidationResult(
             successful = false,
-            errorMessage = "Invalid amount format"
+            errorMessage = "Invalid amount format",
         )
         if (doubleAmount <= 0) {
             return ValidationResult(
                 successful = false,
-                errorMessage = "Amount must be greater than 0"
+                errorMessage = "Amount must be greater than 0",
             )
         }
         return ValidationResult(successful = true)
@@ -51,7 +51,7 @@ object InputValidator {
         if (!Patterns.WEB_URL.matcher(trimmed).matches()) {
             return ValidationResult(
                 successful = false,
-                errorMessage = "Invalid URL format"
+                errorMessage = "Invalid URL format",
             )
         }
         return ValidationResult(successful = true)

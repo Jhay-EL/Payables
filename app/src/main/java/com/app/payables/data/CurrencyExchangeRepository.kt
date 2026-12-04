@@ -23,16 +23,16 @@ import kotlinx.coroutines.withContext
 class CurrencyExchangeRepository internal constructor(
     private val exchangeRateDao: ExchangeRateDao,
     private val apiService: CurrencyApiService,
-    private val customApiKeyProvider: () -> String
+    private val customApiKeyProvider: () -> String,
 ) {
     constructor(
         exchangeRateDao: ExchangeRateDao,
         apiService: CurrencyApiService,
-        settingsManager: SettingsManager
+        settingsManager: SettingsManager,
     ) : this(
         exchangeRateDao = exchangeRateDao,
         apiService = apiService,
-        customApiKeyProvider = { settingsManager.getCustomFreecurrencyKey() }
+        customApiKeyProvider = { settingsManager.getCustomFreecurrencyKey() },
     )
 
     companion object {
@@ -48,11 +48,11 @@ class CurrencyExchangeRepository internal constructor(
     suspend fun getCachedConversion(
         amount: Double,
         fromCurrency: String,
-        mainCurrency: String
+        mainCurrency: String,
     ): Payable.CurrencyConversion? {
         if (fromCurrency == mainCurrency) return null
         val ratesByCode = withContext(Dispatchers.IO) {
-            exchangeRateDao.getAllRatesList().associateBy { it.currencyCode }
+            exchangeRateDao.getAllRatesList().associateBy { (currencyCode) -> currencyCode }
         }
         return Payable.resolveCurrencyConversion(amount, fromCurrency, mainCurrency, ratesByCode)
     }
@@ -89,7 +89,7 @@ class CurrencyExchangeRepository internal constructor(
     suspend fun convertToMainCurrency(
         amount: Double,
         fromCurrency: String,
-        mainCurrency: String
+        mainCurrency: String,
     ): Double? {
         if (fromCurrency == mainCurrency) {
             return amount
@@ -98,7 +98,7 @@ class CurrencyExchangeRepository internal constructor(
         val rate = getExchangeRate(fromCurrency, mainCurrency)
         return rate?.let {
             // The API returns rates relative to base currency
-            // So if base is EUR and we have USD rate of 1.1, then 1 EUR = 1.1 USD
+            // So if base is EUR, and we have USD rate of 1.1, then 1 EUR = 1.1 USD
             // To convert 100 USD to EUR: 100 / 1.1 = 90.91 EUR
             amount / it
         }
@@ -113,7 +113,7 @@ class CurrencyExchangeRepository internal constructor(
 
         ensureRatesUpdated(mainCurrency)
         val rate = exchangeRateDao.getRate(fromCurrency)
-        return rate?.let { 1.0 / it.rate }
+        return rate?.let { (_, rateValue) -> 1.0 / rateValue }
     }
 
     /**
@@ -133,7 +133,7 @@ class CurrencyExchangeRepository internal constructor(
                             true
                         }
                         // Base currency changed
-                        cachedBaseCurrency != null && cachedBaseCurrency != mainCurrency -> {
+                        (cachedBaseCurrency != null) && (cachedBaseCurrency != mainCurrency) -> {
                             safeLogDebug("Base currency changed from $cachedBaseCurrency to $mainCurrency")
                             true
                         }
@@ -148,11 +148,7 @@ class CurrencyExchangeRepository internal constructor(
                         }
                     }
 
-                    if (needsRefresh) {
-                        performRefreshLocked(mainCurrency) is CurrencyFetchResult.Success
-                    } else {
-                        true
-                    }
+                    !needsRefresh || (performRefreshLocked(mainCurrency) is CurrencyFetchResult.Success)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -194,7 +190,7 @@ class CurrencyExchangeRepository internal constructor(
      */
     suspend fun validateAndRefreshWithKey(
         apiKey: String,
-        mainCurrency: String
+        mainCurrency: String,
     ): CurrencyFetchResult {
         val effectiveBase = if (CurrencyList.isSupported(mainCurrency)) {
             mainCurrency.trim().uppercase()
@@ -204,11 +200,13 @@ class CurrencyExchangeRepository internal constructor(
         return withContext(Dispatchers.IO) {
             refreshMutex.withLock {
                 try {
-                    val result = apiService.validateApiKey(apiKey = apiKey, baseCurrency = effectiveBase)
-                    if (result is CurrencyFetchResult.Success) {
-                        saveRates(effectiveBase, result.response)
+                    when (val result = apiService.validateApiKey(apiKey = apiKey, baseCurrency = effectiveBase)) {
+                        is CurrencyFetchResult.Success -> {
+                            saveRates(effectiveBase, result.response)
+                            result
+                        }
+                        else -> result
                     }
-                    result
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -244,7 +242,7 @@ class CurrencyExchangeRepository internal constructor(
 
     private suspend fun saveRates(
         baseCurrency: String,
-        response: ExchangeRateApiResponse
+        response: ExchangeRateApiResponse,
     ) {
         val timestamp = System.currentTimeMillis()
         val rates = response.data.map { (currencyCode, rate) ->
@@ -252,7 +250,7 @@ class CurrencyExchangeRepository internal constructor(
                 currencyCode = currencyCode,
                 rate = rate,
                 baseCurrency = baseCurrency,
-                lastUpdatedAt = timestamp
+                lastUpdatedAt = timestamp,
             )
         }
         exchangeRateDao.replaceAll(rates)
