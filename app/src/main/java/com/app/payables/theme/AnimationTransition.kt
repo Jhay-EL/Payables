@@ -15,7 +15,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 
 /**
  * Centralized animated page and panel transitions calibrated to Material 3 Expressive
@@ -28,8 +27,6 @@ object AppTransitions {
     const val EXPRESSIVE_DEFAULT_SPATIAL_STIFFNESS = 380f
     const val EXPRESSIVE_FAST_SPATIAL_DAMPING = 0.6f
     const val EXPRESSIVE_FAST_SPATIAL_STIFFNESS = 800f
-    const val EXPRESSIVE_SLOW_SPATIAL_DAMPING = 0.8f
-    const val EXPRESSIVE_SLOW_SPATIAL_STIFFNESS = 200f
     const val EXPRESSIVE_DEFAULT_EFFECTS_DAMPING = 1.0f
     const val EXPRESSIVE_DEFAULT_EFFECTS_STIFFNESS = 1600f
     const val EXPRESSIVE_FAST_EFFECTS_STIFFNESS = 3800f
@@ -94,7 +91,7 @@ object AppTransitions {
     /** Expressive vertical expand + fade enter transition for inline search/filter panels. */
     fun inlinePanelExpandEnter(): EnterTransition =
         expandVertically(
-            animationSpec = spring<IntSize>(
+            animationSpec = spring(
                 dampingRatio = EXPRESSIVE_DEFAULT_SPATIAL_DAMPING,
                 stiffness = EXPRESSIVE_DEFAULT_SPATIAL_STIFFNESS,
             ),
@@ -104,7 +101,7 @@ object AppTransitions {
     /** Expressive vertical shrink + fade exit transition for inline search/filter panels. */
     fun inlinePanelShrinkExit(): ExitTransition =
         shrinkVertically(
-            animationSpec = spring<IntSize>(
+            animationSpec = spring(
                 dampingRatio = EXPRESSIVE_DEFAULT_EFFECTS_DAMPING,
                 stiffness = 600f,
             ),

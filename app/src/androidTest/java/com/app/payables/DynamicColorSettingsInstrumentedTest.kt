@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.app.payables.theme.DarkColors
+import com.app.payables.theme.FrostedGlassConfig
 import com.app.payables.theme.LightColors
 import com.app.payables.theme.expressiveCardContainerColor
 import com.app.payables.theme.resolveAppColorScheme
@@ -204,6 +205,51 @@ class DynamicColorSettingsInstrumentedTest {
             assertTrue(SettingsManager(context).isGradientBackgroundEnabled())
         } finally {
             settings.setGradientBackgroundEnabled(original)
+        }
+    }
+
+    @Test
+    fun settingsManager_persistsFrostedGlassCardsPreferenceAndDefaultAppearancePreferences() {
+        val settings = SettingsManager(context)
+        val originalCards = settings.isFrostedGlassCardsEnabled()
+        val originalDesign = settings.isFrostedGlassDesignEnabled()
+        try {
+            assertEquals("System", SettingsManager.DEFAULT_APP_THEME)
+            assertTrue(SettingsManager.DEFAULT_USE_DYNAMIC_COLOR)
+            assertFalse(SettingsManager.DEFAULT_USE_GRADIENT_BACKGROUND)
+            assertFalse(SettingsManager.DEFAULT_USE_FROSTED_GLASS_DESIGN)
+
+            settings.setFrostedGlassCardsEnabled(false)
+            assertFalse(SettingsManager(context).isFrostedGlassCardsEnabled())
+
+            settings.setFrostedGlassCardsEnabled(true)
+            assertTrue(SettingsManager(context).isFrostedGlassCardsEnabled())
+        } finally {
+            settings.setFrostedGlassCardsEnabled(originalCards)
+            settings.setFrostedGlassConfig(settings.getFrostedGlassConfig().copy(enabled = originalDesign))
+        }
+    }
+
+    @Test
+    fun settingsManager_persistsGranularFrostedGlassConfig() {
+        val settings = SettingsManager(context)
+        val original = settings.getFrostedGlassConfig()
+        try {
+            val custom = FrostedGlassConfig(
+                enabled = true,
+                cards = true,
+                buttons = false,
+                menus = true,
+                sheetsAndDialogs = false,
+            )
+            settings.setFrostedGlassConfig(custom)
+            assertEquals(custom, SettingsManager(context).getFrostedGlassConfig())
+
+            val masterDisabled = custom.copy(enabled = false)
+            settings.setFrostedGlassConfig(masterDisabled)
+            assertEquals(masterDisabled, SettingsManager(context).getFrostedGlassConfig())
+        } finally {
+            settings.setFrostedGlassConfig(original)
         }
     }
 }

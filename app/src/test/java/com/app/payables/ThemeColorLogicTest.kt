@@ -4,20 +4,30 @@ import android.os.Build
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.app.payables.theme.AppColorPaletteMode
 import com.app.payables.theme.AppDimensions
 import com.app.payables.theme.AppGradientPreset
 import com.app.payables.theme.AppShapes
 import com.app.payables.theme.AppTransitions
 import com.app.payables.theme.AppTypography
+import com.app.payables.theme.CustomColorPreset
 import com.app.payables.theme.DarkColors
+import com.app.payables.theme.FrostedGlassConfig
+import com.app.payables.theme.FrostedGlassPalette
+import com.app.payables.theme.FrostedGlassRole
+import com.app.payables.theme.FrostedGradientStops
 import com.app.payables.theme.LightColors
 import com.app.payables.theme.brandPrimary
 import com.app.payables.theme.brandSecondary
 import com.app.payables.theme.brandTertiary
 import com.app.payables.theme.buildDashboardTheme
+import com.app.payables.theme.buildFrostedFallbackColors
+import com.app.payables.theme.computeDashboardTitleSnapTarget
+import com.app.payables.theme.computeDashboardTitleTransition
 import com.app.payables.theme.computeTopBarAlphaFromContentFade
 import com.app.payables.theme.contrastColorsFor
 import com.app.payables.theme.cornerGroupInner
@@ -25,18 +35,24 @@ import com.app.payables.theme.cornerGroupOuter
 import com.app.payables.theme.cornerGroupPressed
 import com.app.payables.theme.cornerSheetTop
 import com.app.payables.theme.defaultPayableHeaderColor
+import com.app.payables.theme.generateCustomColorScheme
+import com.app.payables.theme.lerpFrostedGlassPalette
+import androidx.compose.ui.graphics.luminance
 import com.app.payables.theme.expressiveCardContainerColor
 import com.app.payables.theme.groupedCardShape
+import com.app.payables.theme.resolveEffectiveTitleCollapseRangePx
 import com.app.payables.theme.heroAmountText
 import com.app.payables.theme.isDynamicColorSupported
 import com.app.payables.theme.menuItemText
 import com.app.payables.theme.optionBadgeBackgroundColor
 import com.app.payables.theme.pressedGroupedCardShape
 import com.app.payables.theme.resolveAppGradientPalette
+import com.app.payables.theme.resolveFrostedGlassPalette
 import com.app.payables.theme.resolveStaticColorScheme
 import com.app.payables.theme.shouldUseDynamicColor
 import com.app.payables.theme.topSheetShape
 import com.app.payables.theme.withTabularNumbers
+import com.app.payables.util.SettingsManager
 import com.app.payables.util.isColorBright
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -399,5 +415,326 @@ class ThemeColorLogicTest {
         assertEquals(32.dp, dims.titleDimensions.payablesTitleTopPadding)
         assertEquals(16.dp, dims.titleDimensions.payablesTitleHorizontalPadding)
         assertEquals(64.dp, dims.titleDimensions.payablesTitleToOverviewSpacing)
+    }
+
+    @Test
+    fun resolveFrostedGlassPalette_calibratesTranslucentTintAndAdaptsToBackdropPresets() {
+        val oceanLight = resolveAppGradientPalette(LightColors, isDarkTheme = false, preset = AppGradientPreset.Ocean)
+        val sunsetLight = resolveAppGradientPalette(LightColors, isDarkTheme = false, preset = AppGradientPreset.Sunset)
+
+        val lightSolid = resolveFrostedGlassPalette(LightColors, isDarkTheme = false)
+        val lightOcean = resolveFrostedGlassPalette(LightColors, isDarkTheme = false, backdropPalette = oceanLight)
+        val lightSunset = resolveFrostedGlassPalette(LightColors, isDarkTheme = false, backdropPalette = sunsetLight)
+        val lightEmphasized = resolveFrostedGlassPalette(LightColors, isDarkTheme = false, emphasized = true, backdropPalette = oceanLight)
+        val lightDragging = resolveFrostedGlassPalette(LightColors, isDarkTheme = false, isDragging = true, backdropPalette = oceanLight)
+
+        assertTrue(lightSolid.topTint.alpha in 0.65f..0.85f)
+        assertTrue(lightOcean.topTint.alpha in 0.45f..0.68f)
+        assertTrue(lightOcean.bottomTint.alpha < lightOcean.topTint.alpha)
+        assertTrue(lightEmphasized.topTint.alpha > lightOcean.topTint.alpha)
+        assertTrue(lightDragging.topTint.alpha > 0.85f)
+        assertTrue(lightOcean.topBorder.alpha > lightOcean.bottomBorder.alpha)
+        assertNotEquals(lightOcean.topTint, lightSunset.topTint)
+        assertNotEquals(lightOcean.bottomTint, lightSunset.bottomTint)
+
+        val oceanDark = resolveAppGradientPalette(DarkColors, isDarkTheme = true, preset = AppGradientPreset.Ocean)
+        val sunsetDark = resolveAppGradientPalette(DarkColors, isDarkTheme = true, preset = AppGradientPreset.Sunset)
+
+        val darkSolid = resolveFrostedGlassPalette(DarkColors, isDarkTheme = true)
+        val darkOcean = resolveFrostedGlassPalette(DarkColors, isDarkTheme = true, backdropPalette = oceanDark)
+        val darkSunset = resolveFrostedGlassPalette(DarkColors, isDarkTheme = true, backdropPalette = sunsetDark)
+        val darkEmphasized = resolveFrostedGlassPalette(DarkColors, isDarkTheme = true, emphasized = true, backdropPalette = oceanDark)
+        val darkDragging = resolveFrostedGlassPalette(DarkColors, isDarkTheme = true, isDragging = true, backdropPalette = oceanDark)
+
+        assertTrue(darkSolid.topTint.alpha in 0.55f..0.80f)
+        assertTrue(darkOcean.topTint.alpha in 0.45f..0.68f)
+        assertTrue(darkOcean.bottomTint.alpha < darkOcean.topTint.alpha)
+        assertTrue(darkEmphasized.topTint.alpha > darkOcean.topTint.alpha)
+        assertTrue(darkDragging.topTint.alpha > 0.85f)
+        assertTrue(darkOcean.topBorder.alpha > darkOcean.bottomBorder.alpha)
+        assertNotEquals(darkOcean.topTint, darkSunset.topTint)
+        assertNotEquals(lightOcean, darkOcean)
+    }
+
+    @Test
+    fun resolveFrostedGlassPalette_handlesMenusAndCustomTintedCards() {
+        val sunsetLight = resolveAppGradientPalette(LightColors, isDarkTheme = false, preset = AppGradientPreset.Sunset)
+        val menuLight = resolveFrostedGlassPalette(LightColors, isDarkTheme = false, backdropPalette = sunsetLight, isMenu = true)
+        val menuDark = resolveFrostedGlassPalette(DarkColors, isDarkTheme = true, isMenu = true)
+
+        assertTrue(menuLight.topTint.alpha >= 0.85f)
+        assertTrue(menuLight.bottomTint.alpha >= 0.78f)
+        assertTrue(menuDark.topTint.alpha >= 0.85f)
+        assertTrue(menuLight.topBorder.alpha > menuLight.bottomBorder.alpha)
+
+        val customOpaque = resolveFrostedGlassPalette(LightColors, isDarkTheme = false, customTintColor = Color(0xFFEF4444))
+        val customTranslucent = resolveFrostedGlassPalette(LightColors, isDarkTheme = false, customTintColor = LightColors.errorContainer.copy(alpha = 0.35f))
+        assertTrue(customOpaque.topTint.alpha >= 0.80f)
+        assertTrue(customTranslucent.topTint.alpha in 0.50f..0.75f)
+    }
+
+    @Test
+    fun resolveFrostedGlassPalette_handlesDialogsSheetsAndButtonsCleanly() {
+        val auroraLight = resolveAppGradientPalette(LightColors, isDarkTheme = false, preset = AppGradientPreset.Aurora)
+        val dialogLightBlurred = resolveFrostedGlassPalette(
+            colorScheme = LightColors,
+            isDarkTheme = false,
+            backdropPalette = auroraLight,
+            role = FrostedGlassRole.Dialog,
+            blurredBehind = true,
+        )
+        val dialogLightFallback = resolveFrostedGlassPalette(
+            colorScheme = LightColors,
+            isDarkTheme = false,
+            backdropPalette = auroraLight,
+            role = FrostedGlassRole.Dialog,
+            blurredBehind = false,
+        )
+        val sheetDark = resolveFrostedGlassPalette(
+            colorScheme = DarkColors,
+            isDarkTheme = true,
+            role = FrostedGlassRole.Sheet,
+            blurredBehind = true,
+        )
+        val cardInOverlay = resolveFrostedGlassPalette(
+            colorScheme = DarkColors,
+            isDarkTheme = true,
+            role = FrostedGlassRole.Card,
+            inOverlay = true,
+        )
+        val menuDark = resolveFrostedGlassPalette(
+            colorScheme = DarkColors,
+            isDarkTheme = true,
+            role = FrostedGlassRole.Menu,
+        )
+        val menuDarkBlurred = resolveFrostedGlassPalette(
+            colorScheme = DarkColors,
+            isDarkTheme = true,
+            role = FrostedGlassRole.Menu,
+            blurredBehind = true,
+        )
+        assertTrue(dialogLightBlurred.topTint.alpha in 0.74f..0.84f)
+        assertTrue(dialogLightFallback.topTint.alpha >= 0.94f)
+        assertTrue(dialogLightBlurred.bottomTint.alpha < dialogLightBlurred.topTint.alpha)
+        assertTrue(dialogLightBlurred.topBorder.alpha > dialogLightBlurred.bottomBorder.alpha)
+        assertTrue(sheetDark.topTint.alpha in 0.68f..0.76f)
+        assertTrue(sheetDark.bottomTint.alpha < sheetDark.topTint.alpha)
+        assertEquals(Color.Transparent, sheetDark.bottomBorder)
+        assertTrue(cardInOverlay.topTint.alpha >= 0.74f)
+        assertTrue(menuDark.bottomTint.alpha >= 0.90f)
+        assertTrue(menuDarkBlurred.topTint.alpha in 0.70f..0.78f)
+
+        val ctaEnabled = resolveFrostedGlassPalette(
+            colorScheme = LightColors,
+            isDarkTheme = false,
+            backdropPalette = auroraLight,
+            customTintColor = LightColors.primary,
+            role = FrostedGlassRole.Button,
+            enabled = true,
+        )
+        val ctaDisabled = resolveFrostedGlassPalette(
+            colorScheme = LightColors,
+            isDarkTheme = false,
+            backdropPalette = auroraLight,
+            customTintColor = LightColors.primary,
+            role = FrostedGlassRole.Button,
+            enabled = false,
+        )
+        val subtlePill = resolveFrostedGlassPalette(
+            colorScheme = LightColors,
+            isDarkTheme = false,
+            backdropPalette = auroraLight,
+            role = FrostedGlassRole.Button,
+            subtle = true,
+        )
+        assertTrue(ctaEnabled.topTint.alpha >= 0.80f)
+        assertTrue(ctaDisabled.topTint.alpha < ctaEnabled.topTint.alpha * 0.6f)
+        assertTrue(subtlePill.topTint.alpha in 0.40f..0.60f)
+        assertTrue(subtlePill.bottomTint.alpha < subtlePill.topTint.alpha)
+    }
+
+    @Test
+    fun computeDashboardTitleTransition_interpolatesHeroAndTopBarSmoothlyWithOverlap() {
+        val rest = computeDashboardTitleTransition(0f)
+        assertEquals(1f, rest.heroAlpha, 0.0001f)
+        assertEquals(1f, rest.heroScale, 0.0001f)
+        assertEquals(0f, rest.heroTranslationYDp, 0.0001f)
+        assertEquals(0f, rest.topBarAlpha, 0.0001f)
+        assertTrue(rest.topBarTranslationYDp > 0f)
+
+        val heroPhase = computeDashboardTitleTransition(0.22f)
+        assertTrue(heroPhase.heroAlpha in 0.05f..0.95f)
+        assertEquals(0f, heroPhase.topBarAlpha, 0.0001f)
+        assertTrue(heroPhase.heroScale < 1f && heroPhase.heroScale > 0.64f)
+        assertTrue(heroPhase.heroTranslationYDp > 0f)
+
+        val barPhase = computeDashboardTitleTransition(0.72f)
+        assertEquals(0f, barPhase.heroAlpha, 0.0001f)
+        assertTrue(barPhase.topBarAlpha in 0.05f..0.95f)
+        assertTrue(barPhase.topBarScale > 1f)
+
+        // Ensure hero and top-bar titles never render simultaneously (zero doubling).
+        for (step in 0..100) {
+            val state = computeDashboardTitleTransition(step / 100f)
+            assertFalse(state.heroAlpha > 0.001f && state.topBarAlpha > 0.001f)
+        }
+
+        val collapsed = computeDashboardTitleTransition(1f)
+        assertEquals(0f, collapsed.heroAlpha, 0.0001f)
+        assertEquals(0.64f, collapsed.heroScale, 0.0001f)
+        assertEquals(1f, collapsed.topBarAlpha, 0.0001f)
+        assertEquals(1f, collapsed.topBarScale, 0.0001f)
+        assertEquals(0f, collapsed.topBarTranslationYDp, 0.0001f)
+        assertEquals(collapsed, computeDashboardTitleTransition(1.5f))
+        assertEquals(rest, computeDashboardTitleTransition(-0.5f))
+    }
+
+    @Test
+    fun computeDashboardTitleSnapTarget_magnetsScrollCleanlyBetweenExpandedAndCollapsed() {
+        val range = 200
+        assertEquals(null, computeDashboardTitleSnapTarget(0, range, lastScrollDelta = 5, canScrollForward = true))
+        assertEquals(null, computeDashboardTitleSnapTarget(range, range, lastScrollDelta = -5, canScrollForward = true))
+
+        // Tiny scroll down rebounds cleanly to expanded top; gentle downward drag snaps into AppBar.
+        assertEquals(0, computeDashboardTitleSnapTarget(20, range, lastScrollDelta = 10, canScrollForward = true))
+        assertEquals(range, computeDashboardTitleSnapTarget(50, range, lastScrollDelta = 10, canScrollForward = true))
+
+        // Gentle upward pull from collapsed snaps cleanly back open; tiny jitter stays collapsed.
+        assertEquals(0, computeDashboardTitleSnapTarget(140, range, lastScrollDelta = -10, canScrollForward = true))
+        assertEquals(range, computeDashboardTitleSnapTarget(180, range, lastScrollDelta = -10, canScrollForward = true))
+
+        // Do not try to snap forward past end of a short non-scrollable list: snap back to 0.
+        assertEquals(0, computeDashboardTitleSnapTarget(80, range, lastScrollDelta = 10, canScrollForward = false))
+    }
+
+    @Test
+    fun resolveEffectiveTitleCollapseRangePx_adaptsToShortAndUnmeasuredScreens() {
+        val fullRange = 216
+        val minRange = 72
+
+        // Initial unmeasured frame (Int.MAX_VALUE) and normal tall screens use full collapse range.
+        assertEquals(fullRange, resolveEffectiveTitleCollapseRangePx(Int.MAX_VALUE, fullRange, minRange))
+        assertEquals(fullRange, resolveEffectiveTitleCollapseRangePx(600, fullRange, minRange))
+
+        // Medium overflow between minRange and fullRange caps cleanly to maxScrollPx.
+        assertEquals(140, resolveEffectiveTitleCollapseRangePx(140, fullRange, minRange))
+
+        // Non-scrollable or tiny overflow below minRange disables snap locking.
+        assertEquals(0, resolveEffectiveTitleCollapseRangePx(0, fullRange, minRange))
+        assertEquals(0, resolveEffectiveTitleCollapseRangePx(40, fullRange, minRange))
+    }
+
+    @Test
+    fun frostedGlassConfig_computesEffectiveRolesAndMasterOverride() {
+        val defaultConfig = FrostedGlassConfig()
+        assertTrue(defaultConfig.enabled)
+        assertTrue(defaultConfig.cardsEffective)
+        assertTrue(defaultConfig.buttonsEffective)
+        assertTrue(defaultConfig.menusEffective)
+        assertTrue(defaultConfig.sheetsAndDialogsEffective)
+        assertEquals(4, defaultConfig.enabledRoleCount)
+
+        val partialConfig = defaultConfig.copy(buttons = false, menus = false)
+        assertTrue(partialConfig.cardsEffective)
+        assertFalse(partialConfig.buttonsEffective)
+        assertFalse(partialConfig.menusEffective)
+        assertTrue(partialConfig.sheetsAndDialogsEffective)
+        assertEquals(2, partialConfig.enabledRoleCount)
+
+        val masterOff = partialConfig.copy(enabled = false)
+        assertFalse(masterOff.cardsEffective)
+        assertFalse(masterOff.buttonsEffective)
+        assertFalse(masterOff.menusEffective)
+        assertFalse(masterOff.sheetsAndDialogsEffective)
+        assertTrue(masterOff.cards)
+        assertFalse(masterOff.buttons)
+        assertEquals(2, masterOff.enabledRoleCount)
+
+        assertFalse(FrostedGlassConfig.Disabled.enabled)
+        assertEquals(0, FrostedGlassConfig.Disabled.enabledRoleCount)
+    }
+
+    @Test
+    fun buildFrostedFallbackColors_preservesSheenAndBottomEndpoints() {
+        val topTint = Color(0x80FFFFFF)
+        val bottomTint = Color(0x40000000)
+        val sheenTop = Color(0x66FFFFFF)
+        val colors = buildFrostedFallbackColors(topTint, bottomTint, sheenTop)
+
+        assertEquals(FrostedGradientStops.size, colors.size)
+        val topAlpha = (colors.first() ushr 24) and 0xFF
+        val bottomAlpha = (colors.last() ushr 24) and 0xFF
+        assertTrue(topAlpha > bottomAlpha)
+        assertEquals(0x40, bottomAlpha)
+    }
+
+    @Test
+    fun lerpFrostedGlassPalette_interpolatesAllPaletteChannels() {
+        val start = FrostedGlassPalette(
+            topTint = Color.Black,
+            bottomTint = Color.Black,
+            sheenTop = Color.Transparent,
+            topBorder = Color.Black,
+            bottomBorder = Color.Black,
+        )
+        val end = FrostedGlassPalette(
+            topTint = Color.White,
+            bottomTint = Color.White,
+            sheenTop = Color.White,
+            topBorder = Color.White,
+            bottomBorder = Color.White,
+        )
+
+        assertEquals(start, lerpFrostedGlassPalette(start, end, 0f))
+        assertEquals(end, lerpFrostedGlassPalette(start, end, 1f))
+        val mid = lerpFrostedGlassPalette(start, end, 0.5f)
+        assertEquals(lerp(Color.Black, Color.White, 0.5f), mid.topTint)
+        assertEquals(0.5f, mid.sheenTop.alpha, 0.01f)
+    }
+
+    @Test
+    fun generateCustomColorScheme_preservesSurfaceHierarchyAndContrast() {
+        val seeds = listOf(
+            CustomColorPreset.Emerald.seedColor,
+            CustomColorPreset.Violet.seedColor,
+            Color(0xFFFFEB3B),
+            Color.Black,
+            Color.White,
+        )
+        seeds.forEach { seed ->
+            val light = generateCustomColorScheme(seedColor = seed, isDarkTheme = false)
+            val dark = generateCustomColorScheme(seedColor = seed, isDarkTheme = true)
+
+            assertTrue(light.background.luminance() > dark.background.luminance())
+            assertTrue(light.surfaceContainerLowest.luminance() >= light.surfaceContainerHigh.luminance())
+            assertTrue(dark.surfaceContainerHighest.luminance() >= dark.surfaceContainerLow.luminance())
+            assertNotEquals(light.primary, light.onPrimary)
+            assertNotEquals(dark.primary, dark.onPrimary)
+            assertNotEquals(light.primaryContainer, light.onPrimaryContainer)
+            assertNotEquals(dark.primaryContainer, dark.onPrimaryContainer)
+        }
+    }
+
+    @Test
+    fun appColorPaletteMode_resolvesStoredAndLegacyFallbacks() {
+        assertEquals(AppColorPaletteMode.Custom, AppColorPaletteMode.fromStoredValue("Custom"))
+        assertEquals(AppColorPaletteMode.Default, AppColorPaletteMode.fromStoredValue("Default"))
+        assertEquals(AppColorPaletteMode.System, AppColorPaletteMode.fromStoredValue(null, legacyDynamicFallback = true))
+        assertEquals(AppColorPaletteMode.Default, AppColorPaletteMode.fromStoredValue(null, legacyDynamicFallback = false))
+    }
+
+    @Test
+    fun settingsManager_definesExpectedFreshInstallAppearanceDefaults() {
+        assertEquals("System", SettingsManager.DEFAULT_APP_THEME)
+        assertTrue(SettingsManager.DEFAULT_USE_DYNAMIC_COLOR)
+        assertFalse(SettingsManager.DEFAULT_USE_GRADIENT_BACKGROUND)
+        assertFalse(SettingsManager.DEFAULT_USE_FROSTED_GLASS_DESIGN)
+
+        val defaultInstallFrostedConfig = FrostedGlassConfig(enabled = SettingsManager.DEFAULT_USE_FROSTED_GLASS_DESIGN)
+        assertFalse(defaultInstallFrostedConfig.enabled)
+        assertFalse(defaultInstallFrostedConfig.cardsEffective)
+        assertFalse(defaultInstallFrostedConfig.buttonsEffective)
+        assertFalse(defaultInstallFrostedConfig.menusEffective)
+        assertFalse(defaultInstallFrostedConfig.sheetsAndDialogsEffective)
     }
 }

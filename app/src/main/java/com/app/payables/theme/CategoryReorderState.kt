@@ -39,7 +39,7 @@ import kotlin.math.abs
 /** Moves the element at [fromIndex] to [toIndex] if both indices are valid and distinct. */
 internal fun <T> MutableList<T>.moveItem(fromIndex: Int, toIndex: Int): Boolean {
     if (fromIndex == toIndex) return false
-    if (fromIndex !in indices || toIndex !in indices) return false
+    if ((fromIndex !in indices) || (toIndex !in indices)) return false
     add(toIndex, removeAt(fromIndex))
     return true
 }
@@ -57,13 +57,13 @@ internal fun findReorderSwapTargetPosition(
     val prevIdx = draggingVisiblePos - 1
     if (prevIdx >= 0) {
         val (prevOffset, prevSize) = itemBounds[prevIdx]
-        val prevCenter = prevOffset + prevSize / 2f
+        val prevCenter = prevOffset + (prevSize / 2f)
         if (draggingCenter < prevCenter) return prevIdx
     }
     val nextIdx = draggingVisiblePos + 1
     if (nextIdx < itemBounds.size) {
         val (nextOffset, nextSize) = itemBounds[nextIdx]
-        val nextCenter = nextOffset + nextSize / 2f
+        val nextCenter = nextOffset + (nextSize / 2f)
         if (draggingCenter > nextCenter) return nextIdx
     }
     return null
@@ -89,11 +89,11 @@ internal fun computeAutoScrollDelta(
     val bottomOverscroll = draggedEnd - (viewportEnd - edgeThresholdPx)
 
     val rawSpeed = when {
-        topOverscroll > 0f && canScrollBackward -> {
+        (topOverscroll > 0f) && canScrollBackward -> {
             val fraction = (topOverscroll / edgeThresholdPx).coerceIn(0f, 1f)
             -maxSpeedPx * fraction
         }
-        bottomOverscroll > 0f && canScrollForward -> {
+        (bottomOverscroll > 0f) && canScrollForward -> {
             val fraction = (bottomOverscroll / edgeThresholdPx).coerceIn(0f, 1f)
             maxSpeedPx * fraction
         }
@@ -148,7 +148,7 @@ class LazyListReorderState internal constructor(
     fun isItemDragging(key: Any): Boolean = key == draggingItemKey
 
     fun isItemDraggedOrSettling(key: Any): Boolean =
-        key == draggingItemKey || key == previousDraggedItemKey
+        (key == draggingItemKey) || (key == previousDraggedItemKey)
 
     fun verticalOffsetForKey(key: Any): Float = when (key) {
         draggingItemKey -> draggingItemOffset
@@ -218,14 +218,11 @@ class LazyListReorderState internal constructor(
     internal fun checkForSwap() {
         val currentItem = draggingItemLayoutInfo ?: return
         val expected = pendingExpectedIndex
-        if (expected != null) {
-            if (currentItem.index == expected) {
-                pendingExpectedIndex = null
-            } else {
-                // Wait until LazyColumn relayout reflects the previous swap
-                return
-            }
+        if ((expected != null) && (currentItem.index != expected)) {
+            // Wait until LazyColumn relayout reflects the previous swap
+            return
         }
+        pendingExpectedIndex = null
 
         val reorderableVisible = listState.layoutInfo.visibleItemsInfo
             .filter { isReorderableKey(it.key) }
@@ -233,7 +230,7 @@ class LazyListReorderState internal constructor(
         if (visiblePos < 0) return
 
         val draggedStart = draggingItemInitialOffset + draggingItemDraggedDelta
-        val draggedCenter = draggedStart + currentItem.size / 2f
+        val draggedCenter = draggedStart + (currentItem.size / 2f)
 
         val targetPos = findReorderSwapTargetPosition(
             draggingCenter = draggedCenter,
@@ -266,10 +263,10 @@ class LazyListReorderState internal constructor(
         val lastVisible = reorderableVisible.lastOrNull()
 
         val canScrollBackward = listState.canScrollBackward &&
-            (headerInfo == null || headerInfo.offset < viewportStart) &&
-            (firstVisible == null || firstVisible.offset < viewportStart + edgeThresholdPx)
+            ((headerInfo == null) || (headerInfo.offset < viewportStart)) &&
+            ((firstVisible == null) || (firstVisible.offset < (viewportStart + edgeThresholdPx)))
         val canScrollForward = listState.canScrollForward &&
-            (lastVisible == null || (lastVisible.offset + lastVisible.size) > viewportEnd)
+            ((lastVisible == null) || ((lastVisible.offset + lastVisible.size) > viewportEnd))
 
         return computeAutoScrollDelta(
             draggedStart = draggedStart,
@@ -321,8 +318,7 @@ fun rememberLazyListReorderState(
             isReorderableKey = { currentIsReorderable(it) },
             sectionHeaderKey = sectionHeaderKey,
             onMoveKeys = { fromKey, toKey -> currentOnMove(fromKey, toKey) },
-            onCommit = { currentOnCommit() },
-        )
+        ) { currentOnCommit() }
     }
     state.hapticFeedback = hapticFeedback
     state.settleSpec = settleSpec

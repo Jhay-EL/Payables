@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
+import com.app.payables.theme.AppColorPaletteMode
+import com.app.payables.theme.CustomColorPreset
+import com.app.payables.theme.FrostedGlassConfig
 import com.app.payables.data.CurrencyList
 
 class SettingsManager(context: Context) {
@@ -21,7 +24,7 @@ class SettingsManager(context: Context) {
         prefs = try {
             // Master Key Alias for encryption (1.0.0 API)
             val masterKeyAlias = androidx.security.crypto.MasterKeys.getOrCreate(
-                androidx.security.crypto.MasterKeys.AES256_GCM_SPEC
+                androidx.security.crypto.MasterKeys.AES256_GCM_SPEC,
             )
 
             // Initialize EncryptedSharedPreferences (1.0.0 API)
@@ -30,7 +33,7 @@ class SettingsManager(context: Context) {
                 masterKeyAlias,
                 appContext,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
             )
         } catch (e: Exception) {
             // Handle corrupted keystore or encrypted preferences
@@ -47,7 +50,7 @@ class SettingsManager(context: Context) {
             // Recreate with new master key
             try {
                 val masterKeyAlias = androidx.security.crypto.MasterKeys.getOrCreate(
-                    androidx.security.crypto.MasterKeys.AES256_GCM_SPEC
+                    androidx.security.crypto.MasterKeys.AES256_GCM_SPEC,
                 )
 
                 EncryptedSharedPreferences.create(
@@ -55,7 +58,7 @@ class SettingsManager(context: Context) {
                     masterKeyAlias,
                     appContext,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
                 )
             } catch (retryException: Exception) {
                 // If still failing, fall back to regular SharedPreferences
@@ -212,10 +215,22 @@ class SettingsManager(context: Context) {
         const val KEY_WIDGET_SHOW_COUNT = "widget_show_count"
 
         // Appearance & Dashboard Settings
+        const val DEFAULT_APP_THEME = "System"
+        const val DEFAULT_USE_DYNAMIC_COLOR = true
+        const val DEFAULT_USE_GRADIENT_BACKGROUND = false
+        const val DEFAULT_USE_FROSTED_GLASS_DESIGN = false
         const val KEY_APP_THEME = "app_theme"
         const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
+        const val KEY_COLOR_PALETTE_MODE = "color_palette_mode"
+        const val KEY_CUSTOM_PALETTE_COLOR_ARGB = "custom_palette_color_argb"
         const val KEY_USE_GRADIENT_BACKGROUND = "use_gradient_background"
         const val KEY_GRADIENT_BACKGROUND_PRESET = "gradient_background_preset"
+        const val KEY_USE_FROSTED_GLASS_CARDS = "use_frosted_glass_cards"
+        const val KEY_USE_FROSTED_GLASS_DESIGN = "use_frosted_glass_design"
+        const val KEY_FROSTED_GLASS_CARDS_SURFACE = "frosted_glass_cards_surface"
+        const val KEY_FROSTED_GLASS_BUTTONS = "frosted_glass_buttons"
+        const val KEY_FROSTED_GLASS_MENUS = "frosted_glass_menus"
+        const val KEY_FROSTED_GLASS_SHEETS_DIALOGS = "frosted_glass_sheets_dialogs"
         const val KEY_HIDE_CATEGORIES = "dashboard_hide_categories"
         const val KEY_HIDE_PAUSED_FINISHED = "dashboard_hide_paused_finished"
         const val KEY_HIDE_INSIGHTS = "dashboard_hide_insights"
@@ -227,15 +242,48 @@ class SettingsManager(context: Context) {
     }
 
     fun getAppTheme(): String {
-        return prefs.getString(KEY_APP_THEME, "System") ?: "System"
+        return prefs.getString(KEY_APP_THEME, DEFAULT_APP_THEME) ?: DEFAULT_APP_THEME
     }
 
     fun setUseDynamicColor(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_USE_DYNAMIC_COLOR, enabled) }
+        val mode = if (enabled) AppColorPaletteMode.System else AppColorPaletteMode.Default
+        prefs.edit {
+            putBoolean(KEY_USE_DYNAMIC_COLOR, enabled)
+            putString(KEY_COLOR_PALETTE_MODE, mode.storageKey)
+        }
     }
 
     fun isDynamicColorEnabled(): Boolean {
-        return prefs.getBoolean(KEY_USE_DYNAMIC_COLOR, true)
+        return getColorPaletteMode() == AppColorPaletteMode.System
+    }
+
+    fun setColorPaletteMode(mode: AppColorPaletteMode) {
+        prefs.edit {
+            putString(KEY_COLOR_PALETTE_MODE, mode.storageKey)
+            putBoolean(KEY_USE_DYNAMIC_COLOR, mode == AppColorPaletteMode.System)
+        }
+    }
+
+    fun getColorPaletteMode(): AppColorPaletteMode {
+        val legacyDynamic = prefs.getBoolean(KEY_USE_DYNAMIC_COLOR, DEFAULT_USE_DYNAMIC_COLOR)
+        return if (prefs.contains(KEY_COLOR_PALETTE_MODE)) {
+            AppColorPaletteMode.fromStoredValue(
+                value = prefs.getString(KEY_COLOR_PALETTE_MODE, null),
+                legacyDynamicFallback = legacyDynamic,
+            )
+        } else if (legacyDynamic) {
+            AppColorPaletteMode.System
+        } else {
+            AppColorPaletteMode.Default
+        }
+    }
+
+    fun setCustomPaletteColorArgb(argb: Long) {
+        prefs.edit { putLong(KEY_CUSTOM_PALETTE_COLOR_ARGB, argb) }
+    }
+
+    fun getCustomPaletteColorArgb(): Long {
+        return prefs.getLong(KEY_CUSTOM_PALETTE_COLOR_ARGB, CustomColorPreset.Cobalt.argb)
     }
 
     fun setGradientBackgroundEnabled(enabled: Boolean) {
@@ -243,7 +291,7 @@ class SettingsManager(context: Context) {
     }
 
     fun isGradientBackgroundEnabled(): Boolean {
-        return prefs.getBoolean(KEY_USE_GRADIENT_BACKGROUND, true)
+        return prefs.getBoolean(KEY_USE_GRADIENT_BACKGROUND, DEFAULT_USE_GRADIENT_BACKGROUND)
     }
 
     fun setGradientBackgroundPreset(presetName: String) {
@@ -252,6 +300,40 @@ class SettingsManager(context: Context) {
 
     fun getGradientBackgroundPreset(): String {
         return prefs.getString(KEY_GRADIENT_BACKGROUND_PRESET, "Adaptive") ?: "Adaptive"
+    }
+
+    fun setFrostedGlassCardsEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_USE_FROSTED_GLASS_CARDS, enabled) }
+    }
+
+    fun isFrostedGlassCardsEnabled(): Boolean {
+        return prefs.getBoolean(KEY_USE_FROSTED_GLASS_CARDS, DEFAULT_USE_FROSTED_GLASS_DESIGN)
+    }
+
+    fun isFrostedGlassDesignEnabled(): Boolean {
+        return if (prefs.contains(KEY_USE_FROSTED_GLASS_DESIGN)) {
+            prefs.getBoolean(KEY_USE_FROSTED_GLASS_DESIGN, DEFAULT_USE_FROSTED_GLASS_DESIGN)
+        } else {
+            prefs.getBoolean(KEY_USE_FROSTED_GLASS_CARDS, DEFAULT_USE_FROSTED_GLASS_DESIGN)
+        }
+    }
+
+    fun getFrostedGlassConfig(): FrostedGlassConfig = FrostedGlassConfig(
+        enabled = isFrostedGlassDesignEnabled(),
+        cards = prefs.getBoolean(KEY_FROSTED_GLASS_CARDS_SURFACE, true),
+        buttons = prefs.getBoolean(KEY_FROSTED_GLASS_BUTTONS, true),
+        menus = prefs.getBoolean(KEY_FROSTED_GLASS_MENUS, true),
+        sheetsAndDialogs = prefs.getBoolean(KEY_FROSTED_GLASS_SHEETS_DIALOGS, true),
+    )
+
+    fun setFrostedGlassConfig(config: FrostedGlassConfig) {
+        prefs.edit {
+            putBoolean(KEY_USE_FROSTED_GLASS_DESIGN, config.enabled)
+            putBoolean(KEY_FROSTED_GLASS_CARDS_SURFACE, config.cards)
+            putBoolean(KEY_FROSTED_GLASS_BUTTONS, config.buttons)
+            putBoolean(KEY_FROSTED_GLASS_MENUS, config.menus)
+            putBoolean(KEY_FROSTED_GLASS_SHEETS_DIALOGS, config.sheetsAndDialogs)
+        }
     }
 
     fun setDashboardHideCategories(hide: Boolean) {

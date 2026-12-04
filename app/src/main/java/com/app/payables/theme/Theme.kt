@@ -100,21 +100,36 @@ fun resolveStaticColorScheme(darkTheme: Boolean): ColorScheme =
     if (darkTheme) DarkColors else LightColors
 
 /**
- * Resolves the active Material 3 [ColorScheme] for the given theme flags, falling back
- * to [LightColors] / [DarkColors] when dynamic color is disabled or unsupported.
+ * Resolves the active Material 3 [ColorScheme] for [colorPaletteMode] and theme flags:
+ * - [AppColorPaletteMode.System]: Android 12+ system dynamic palette (fallback to static default)
+ * - [AppColorPaletteMode.Custom]: generated Material 3 palette from [customSeedColor]
+ * - [AppColorPaletteMode.Default]: static Payables [LightColors] / [DarkColors]
  */
 fun resolveAppColorScheme(
     context: Context,
     darkTheme: Boolean,
-    useDynamicColor: Boolean,
+    useDynamicColor: Boolean = false,
     sdkInt: Int = Build.VERSION.SDK_INT,
-): ColorScheme {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        shouldUseDynamicColor(useDynamicColor, sdkInt)
-    ) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    colorPaletteMode: AppColorPaletteMode = if (useDynamicColor) {
+        AppColorPaletteMode.System
     } else {
-        resolveStaticColorScheme(darkTheme)
+        AppColorPaletteMode.Default
+    },
+    customSeedColor: Color = brandPrimary,
+): ColorScheme {
+    return when (colorPaletteMode) {
+        AppColorPaletteMode.System -> {
+            if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) && isDynamicColorSupported(sdkInt)) {
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            } else {
+                resolveStaticColorScheme(darkTheme)
+            }
+        }
+        AppColorPaletteMode.Custom -> generateCustomColorScheme(
+            seedColor = customSeedColor,
+            isDarkTheme = darkTheme,
+        )
+        AppColorPaletteMode.Default -> resolveStaticColorScheme(darkTheme)
     }
 }
 
@@ -128,16 +143,30 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     useDynamicColor: Boolean = true,
+    colorPaletteMode: AppColorPaletteMode = if (useDynamicColor) {
+        AppColorPaletteMode.System
+    } else {
+        AppColorPaletteMode.Default
+    },
+    customSeedColor: Color = brandPrimary,
     paletteRefreshKey: Int = 0,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val colors = remember(context, darkTheme, useDynamicColor, configuration, paletteRefreshKey) {
+    val colors = remember(
+        context,
+        darkTheme,
+        colorPaletteMode,
+        customSeedColor,
+        configuration,
+        paletteRefreshKey,
+    ) {
         resolveAppColorScheme(
             context = context,
             darkTheme = darkTheme,
-            useDynamicColor = useDynamicColor,
+            colorPaletteMode = colorPaletteMode,
+            customSeedColor = customSeedColor,
         )
     }
     val dims = remember { AppDimensions() }
