@@ -9,6 +9,9 @@ import android.graphics.RadialGradient as AndroidRadialGradient
 import android.graphics.RuntimeShader
 import android.graphics.Shader as AndroidShader
 import android.os.Build
+import android.view.View
+import android.view.ViewParent
+import android.view.Window
 import android.view.WindowManager
 import androidx.compose.animation.VectorConverter
 import androidx.compose.animation.animateColorAsState
@@ -1283,7 +1286,7 @@ private fun blurBitmapSeparablePreScaled(
     val targetW = work.width.coerceAtLeast(1)
     val targetH = work.height.coerceAtLeast(1)
     val scaleRatio = (fullWidthPx.toFloat() / targetW.toFloat()).coerceAtLeast(1f)
-    val radius = (blurRadiusPx / scaleRatio).roundToInt().coerceIn(3, 20)
+    val radius = (blurRadiusPx / scaleRatio).roundToInt().coerceIn(3, 32)
     return applySeparableBoxBlurAndDither(work, targetW, targetH, radius, recycleInput = work !== source)
 }
 
@@ -1308,7 +1311,7 @@ private fun blurBitmapSeparable(source: Bitmap, blurRadiusPx: Float): Bitmap {
         scaled
     }
     val scaleRatio = source.width.toFloat() / targetW.toFloat()
-    val radius = (blurRadiusPx / scaleRatio).roundToInt().coerceIn(3, 20)
+    val radius = (blurRadiusPx / scaleRatio).roundToInt().coerceIn(3, 32)
     return applySeparableBoxBlurAndDither(work, targetW, targetH, radius, recycleInput = true)
 }
 
@@ -2476,6 +2479,13 @@ fun rememberCrossWindowBlurEnabled(): Boolean {
     return enabled
 }
 
+private tailrec fun findDialogWindow(parent: Any?): Window? = when (parent) {
+    is DialogWindowProvider -> parent.window
+    is View -> findDialogWindow(parent.parent)
+    is ViewParent -> findDialogWindow(parent.parent)
+    else -> null
+}
+
 /**
  * Applies hardware `FLAG_BLUR_BEHIND` blur on the hosting [DialogWindowProvider] window when called
  * inside a Material 3 dialog or modal bottom sheet, returning `true` while active.
@@ -2493,7 +2503,7 @@ fun rememberApplyDialogWindowBlur(
     val density = LocalDensity.current
     val blurPx = with(density) { blurRadius.roundToPx() }.coerceAtLeast(0)
     val window = remember(view) {
-        ((view as? DialogWindowProvider) ?: (view.parent as? DialogWindowProvider))?.window
+        findDialogWindow(view)
     }
     // Apply FLAG_BLUR_BEHIND before first draw traversal rather than waiting for post-commit
     // DisposableEffect so sheets and dialogs never appear unblurred on their opening frame.
@@ -2531,18 +2541,23 @@ fun rememberApplyDialogWindowBlur(
 
 /**
  * Applies the frosted glass acrylic background, top sheen, and catchlight rim to Material 3
- * dialog containers clipped to [shape].
+ * dialog containers clipped to [shape], sampling [blurredSnapshot] when provided so underlying UI
+ * remains strongly blurred without sharp bleed-through.
  */
 @Composable
 fun Modifier.frostedGlassDialog(
     shape: Shape,
     blurredBehind: Boolean = true,
+    blurredSnapshot: BlurredBackdropSnapshot? = null,
+    overlayOriginProvider: (() -> Offset)? = null,
 ): Modifier =
     this.frostedGlassCard(
         shape = shape,
         role = FrostedGlassRole.Dialog,
         blurBackdrop = false,
-        blurredBehind = blurredBehind,
+        blurredBehind = blurredBehind || (blurredSnapshot != null),
+        blurredSnapshot = blurredSnapshot,
+        overlayOriginProvider = overlayOriginProvider,
     )
 
 /**

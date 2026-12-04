@@ -104,6 +104,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -1839,6 +1840,67 @@ fun AppToggleButton(
     )
 }
 
+@Stable
+private class FrostedDialogBackdropState(
+    val frostedGlass: Boolean,
+    val blurredSnapshot: BlurredBackdropSnapshot?,
+    val effectiveBlurredBehind: Boolean,
+    val dialogOriginState: MutableState<Offset>,
+    val onWindowBlurApplied: (Boolean) -> Unit,
+) {
+    @Composable
+    fun applyModifier(shape: Shape): Modifier =
+        if (!frostedGlass) {
+            Modifier
+        } else {
+            Modifier
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) {
+                        dialogOriginState.value = coords.positionOnScreen()
+                    }
+                }
+                .frostedGlassDialog(
+                    shape = shape,
+                    blurredBehind = effectiveBlurredBehind,
+                    blurredSnapshot = blurredSnapshot,
+                    overlayOriginProvider = { dialogOriginState.value },
+                )
+        }
+}
+
+@Composable
+private fun rememberFrostedDialogBackdrop(
+    frostedGlass: Boolean,
+    blurRadius: Dp = 72.dp,
+): FrostedDialogBackdropState {
+    val crossWindowBlur = rememberCrossWindowBlurEnabled()
+    val hasBackdropState = LocalAcrylicBackdrop.current != null
+    val blurredSnapshot = rememberCapturedBackdropBlur(
+        active = frostedGlass,
+        blurRadius = blurRadius,
+    )
+    var windowBlurActive by remember(frostedGlass, crossWindowBlur) {
+        mutableStateOf(frostedGlass && crossWindowBlur)
+    }
+    val dialogOriginState = remember { mutableStateOf(Offset.Zero) }
+    val effectiveBlurredBehind = if (hasBackdropState) {
+        blurredSnapshot != null
+    } else {
+        windowBlurActive
+    }
+    return FrostedDialogBackdropState(
+        frostedGlass = frostedGlass,
+        blurredSnapshot = blurredSnapshot,
+        effectiveBlurredBehind = effectiveBlurredBehind,
+        dialogOriginState = dialogOriginState,
+        onWindowBlurApplied = { applied ->
+            if (windowBlurActive != applied) {
+                windowBlurActive = applied
+            }
+        },
+    )
+}
+
 /**
  * Alert dialog adapting between frosted glass acrylic styling with specular border and standard
  * Material 3 [AlertDialog].
@@ -1861,26 +1923,19 @@ fun AppAlertDialog(
     properties: DialogProperties = DialogProperties(),
     frostedGlass: Boolean = rememberFrostedSheetsAndDialogsEnabled(),
 ) {
-    val crossWindowBlur = rememberCrossWindowBlurEnabled()
-    var windowBlurActive by remember(frostedGlass, crossWindowBlur) {
-        mutableStateOf(frostedGlass && crossWindowBlur)
-    }
+    val dialogBackdrop = rememberFrostedDialogBackdrop(frostedGlass = frostedGlass)
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            val applied = rememberApplyDialogWindowBlur(enabled = frostedGlass)
+            val applied = rememberApplyDialogWindowBlur(enabled = frostedGlass, blurRadius = 64.dp)
             SideEffect {
-                if (windowBlurActive != applied) {
-                    windowBlurActive = applied
-                }
+                dialogBackdrop.onWindowBlurApplied(applied)
             }
             CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
                 confirmButton()
             }
         },
-        modifier = modifier.then(
-            if (frostedGlass) Modifier.frostedGlassDialog(shape, blurredBehind = windowBlurActive) else Modifier,
-        ),
+        modifier = modifier.then(dialogBackdrop.applyModifier(shape)),
         dismissButton = dismissButton?.let { dismiss ->
             {
                 CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
@@ -1925,26 +1980,19 @@ fun AppDatePickerDialog(
     frostedGlass: Boolean = rememberFrostedSheetsAndDialogsEnabled(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val crossWindowBlur = rememberCrossWindowBlurEnabled()
-    var windowBlurActive by remember(frostedGlass, crossWindowBlur) {
-        mutableStateOf(frostedGlass && crossWindowBlur)
-    }
+    val dialogBackdrop = rememberFrostedDialogBackdrop(frostedGlass = frostedGlass)
     DatePickerDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            val applied = rememberApplyDialogWindowBlur(enabled = frostedGlass)
+            val applied = rememberApplyDialogWindowBlur(enabled = frostedGlass, blurRadius = 64.dp)
             SideEffect {
-                if (windowBlurActive != applied) {
-                    windowBlurActive = applied
-                }
+                dialogBackdrop.onWindowBlurApplied(applied)
             }
             CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
                 confirmButton()
             }
         },
-        modifier = modifier.then(
-            if (frostedGlass) Modifier.frostedGlassDialog(shape, blurredBehind = windowBlurActive) else Modifier,
-        ),
+        modifier = modifier.then(dialogBackdrop.applyModifier(shape)),
         dismissButton = dismissButton?.let { dismiss ->
             {
                 CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
@@ -1982,27 +2030,20 @@ fun AppTimePickerDialog(
     frostedGlass: Boolean = rememberFrostedSheetsAndDialogsEnabled(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val crossWindowBlur = rememberCrossWindowBlurEnabled()
-    var windowBlurActive by remember(frostedGlass, crossWindowBlur) {
-        mutableStateOf(frostedGlass && crossWindowBlur)
-    }
+    val dialogBackdrop = rememberFrostedDialogBackdrop(frostedGlass = frostedGlass)
     TimePickerDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            val applied = rememberApplyDialogWindowBlur(enabled = frostedGlass)
+            val applied = rememberApplyDialogWindowBlur(enabled = frostedGlass, blurRadius = 64.dp)
             SideEffect {
-                if (windowBlurActive != applied) {
-                    windowBlurActive = applied
-                }
+                dialogBackdrop.onWindowBlurApplied(applied)
             }
             CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
                 confirmButton()
             }
         },
         title = title,
-        modifier = modifier.then(
-            if (frostedGlass) Modifier.frostedGlassDialog(shape, blurredBehind = windowBlurActive) else Modifier,
-        ),
+        modifier = modifier.then(dialogBackdrop.applyModifier(shape)),
         properties = properties,
         modeToggleButton = modeToggleButton,
         dismissButton = dismissButton?.let { dismiss ->
