@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Payables</string>
+    <string name="app_functions_description">Check subscription spending totals, upcoming bills, cancellation savings, and payment status in Payables.</string>
+    <string name="perm_read_payables_label">Read Payables subscription data</string>
+    <string name="perm_read_payables_desc">Allows an app or assistant to read your Payables spending summaries and subscription list when External API access is enabled.</string>
 </resources>

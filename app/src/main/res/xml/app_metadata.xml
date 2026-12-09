@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata
+    xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:instructions="Payables tracks recurring subscriptions and bills. Use it to check monthly and yearly spending totals, list upcoming payments, simulate cancellation savings, or mark bills as paid when enabled by the user."
+    appfn:displayDescription="@string/app_functions_description" />

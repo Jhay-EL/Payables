@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
     id("kotlin-kapt")
 }
 
@@ -28,8 +29,8 @@ android {
         applicationId = "com.app.payables"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.6.0"
+        versionCode = 11
+        versionName = "1.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -92,6 +93,7 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.fragment)
+    implementation(libs.androidx.window)
 
     // Jetpack Compose (Compose 1.12.1 BOM + Material 3 1.5.0 Expressive for Android 17 / API 37.0)
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
@@ -143,6 +145,13 @@ dependencies {
 
     // Angus Mail (includes jakarta.mail API + IMAPS provider) for on-device email scanning
     implementation("org.eclipse.angus:jakarta.mail:2.0.3")
+
+    // ML Kit GenAI Prompt API for on-device Gemini Nano inference via Android AICore
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
+
+    // Jetpack AppFunctions for Android 16+/17 on-device AI agent tool calling
+    implementation("androidx.appfunctions:appfunctions:1.0.0")
+    ksp("androidx.appfunctions:appfunctions-compiler:1.0.0")
 
     // Google Sign-In and Drive API
     implementation("com.google.android.gms:play-services-auth:21.0.0")

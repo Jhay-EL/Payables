@@ -81,3 +81,11 @@
 -dontwarn org.eclipse.angus.activation.**
 -dontwarn java.beans.**
 -dontwarn javax.security.sasl.**
+
+# ==================== ML Kit GenAI (Gemini Nano) ====================
+-dontwarn com.google.mlkit.genai.**
+
+# ==================== Jetpack AppFunctions & External API ====================
+-keep class com.app.payables.api.** { *; }
+-keep class androidx.appfunctions.** { *; }
+-dontwarn androidx.appfunctions.**
