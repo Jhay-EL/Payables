@@ -13,6 +13,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Typed result for Gemini REST API operations (key validation & subscription extraction).
@@ -267,7 +269,7 @@ class GeminiSubscriptionService internal constructor(
                 )
             }
             putJsonObject("generationConfig") {
-                put("maxOutputTokens", 4)
+                put("maxOutputTokens", 64)
                 put("temperature", 0.0)
             }
         }
@@ -341,55 +343,134 @@ class GeminiSubscriptionService internal constructor(
         return GeminiResult.Success(collected)
     }
 
+    /**
+     * General-purpose structured JSON prompt helper shared across AI features
+     * (reuses timeouts, key sanitization, and 503 retry backoff).
+     */
+    suspend fun generateStructuredJson(
+        prompt: String,
+        responseSchema: JsonElement,
+        apiKey: String,
+        model: String = SettingsManager.DEFAULT_GEMINI_MODEL,
+        temperature: Double = 0.2,
+    ): GeminiResult<String> {
+        val sanitizedKey = sanitizeApiKey(apiKey)
+        if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
+        val effectiveModel = normalizeModel(model)
+        val payload = buildJsonObject {
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        put("role", "user")
+                        putJsonArray("parts") {
+                            add(buildJsonObject { put("text", prompt) })
+                        }
+                    },
+                )
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", temperature)
+                put("responseMimeType", "application/json")
+                put("responseSchema", responseSchema)
+            }
+        }
+        return postGenerateContent(effectiveModel, sanitizedKey, payload)
+    }
+
+    /**
+     * General-purpose concise text Q&A helper for Cloud Gemini.
+     */
+    suspend fun generateText(
+        prompt: String,
+        apiKey: String,
+        model: String = SettingsManager.DEFAULT_GEMINI_MODEL,
+        temperature: Double = 0.3,
+    ): GeminiResult<String> {
+        val sanitizedKey = sanitizeApiKey(apiKey)
+        if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
+        val effectiveModel = normalizeModel(model)
+        val payload = buildJsonObject {
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        put("role", "user")
+                        putJsonArray("parts") {
+                            add(buildJsonObject { put("text", prompt) })
+                        }
+                    },
+                )
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", temperature)
+            }
+        }
+        return postGenerateContent(effectiveModel, sanitizedKey, payload)
+    }
+
     private suspend fun postGenerateContent(
         model: String,
         apiKey: String,
         body: JsonObject,
     ): GeminiResult<String> {
         val endpoint = "$baseUrl/$model:generateContent"
-        return try {
-            val response = client.post(endpoint) {
-                header("x-goog-api-key", apiKey)
-                contentType(ContentType.Application.Json)
-                setBody(json.encodeToString(JsonObject.serializer(), body))
-            }
-            val rawBody = response.bodyAsText()
-
-            when (response.status) {
-                HttpStatusCode.OK -> {
-                    val parsed = json.decodeFromString<GeminiGenerateContentResponse>(rawBody)
-                    val text = parsed.candidates
-                        ?.firstOrNull()
-                        ?.content
-                        ?.parts
-                        ?.firstOrNull { !it.text.isNullOrBlank() }
-                        ?.text
-                        .orEmpty()
-                    GeminiResult.Success(text)
+        val maxAttempts = 3
+        for (attempt in 1..maxAttempts) {
+            try {
+                val response = client.post(endpoint) {
+                    header("x-goog-api-key", apiKey)
+                    contentType(ContentType.Application.Json)
+                    setBody(json.encodeToString(JsonObject.serializer(), body))
                 }
-                HttpStatusCode.Unauthorized,
-                HttpStatusCode.Forbidden,
-                -> GeminiResult.InvalidApiKey(extractErrorMessage(rawBody))
+                val rawBody = response.bodyAsText()
 
-                HttpStatusCode.BadRequest -> {
-                    val detail = extractErrorMessage(rawBody)
-                    if (detail?.contains("API key", ignoreCase = true) == true ||
-                        detail?.contains("API_KEY", ignoreCase = true) == true
-                    ) {
-                        GeminiResult.InvalidApiKey(detail)
-                    } else {
-                        GeminiResult.HttpError(response.status.value, detail)
+                when (response.status) {
+                    HttpStatusCode.OK -> {
+                        val parsed = json.decodeFromString<GeminiGenerateContentResponse>(rawBody)
+                        val parts = parsed.candidates
+                            ?.firstOrNull()
+                            ?.content
+                            ?.parts
+                            .orEmpty()
+                        val answerText = parts
+                            .filter { it.thought != true && !it.text.isNullOrBlank() }
+                            .joinToString(separator = "") { it.text.orEmpty() }
+                            .ifBlank {
+                                parts.firstOrNull { !it.text.isNullOrBlank() }?.text.orEmpty()
+                            }
+                        return GeminiResult.Success(answerText)
                     }
+                    HttpStatusCode.Unauthorized,
+                    HttpStatusCode.Forbidden,
+                    -> return GeminiResult.InvalidApiKey(extractErrorMessage(rawBody))
+
+                    HttpStatusCode.BadRequest -> {
+                        val detail = extractErrorMessage(rawBody)
+                        return if (detail?.contains("API key", ignoreCase = true) == true ||
+                            detail?.contains("API_KEY", ignoreCase = true) == true
+                        ) {
+                            GeminiResult.InvalidApiKey(detail)
+                        } else {
+                            GeminiResult.HttpError(response.status.value, detail)
+                        }
+                    }
+                    HttpStatusCode.TooManyRequests -> return GeminiResult.RateLimitExceeded
+                    HttpStatusCode.ServiceUnavailable -> {
+                        if (attempt < maxAttempts) {
+                            delay((attempt * 1_500L).milliseconds)
+                            continue
+                        }
+                        return GeminiResult.HttpError(response.status.value, extractErrorMessage(rawBody))
+                    }
+                    else -> return GeminiResult.HttpError(response.status.value, extractErrorMessage(rawBody))
                 }
-                HttpStatusCode.TooManyRequests -> GeminiResult.RateLimitExceeded
-                else -> GeminiResult.HttpError(response.status.value, extractErrorMessage(rawBody))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                safeLogWarn("Gemini network error: ${e.message}")
+                return GeminiResult.NetworkError(e.message)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            safeLogWarn("Gemini network error: ${e.message}")
-            GeminiResult.NetworkError(e.message)
         }
+        return GeminiResult.HttpError(503, "Service temporarily unavailable.")
     }
 
     private fun extractErrorMessage(rawBody: String): String? {
@@ -443,9 +524,9 @@ class GeminiSubscriptionService internal constructor(
             appendLine("- billingDate must be YYYY-MM-DD (the charge/invoice date from the email).")
             appendLine("- suggestedCategory must strictly be one of: [$allowedCategories]. If unsure, use 'Not set'.")
             appendLine("- paymentMethod: detect the payment method mentioned in the email (e.g. 'PayPal', 'Apple Pay', 'Google Pay', 'Visa •••• 1234'). Prefer matching one of the user's saved methods when applicable: [$knownMethods]. If not mentioned, return 'Not set'.")
-            appendLine("- website: return the merchant's official domain (e.g. 'netflix.com', 'faceit.com', 'moovitapp.com'). Always infer the official domain for known services.")
+            appendLine("- website: return the merchant's official domain (e.g. 'netflix.com', 'spotify.com', 'discord.com'). Always infer the official domain for known services.")
             appendLine("- notes: concise useful details from the receipt (e.g. plan tier, renewal terms, account/invoice ref, billed via Google Play / App Store). Keep under 160 characters.")
-            appendLine("- brandColorHex: the merchant's official primary brand color in '#RRGGBB' format (e.g. '#E50914' for Netflix, '#1DB954' for Spotify, '#FF5500' for FACEIT, '#4285F4' for Google One).")
+            appendLine("- brandColorHex: the merchant's official primary brand color in '#RRGGBB' format (e.g. '#E50914' for Netflix, '#1DB954' for Spotify, '#5865F2' for Discord, '#4285F4' for Google One).")
             appendLine("- confidence is a number between 0.0 and 1.0.")
             appendLine()
             appendLine("Emails to analyze:")
@@ -547,6 +628,7 @@ private data class GeminiContent(
 @Serializable
 private data class GeminiPart(
     val text: String? = null,
+    val thought: Boolean? = null,
 )
 
 @Serializable

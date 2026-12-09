@@ -4,6 +4,7 @@ package com.app.payables.ui.settings
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -81,6 +82,7 @@ fun EmailScanReviewScreen(
     val categoryRepository = app?.categoryRepository
     val customPaymentMethodRepository = app?.customPaymentMethodRepository
     val geminiService = app?.geminiSubscriptionService
+    val geminiNanoService = app?.geminiNanoSubscriptionService
     val imapClient = app?.imapEmailScannerClient
     val gmailClient = app?.gmailOAuthScannerClient
     val outlookClient = app?.outlookOAuthScannerClient
@@ -102,9 +104,10 @@ fun EmailScanReviewScreen(
             return@LaunchedEffect
         }
 
+        val useOnDeviceNano = settingsManager.getEmailScannerAiEngine() == SettingsManager.AI_ENGINE_ON_DEVICE
         val apiKey = settingsManager.getGeminiApiKey()
-        if (apiKey.isBlank()) {
-            progress = ScanProgress.Failed("Missing Gemini API key. Configure it in AI Email Scanner settings.")
+        if (!useOnDeviceNano && apiKey.isBlank()) {
+            progress = ScanProgress.Failed("Missing Gemini API key. Configure it in AI Email Scanner settings or switch to On-Device Gemini Nano.")
             return@LaunchedEffect
         }
 
@@ -203,21 +206,41 @@ fun EmailScanReviewScreen(
                 return@LaunchedEffect
             }
 
-            val extractionResult = geminiService.extractSubscriptions(
-                emails = allCandidates,
-                existingCategoryNames = existingCategories,
-                apiKey = apiKey,
-                model = model,
-                defaultCurrency = defaultCurrency,
-                existingPaymentMethods = existingPaymentMethods,
-                onBatchProgress = { batchIndex, totalBatches ->
-                    progress = ScanProgress.Analyzing(
-                        batchIndex = batchIndex,
-                        totalBatches = totalBatches,
-                        totalCandidates = allCandidates.size,
+            val extractionResult = if (useOnDeviceNano) {
+                if (geminiNanoService == null) {
+                    GeminiResult.NetworkError("On-device Gemini Nano service unavailable.")
+                } else {
+                    geminiNanoService.extractSubscriptions(
+                        emails = allCandidates,
+                        existingCategoryNames = existingCategories,
+                        existingPaymentMethods = existingPaymentMethods,
+                        defaultCurrency = defaultCurrency,
+                        onEmailProgress = { emailIndex, totalEmails ->
+                            progress = ScanProgress.Analyzing(
+                                batchIndex = emailIndex,
+                                totalBatches = totalEmails,
+                                totalCandidates = allCandidates.size,
+                            )
+                        },
                     )
-                },
-            )
+                }
+            } else {
+                geminiService.extractSubscriptions(
+                    emails = allCandidates,
+                    existingCategoryNames = existingCategories,
+                    apiKey = apiKey,
+                    model = model,
+                    defaultCurrency = defaultCurrency,
+                    existingPaymentMethods = existingPaymentMethods,
+                    onBatchProgress = { batchIndex, totalBatches ->
+                        progress = ScanProgress.Analyzing(
+                            batchIndex = batchIndex,
+                            totalBatches = totalBatches,
+                            totalCandidates = allCandidates.size,
+                        )
+                    },
+                )
+            }
 
             when (extractionResult) {
                 is GeminiResult.Success -> {
@@ -274,36 +297,59 @@ fun EmailScanReviewScreen(
         }
     }
 
-    // Full Edit Payable Screen overlay when user taps Edit on a detected subscription
+    // Full Edit Payable Screen with smooth shared-axis transition when user taps Edit on a detected subscription
     val activeEditIdx = editingItemIndex
     val activeEditItem = activeEditIdx?.let { reviewItems.getOrNull(it) }
+    val isEditingItem = activeEditIdx != null && activeEditItem != null
+    var lastEditingPair by remember { mutableStateOf<Pair<Int, ReviewedSubscriptionItem>?>(null) }
     if (activeEditIdx != null && activeEditItem != null) {
-        BackHandler { editingItemIndex = null }
-        val draftItemData = remember(activeEditItem.detected) {
-            activeEditItem.detected.toDraftPayableItemData()
-        }
-        AddPayableScreen(
-            onBack = { editingItemIndex = null },
-            onSave = { editedDraft ->
-                if (editedDraft != null) {
-                    val updatedDetected = activeEditItem.detected.mergeFromDraftPayable(editedDraft)
-                    reviewItems = reviewItems.mapIndexed { idx, existing ->
-                        if (idx == activeEditIdx) existing.copy(detected = updatedDetected) else existing
-                    }
-                }
-                editingItemIndex = null
-            },
-            payableRepository = null, // Draft mode: saves back to review list until user taps Import Selected
-            categoryRepository = categoryRepository,
-            customPaymentMethodRepository = customPaymentMethodRepository,
-            editingPayable = draftItemData,
-        )
-        return
+        lastEditingPair = activeEditIdx to activeEditItem
+    }
+
+    BackHandler(enabled = isEditingItem) {
+        editingItemIndex = null
     }
 
     val selectedCount = remember(reviewItems) { reviewItems.count { it.selected } }
 
-    AppTopBarScaffold(
+    AnimatedContent(
+        targetState = isEditingItem,
+        transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
+            isForward = { initial, target -> !initial && target },
+        ),
+        contentKey = { it },
+        modifier = Modifier.fillMaxSize(),
+    ) { editing ->
+        if (editing) {
+            val pair = if (activeEditIdx != null && activeEditItem != null) {
+                activeEditIdx to activeEditItem
+            } else {
+                lastEditingPair
+            }
+            if (pair != null) {
+                val (editIdx, editItem) = pair
+                val draftItemData = remember(editItem.detected) {
+                    editItem.detected.toDraftPayableItemData()
+                }
+                AddPayableScreen(
+                    onBack = { editingItemIndex = null },
+                    onSave = { editedDraft ->
+                        if (editedDraft != null) {
+                            val updatedDetected = editItem.detected.mergeFromDraftPayable(editedDraft)
+                            reviewItems = reviewItems.mapIndexed { idx, existing ->
+                                if (idx == editIdx) existing.copy(detected = updatedDetected) else existing
+                            }
+                        }
+                        editingItemIndex = null
+                    },
+                    payableRepository = null, // Draft mode: saves back to review list until user taps Import Selected
+                    categoryRepository = categoryRepository,
+                    customPaymentMethodRepository = customPaymentMethodRepository,
+                    editingPayable = draftItemData,
+                )
+            }
+        } else {
+            AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             TopAppBar(
@@ -566,7 +612,12 @@ fun EmailScanReviewScreen(
                                         } else {
                                             val resolvedColor = parseBrandColor(d.brandColorHex) ?: Color(0xFF2196F3)
                                             if (!d.customIconUri.isNullOrBlank()) {
-                                                ImportedIconsStore.addIcon(context, d.customIconUri)
+                                                val hexes = d.brandColorsCsv
+                                                    ?.split(",")
+                                                    ?.map { it.trim() }
+                                                    ?.filter { it.isNotEmpty() }
+                                                    .orEmpty()
+                                                ImportedIconsStore.addIcon(context, d.customIconUri, hexes)
                                             }
                                             val finalNotes = d.notes.ifBlank {
                                                 if (d.sourceSubject.isNotBlank()) {
@@ -624,6 +675,8 @@ fun EmailScanReviewScreen(
                     }
                 }
             }
+        }
+        }
         }
     }
 
@@ -822,7 +875,14 @@ private fun ScanInProgressContent(
         is ScanProgress.Idle -> "Preparing scan…"
         is ScanProgress.Connecting -> "Connecting to ${progress.accountLabel} (${progress.accountIndex}/${progress.totalAccounts})…"
         is ScanProgress.Fetching -> "Scanning ${progress.accountLabel}…"
-        is ScanProgress.Analyzing -> "Analyzing with Gemini (batch ${progress.batchIndex}/${progress.totalBatches})…"
+        is ScanProgress.Analyzing -> {
+            val unit = if (progress.totalBatches == progress.totalCandidates && progress.totalCandidates > 1) {
+                "email"
+            } else {
+                "batch"
+            }
+            "Analyzing with Gemini ($unit ${progress.batchIndex}/${progress.totalBatches})…"
+        }
         is ScanProgress.Enriching -> "Fetching official logos & brand colors (${progress.completed}/${progress.total})…"
         else -> ""
     }
@@ -974,11 +1034,9 @@ private fun ReviewedSubscriptionCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
+                    AppHoldMarqueeText(
                         text = d.title,
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Box(
@@ -994,7 +1052,7 @@ private fun ReviewedSubscriptionCard(
                     }
                 }
 
-                Text(
+                AppHoldMarqueeText(
                     text = buildString {
                         append(formattedPrice)
                         append(" · ")
@@ -1006,8 +1064,6 @@ private fun ReviewedSubscriptionCard(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
 
                 val detailsLine = buildList {
@@ -1020,12 +1076,10 @@ private fun ReviewedSubscriptionCard(
                 }.joinToString(" · ")
 
                 if (detailsLine.isNotEmpty()) {
-                    Text(
+                    AppHoldMarqueeText(
                         text = detailsLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -1043,12 +1097,10 @@ private fun ReviewedSubscriptionCard(
                         "Last charge ${d.billingDate}$receiptsNote"
                     }
                 }
-                Text(
+                AppHoldMarqueeText(
                     text = metaLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 

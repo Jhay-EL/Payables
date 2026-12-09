@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.app.payables.data
 
 import android.content.Context

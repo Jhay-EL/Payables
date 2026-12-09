@@ -2,37 +2,29 @@
 
 package com.app.payables.ui.settings
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -40,9 +32,9 @@ import com.app.payables.PayablesApplication
 import com.app.payables.data.EmailAccountConfig
 import com.app.payables.data.EmailAccountStore
 import com.app.payables.data.EmailAuthMode
-import com.app.payables.data.GeminiResult
 import com.app.payables.data.GmailTestResult
 import com.app.payables.data.ImapConnectionResult
+import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.launch
@@ -51,6 +43,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun EmailScannerSettingsScreen(
     onBack: () -> Unit = {},
+    onOpenAiEngine: () -> Unit = {},
     onOpenConnectAccount: () -> Unit = {},
     onStartScan: () -> Unit = {},
 ) {
@@ -58,37 +51,47 @@ fun EmailScannerSettingsScreen(
     val context = LocalContext.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
-    val geminiService = remember { app?.geminiSubscriptionService }
+    val geminiNanoService = remember { app?.geminiNanoSubscriptionService }
     val imapClient = remember { app?.imapEmailScannerClient }
     val gmailClient = remember { app?.gmailOAuthScannerClient }
     val outlookClient = remember { app?.outlookOAuthScannerClient }
     val coroutineScope = rememberCoroutineScope()
 
-    var geminiApiKey by remember { mutableStateOf(settingsManager.getGeminiApiKey()) }
-    var showApiKey by remember { mutableStateOf(false) }
-    var selectedModel by remember { mutableStateOf(settingsManager.getGeminiModel()) }
+    var isOnDeviceMode by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
+    var activeEngineLabel by remember { mutableStateOf(settingsManager.getActiveAiEngineDisplayName()) }
+    var hasApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
+    var nanoReady by remember { mutableStateOf(false) }
     var scanWindowMonths by remember { mutableIntStateOf(settingsManager.getEmailScanWindowMonths()) }
     var accounts by remember { mutableStateOf(EmailAccountStore.loadAccounts(settingsManager)) }
 
-    var isTestingKey by remember { mutableStateOf(false) }
-    var keyStatusMessage by remember { mutableStateOf<String?>(null) }
-    var keyStatusSuccess by remember { mutableStateOf<Boolean?>(null) }
-
     var testingAccountId by remember { mutableStateOf<String?>(null) }
     var accountStatusById by remember { mutableStateOf<Map<String, Pair<Boolean, String>>>(emptyMap()) }
-
     var accountPendingDelete by remember { mutableStateOf<EmailAccountConfig?>(null) }
     var pendingConsentAccountId by remember { mutableStateOf<String?>(null) }
 
-    // Refresh connected accounts whenever this screen becomes active or resumes
+    fun refreshStateFromPrefs() {
+        accounts = EmailAccountStore.loadAccounts(settingsManager)
+        isOnDeviceMode = settingsManager.isOnDeviceAiEnabled()
+        activeEngineLabel = settingsManager.getActiveAiEngineDisplayName()
+        hasApiKey = settingsManager.hasGeminiApiKey()
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
-        accounts = EmailAccountStore.loadAccounts(settingsManager)
+        refreshStateFromPrefs()
+        if (isOnDeviceMode && geminiNanoService != null) {
+            nanoReady = geminiNanoService.checkAvailability() is NanoAvailability.Available
+        }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                accounts = EmailAccountStore.loadAccounts(settingsManager)
+                refreshStateFromPrefs()
+                if (isOnDeviceMode && geminiNanoService != null) {
+                    coroutineScope.launch {
+                        nanoReady = geminiNanoService.checkAvailability() is NanoAvailability.Available
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -101,7 +104,7 @@ fun EmailScannerSettingsScreen(
     val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    val hasKey = geminiApiKey.trim().isNotEmpty()
+    val isAiReady = if (isOnDeviceMode) nanoReady else hasApiKey
     val hasEnabledAccount = accounts.any { it.enabled }
 
     fun persistAccounts(updated: List<EmailAccountConfig>) {
@@ -109,7 +112,6 @@ fun EmailScannerSettingsScreen(
         EmailAccountStore.saveAccounts(settingsManager, updated)
     }
 
-    // Consent launcher if Gmail token requires user re-approval
     val gmailConsentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
@@ -147,195 +149,68 @@ fun EmailScannerSettingsScreen(
             )
 
             Text(
-                text = "Connect your own Gemini API key and email accounts to automatically detect recurring subscriptions and bills.",
+                text = "Connect your email accounts to scan receipts and renewals using your configured AI Engine.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.lg),
             )
 
-            // 1. Gemini API Section
-            AppSectionHeader(text = "Gemini API Key")
+            // 1. Active AI Engine Summary Card (links to standalone AI Engine page)
+            AppSectionHeader(text = "AI Engine")
             AppGroupedCard(
-                onClick = {},
-                enabled = false,
+                onClick = onOpenAiEngine,
                 isFirst = true,
                 isLast = true,
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(spacing.card),
-                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
                 ) {
-                    OutlinedTextField(
-                        value = geminiApiKey,
-                        onValueChange = { newValue ->
-                            geminiApiKey = newValue
-                            settingsManager.setGeminiApiKey(newValue)
-                            keyStatusMessage = null
-                            keyStatusSuccess = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Gemini API Key") },
-                        placeholder = { Text("AIza...") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Key,
-                                contentDescription = null,
-                                modifier = Modifier.size(iconSizes.sm),
-                            )
-                        },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { showApiKey = !showApiKey },
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(
-                                    imageVector = if (showApiKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = if (showApiKey) "Hide API key" else "Show API key",
-                                )
-                            }
-                        },
-                        visualTransformation = if (showApiKey) {
-                            VisualTransformation.None
+                    AppIconBadge(
+                        backgroundColor = if (isAiReady) {
+                            MaterialTheme.colorScheme.primaryContainer
                         } else {
-                            PasswordVisualTransformation()
+                            MaterialTheme.colorScheme.errorContainer
                         },
-                    )
-
-                    // Model selector chips
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                        Text(
-                            text = "Gemini Model",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                        ) {
-                            FilterChip(
-                                selected = selectedModel == SettingsManager.DEFAULT_GEMINI_MODEL,
-                                onClick = {
-                                    selectedModel = SettingsManager.DEFAULT_GEMINI_MODEL
-                                    settingsManager.setGeminiModel(selectedModel)
-                                },
-                                label = { Text("4 Hydrogen") },
-                            )
-                            FilterChip(
-                                selected = selectedModel == SettingsManager.GEMINI_MODEL_FLASH_LITE,
-                                onClick = {
-                                    selectedModel = SettingsManager.GEMINI_MODEL_FLASH_LITE
-                                    settingsManager.setGeminiModel(selectedModel)
-                                },
-                                label = { Text("3.5 Flash-Lite") },
-                            )
-                        }
-                    }
-
-                    // Test key + Get key row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppTextButton(
-                            onClick = {
-                                runCatching {
-                                    val intent = Intent(
-                                        Intent.ACTION_VIEW,
-                                        "https://aistudio.google.com/apikey".toUri(),
-                                    )
-                                    context.startActivity(intent)
-                                }
-                            },
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Get API Key")
-                        }
-
-                        AppButton(
-                            onClick = {
-                                if (geminiService == null) return@AppButton
-                                isTestingKey = true
-                                keyStatusMessage = null
-                                keyStatusSuccess = null
-                                coroutineScope.launch {
-                                    settingsManager.setGeminiApiKey(geminiApiKey)
-                                    when (val result = geminiService.validateApiKey(geminiApiKey, selectedModel)) {
-                                        is GeminiResult.Success -> {
-                                            keyStatusSuccess = true
-                                            keyStatusMessage = "Gemini API key verified ($selectedModel)."
-                                        }
-                                        is GeminiResult.MissingApiKey -> {
-                                            keyStatusSuccess = false
-                                            keyStatusMessage = "Enter a Gemini API key first."
-                                        }
-                                        is GeminiResult.InvalidApiKey -> {
-                                            keyStatusSuccess = false
-                                            keyStatusMessage = result.detail ?: "Invalid Gemini API key."
-                                        }
-                                        is GeminiResult.RateLimitExceeded -> {
-                                            keyStatusSuccess = false
-                                            keyStatusMessage = "Rate limit exceeded. Try again shortly."
-                                        }
-                                        is GeminiResult.HttpError -> {
-                                            keyStatusSuccess = false
-                                            keyStatusMessage = "API error (${result.statusCode}): ${result.detail ?: "Check model/key"}"
-                                        }
-                                        is GeminiResult.NetworkError -> {
-                                            keyStatusSuccess = false
-                                            keyStatusMessage = "Network error: ${result.message ?: "Check internet connection"}"
-                                        }
-                                        is GeminiResult.ParseError -> {
-                                            keyStatusSuccess = false
-                                            keyStatusMessage = "Unexpected response from Gemini."
-                                        }
-                                    }
-                                    isTestingKey = false
-                                }
-                            },
-                            enabled = hasKey && !isTestingKey,
-                        ) {
-                            if (isTestingKey) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Testing…")
+                        Icon(
+                            imageVector = if (isOnDeviceMode) Icons.Filled.PhoneAndroid else Icons.Filled.Cloud,
+                            contentDescription = null,
+                            tint = if (isAiReady) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
-                                Text("Test Key")
-                            }
-                        }
+                                MaterialTheme.colorScheme.onErrorContainer
+                            },
+                            modifier = Modifier.size(iconSizes.sm),
+                        )
                     }
-
-                    AnimatedVisibility(visible = keyStatusMessage != null) {
-                        val isOk = keyStatusSuccess == true
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        ) {
-                            Icon(
-                                imageVector = if (isOk) Icons.Filled.CheckCircle else Icons.Filled.Error,
-                                contentDescription = null,
-                                tint = if (isOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = keyStatusMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        AppHoldMarqueeText(
+                            text = activeEngineLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = when {
+                                isAiReady -> "Ready · Tap to switch engine or model"
+                                isOnDeviceMode -> "Gemini Nano not ready · Tap to configure"
+                                else -> "API key not set · Tap to add key or switch to Nano"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isAiReady) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                        )
                     }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "Configure AI Engine",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
@@ -407,18 +282,14 @@ fun EmailScannerSettingsScreen(
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                    AppHoldMarqueeText(
                                         text = account.provider.displayName,
                                         style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
+                                    AppHoldMarqueeText(
                                         text = "${account.email} · ${account.authBadge}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 Switch(
@@ -630,7 +501,11 @@ fun EmailScannerSettingsScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Your Gemini API key and email credentials are encrypted locally on this device. Only matched billing snippets (with card numbers, IBANs, and OTP codes redacted) are sent directly to Gemini using your own key. Nothing is added without your approval.",
+                            text = if (isOnDeviceMode) {
+                                "Your email credentials are encrypted locally on this device. With On-Device Gemini Nano enabled, matched billing snippets are analyzed 100% locally via Android AICore. Nothing is added without your approval."
+                            } else {
+                                "Your email credentials and API key are encrypted locally on this device. Only matched billing snippets (with card numbers, IBANs, and OTP codes redacted) are sent to Gemini using your own key. Nothing is added without your approval."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -643,7 +518,7 @@ fun EmailScannerSettingsScreen(
             // 5. Primary Scan CTA
             AppButton(
                 onClick = onStartScan,
-                enabled = hasKey && hasEnabledAccount,
+                enabled = isAiReady && hasEnabledAccount,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
@@ -661,10 +536,10 @@ fun EmailScannerSettingsScreen(
                 )
             }
 
-            if (!hasKey || !hasEnabledAccount) {
+            if (!isAiReady || !hasEnabledAccount) {
                 Text(
                     text = when {
-                        !hasKey -> "Add your Gemini API key above to enable scanning."
+                        !isAiReady -> "Configure your AI Engine above to enable scanning."
                         else -> "Add and enable at least one email account to start scanning."
                     },
                     style = MaterialTheme.typography.bodySmall,

@@ -1,0 +1,111 @@
+package com.app.payables.data
+
+import com.app.payables.ui.PayableItemData
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class AiSubscriptionAdvisorServiceTest {
+
+    private fun samplePayable(
+        id: String,
+        title: String,
+        amount: String,
+        cycle: String = "Monthly",
+        category: String = "Entertainment",
+        notes: String = "",
+    ): PayableItemData {
+        return Payable.create(
+            id = id,
+            title = title,
+            amount = amount,
+            billingCycle = cycle,
+            currency = "EUR",
+            category = category,
+            notes = notes,
+            billingDate = LocalDate.of(2026, 1, 10),
+        ).toPayableItemData(today = LocalDate.of(2026, 12, 9))
+    }
+
+    @Test
+    fun `calculateWhatIfSavings computes exact monthly yearly and percent savings`() {
+        val payables = listOf(
+            samplePayable("1", "Netflix", "15.00", "Monthly"),
+            samplePayable("2", "Spotify", "10.00", "Monthly"),
+            samplePayable("3", "Amazon Prime", "60.00", "Yearly"), // ~5.00/mo
+        )
+
+        val result = AiSubscriptionAdvisorService.calculateWhatIfSavings(
+            activePayables = payables,
+            cancelIds = setOf("1", "3"),
+        )
+
+        assertEquals(30.0, result.currentMonthlyTotal, 0.15)
+        assertEquals(20.0, result.monthlySavings, 0.15)
+        assertEquals(10.0, result.projectedMonthlyTotal, 0.15)
+        assertEquals(240.0, result.yearlySavings, 1.5)
+        assertEquals(66.6, result.percentReduction, 1.0)
+    }
+
+    @Test
+    fun `buildPrivacySafeSnapshot excludes private user notes`() {
+        val payables = listOf(
+            samplePayable("1", "Netflix", "15.00", notes = "Secret PIN 9999 shared with family"),
+        )
+        val snapshot = AiSubscriptionAdvisorService.buildPrivacySafeSnapshot(
+            activePayables = payables,
+            allPayables = payables,
+            mainCurrency = "EUR",
+        )
+        assertTrue(snapshot.contains("Netflix"))
+        assertFalse(snapshot.contains("Secret PIN 9999"))
+    }
+
+    @Test
+    fun `parseAdvisorReportJson overrides hallucinated AI savings with exact calculator math`() {
+        val payables = listOf(
+            samplePayable("p-netflix", "Netflix", "14.99", "Monthly"),
+            samplePayable("p-disney", "Disney+", "10.00", "Monthly"),
+        )
+        val aiJson = """
+            {
+              "executiveSummary": "You spend €24.99/mo on two overlapping streaming services.",
+              "spendingVerdict": "Optimization Opportunity",
+              "flaggedSubscriptions": [
+                {
+                  "payableId": "p-disney",
+                  "title": "Disney+",
+                  "reason": "Overlaps with Netflix in Entertainment.",
+                  "flagType": "OVERLAP",
+                  "monthlySavings": 999.00
+                }
+              ],
+              "savingTips": [
+                {
+                  "title": "Rotate streaming platforms",
+                  "detail": "Keep one active per month.",
+                  "estimatedMonthlySavings": 10.0,
+                  "relatedPayableIds": ["p-disney", "p-netflix"]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val report = AiSubscriptionAdvisorService.parseAdvisorReportJson(
+            rawJson = aiJson,
+            activePayables = payables,
+            mainCurrency = "EUR",
+            engineLabel = "Cloud · Gemini 4 Hydrogen",
+        )
+
+        assertEquals("Optimization Opportunity", report.spendingVerdict)
+        assertEquals(1, report.flaggedSubscriptions.size)
+        // Must use real €10.00/mo from SpendingInsightsCalculator, not the hallucinated 999.00
+        assertEquals(10.0, report.flaggedSubscriptions[0].monthlySavings, 0.01)
+        assertEquals(120.0, report.flaggedSubscriptions[0].yearlySavings, 0.01)
+        assertEquals(10.0, report.potentialMonthlySavings, 0.01)
+        assertEquals(120.0, report.potentialYearlySavings, 0.01)
+    }
+}

@@ -237,18 +237,14 @@ fun ConnectEmailAccountScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            AppHoldMarqueeText(
                                 text = provider.displayName,
                                 style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
+                            AppHoldMarqueeText(
                                 text = subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Icon(
