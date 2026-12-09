@@ -1462,14 +1462,16 @@ data class FrostedGlassConfig(
     val buttons: Boolean = true,
     val menus: Boolean = true,
     val sheetsAndDialogs: Boolean = true,
+    val cardIcons: Boolean = true,
 ) {
     val cardsEffective: Boolean get() = enabled && cards
     val buttonsEffective: Boolean get() = enabled && buttons
     val menusEffective: Boolean get() = enabled && menus
     val sheetsAndDialogsEffective: Boolean get() = enabled && sheetsAndDialogs
+    val cardIconsEffective: Boolean get() = enabled && cardIcons
 
     val enabledRoleCount: Int
-        get() = listOf(cards, buttons, menus, sheetsAndDialogs).count { it }
+        get() = listOf(cards, cardIcons, buttons, menus, sheetsAndDialogs).count { it }
 
     companion object {
         val Disabled = FrostedGlassConfig(
@@ -1478,6 +1480,7 @@ data class FrostedGlassConfig(
             buttons = false,
             menus = false,
             sheetsAndDialogs = false,
+            cardIcons = false,
         )
     }
 }
@@ -1508,6 +1511,11 @@ fun rememberFrostedMenusEnabled(): Boolean =
 fun rememberFrostedSheetsAndDialogsEnabled(): Boolean =
     LocalFrostedGlassConfig.current?.sheetsAndDialogsEffective ?: LocalUseFrostedGlassCards.current
 
+@Composable
+@ReadOnlyComposable
+fun rememberFrostedCardIconsEnabled(): Boolean =
+    LocalFrostedGlassConfig.current?.cardIconsEffective ?: LocalUseFrostedGlassCards.current
+
 /** True inside frosted sheets and dialogs so inner cards maintain crisp separation without double bleed. */
 val LocalInFrostedOverlay = staticCompositionLocalOf { false }
 
@@ -1537,6 +1545,7 @@ enum class FrostedGlassRole {
     Dialog,
     Sheet,
     Button,
+    IconBadge,
 }
 
 private data class FrostedOverlaySpec(
@@ -1713,9 +1722,74 @@ private fun resolveFrostedButtonPalette(
     }
 }
 
+private fun resolveFrostedIconBadgePalette(
+    colorScheme: ColorScheme,
+    isDarkTheme: Boolean,
+    topGlowOpaque: Color,
+    upperGlowOpaque: Color,
+    customTintColor: Color?,
+): FrostedGlassPalette {
+    if (customTintColor != null) {
+        val tintAlpha = customTintColor.alpha.coerceIn(0f, 1f)
+        val opaqueTint = customTintColor.copy(alpha = 1f)
+        if (tintAlpha < 0.5f) {
+            return if (!isDarkTheme) {
+                FrostedGlassPalette(
+                    topTint = lerp(Color.White, opaqueTint, 0.30f)
+                        .copy(alpha = (0.42f + tintAlpha * 0.5f).coerceAtMost(0.58f)),
+                    bottomTint = lerp(Color.White, opaqueTint, 0.20f)
+                        .copy(alpha = (0.24f + tintAlpha * 0.4f).coerceAtMost(0.42f)),
+                    sheenTop = Color.White.copy(alpha = 0.34f),
+                    topBorder = lerp(Color.White, opaqueTint, 0.28f).copy(alpha = 0.84f),
+                    bottomBorder = opaqueTint.copy(alpha = 0.28f),
+                )
+            } else {
+                FrostedGlassPalette(
+                    topTint = lerp(colorScheme.surfaceContainerHigh, opaqueTint, 0.38f)
+                        .copy(alpha = (0.48f + tintAlpha * 0.45f).coerceAtMost(0.66f)),
+                    bottomTint = lerp(colorScheme.surfaceContainer, opaqueTint, 0.26f)
+                        .copy(alpha = (0.30f + tintAlpha * 0.35f).coerceAtMost(0.48f)),
+                    sheenTop = Color.White.copy(alpha = 0.16f),
+                    topBorder = lerp(Color.White, opaqueTint, 0.42f).copy(alpha = 0.42f),
+                    bottomBorder = opaqueTint.copy(alpha = 0.16f),
+                )
+            }
+        }
+        val isBright = isColorBright(opaqueTint)
+        return FrostedGlassPalette(
+            topTint = lerp(opaqueTint, Color.White, if (isDarkTheme) 0.10f else 0.22f)
+                .copy(alpha = if (isDarkTheme) 0.72f else 0.68f),
+            bottomTint = lerp(opaqueTint, colorScheme.surfaceContainerLow, 0.12f)
+                .copy(alpha = if (isDarkTheme) 0.54f else 0.48f),
+            sheenTop = Color.White.copy(alpha = if (isBright) 0.30f else 0.18f),
+            topBorder = if (isBright) {
+                Color.White.copy(alpha = 0.90f)
+            } else {
+                lerp(Color.White, opaqueTint, 0.30f).copy(alpha = 0.36f)
+            },
+            bottomBorder = if (isBright) {
+                colorScheme.outlineVariant.copy(alpha = 0.38f)
+            } else {
+                Color.White.copy(alpha = 0.10f)
+            },
+        )
+    }
+
+    return resolveFrostedButtonPalette(
+        colorScheme = colorScheme,
+        isDarkTheme = isDarkTheme,
+        topGlowOpaque = topGlowOpaque,
+        upperGlowOpaque = upperGlowOpaque,
+        customTintColor = null,
+        emphasized = false,
+        subtle = true,
+        enabled = true,
+    )
+}
+
 /**
- * Resolves light or dark [FrostedGlassPalette] colors for cards, menus, dialogs, sheets, and
- * buttons, adapting the glass tint to [backdropPalette] and optional [customTintColor].
+ * Resolves light or dark [FrostedGlassPalette] colors for cards, menus, dialogs, sheets, buttons,
+ * and icon badges, adapting the glass tint to [backdropPalette] and optional [customTintColor].
  */
 fun resolveFrostedGlassPalette(
     colorScheme: ColorScheme,
@@ -1734,6 +1808,16 @@ fun resolveFrostedGlassPalette(
     val hasGlow = (backdropPalette != null) && hasVisibleBackdropGlow(backdropPalette)
     val topGlowOpaque = if (hasGlow) backdropPalette.topStartGlow.copy(alpha = 1f) else colorScheme.primaryContainer
     val upperGlowOpaque = if (hasGlow) backdropPalette.upperEndGlow.copy(alpha = 1f) else colorScheme.tertiaryContainer
+
+    if (role == FrostedGlassRole.IconBadge) {
+        return resolveFrostedIconBadgePalette(
+            colorScheme = colorScheme,
+            isDarkTheme = isDarkTheme,
+            topGlowOpaque = topGlowOpaque,
+            upperGlowOpaque = upperGlowOpaque,
+            customTintColor = customTintColor,
+        )
+    }
 
     if (role == FrostedGlassRole.Button) {
         return resolveFrostedButtonPalette(
@@ -2600,6 +2684,24 @@ fun Modifier.frostedGlassButton(
         role = FrostedGlassRole.Button,
         subtle = subtle,
         enabled = enabled,
+        borderWidth = borderWidth,
+        blurBackdrop = false,
+    )
+
+/**
+ * Applies a frosted glass acrylic container tint, top specular sheen, and catchlight border
+ * to card icon badges clipped to [shape].
+ */
+@Composable
+fun Modifier.frostedGlassIconBadge(
+    shape: Shape,
+    tintColor: Color? = null,
+    borderWidth: Dp = 1.dp,
+): Modifier =
+    this.frostedGlassCard(
+        shape = shape,
+        customTintColor = tintColor,
+        role = FrostedGlassRole.IconBadge,
         borderWidth = borderWidth,
         blurBackdrop = false,
     )

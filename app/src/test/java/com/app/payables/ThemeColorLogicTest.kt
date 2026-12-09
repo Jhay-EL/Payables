@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.luminance
 import com.app.payables.theme.expressiveCardContainerColor
 import com.app.payables.theme.groupedCardShape
 import com.app.payables.theme.resolveEffectiveTitleCollapseRangePx
+import com.app.payables.theme.resolveFrostedGlassPalette
 import com.app.payables.theme.heroAmountText
 import com.app.payables.theme.isDynamicColorSupported
 import com.app.payables.theme.menuItemText
@@ -629,28 +630,33 @@ class ThemeColorLogicTest {
         val defaultConfig = FrostedGlassConfig()
         assertTrue(defaultConfig.enabled)
         assertTrue(defaultConfig.cardsEffective)
+        assertTrue(defaultConfig.cardIconsEffective)
         assertTrue(defaultConfig.buttonsEffective)
         assertTrue(defaultConfig.menusEffective)
         assertTrue(defaultConfig.sheetsAndDialogsEffective)
-        assertEquals(4, defaultConfig.enabledRoleCount)
+        assertEquals(5, defaultConfig.enabledRoleCount)
 
         val partialConfig = defaultConfig.copy(buttons = false, menus = false)
         assertTrue(partialConfig.cardsEffective)
+        assertTrue(partialConfig.cardIconsEffective)
         assertFalse(partialConfig.buttonsEffective)
         assertFalse(partialConfig.menusEffective)
         assertTrue(partialConfig.sheetsAndDialogsEffective)
-        assertEquals(2, partialConfig.enabledRoleCount)
+        assertEquals(3, partialConfig.enabledRoleCount)
 
         val masterOff = partialConfig.copy(enabled = false)
         assertFalse(masterOff.cardsEffective)
+        assertFalse(masterOff.cardIconsEffective)
         assertFalse(masterOff.buttonsEffective)
         assertFalse(masterOff.menusEffective)
         assertFalse(masterOff.sheetsAndDialogsEffective)
         assertTrue(masterOff.cards)
+        assertTrue(masterOff.cardIcons)
         assertFalse(masterOff.buttons)
-        assertEquals(2, masterOff.enabledRoleCount)
+        assertEquals(3, masterOff.enabledRoleCount)
 
         assertFalse(FrostedGlassConfig.Disabled.enabled)
+        assertFalse(FrostedGlassConfig.Disabled.cardIconsEffective)
         assertEquals(0, FrostedGlassConfig.Disabled.enabledRoleCount)
     }
 
@@ -733,8 +739,33 @@ class ThemeColorLogicTest {
         val defaultInstallFrostedConfig = FrostedGlassConfig(enabled = SettingsManager.DEFAULT_USE_FROSTED_GLASS_DESIGN)
         assertFalse(defaultInstallFrostedConfig.enabled)
         assertFalse(defaultInstallFrostedConfig.cardsEffective)
+        assertFalse(defaultInstallFrostedConfig.cardIconsEffective)
         assertFalse(defaultInstallFrostedConfig.buttonsEffective)
         assertFalse(defaultInstallFrostedConfig.menusEffective)
         assertFalse(defaultInstallFrostedConfig.sheetsAndDialogsEffective)
+    }
+
+    @Test
+    fun resolveFrostedGlassPalette_iconBadgeHandlesTranslucentAndOpaqueTints() {
+        val opaqueLight = resolveFrostedGlassPalette(
+            colorScheme = LightColors,
+            isDarkTheme = false,
+            customTintColor = LightColors.secondaryContainer,
+            role = FrostedGlassRole.IconBadge,
+        )
+        assertTrue(opaqueLight.topTint.alpha in 0.55f..0.80f)
+        assertTrue(opaqueLight.sheenTop.alpha > 0.15f)
+        assertTrue(opaqueLight.topBorder.alpha > opaqueLight.bottomBorder.alpha)
+
+        val categoryColor = Color(0xFF06B6D4)
+        val softTintedDark = resolveFrostedGlassPalette(
+            colorScheme = DarkColors,
+            isDarkTheme = true,
+            customTintColor = categoryColor.copy(alpha = 0.18f),
+            role = FrostedGlassRole.IconBadge,
+        )
+        assertTrue(softTintedDark.topTint.alpha in 0.45f..0.70f)
+        assertTrue(softTintedDark.topTint.alpha > softTintedDark.bottomTint.alpha)
+        assertTrue(softTintedDark.topBorder.alpha > softTintedDark.bottomBorder.alpha)
     }
 }

@@ -335,6 +335,7 @@ class AppBackdropSurfaceInstrumentedTest {
         composeTestRule.onNodeWithText("Frosted Glass Design").assertIsDisplayed()
         composeTestRule.onNodeWithText("Active: All Surfaces").assertIsDisplayed()
         composeTestRule.onNodeWithTag("frosted_glass_cards_switch").performScrollTo().assertIsOn()
+        composeTestRule.onNodeWithTag("frosted_glass_card_icons_switch").performScrollTo().assertIsOn()
         composeTestRule.onNodeWithTag("frosted_glass_buttons_switch").performScrollTo().assertIsOn()
         composeTestRule.onNodeWithTag("frosted_glass_menus_switch").performScrollTo().assertIsOn()
         composeTestRule.onNodeWithTag("frosted_glass_sheets_switch").performScrollTo().assertIsOn()
@@ -344,8 +345,9 @@ class AppBackdropSurfaceInstrumentedTest {
 
         assertEquals(false, latestConfig.buttons)
         assertEquals(true, latestConfig.cards)
+        assertEquals(true, latestConfig.cardIcons)
         composeTestRule.onNodeWithTag("frosted_glass_buttons_switch").assertIsOff()
-        composeTestRule.onNodeWithText("Active: 3 of 4 Surfaces").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Active: 4 of 5 Surfaces").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("frosted_glass_design_switch").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -359,7 +361,7 @@ class AppBackdropSurfaceInstrumentedTest {
 
         assertEquals(true, latestConfig.enabled)
         assertEquals(false, latestConfig.buttons)
-        composeTestRule.onNodeWithText("Active: 3 of 4 Surfaces").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Active: 4 of 5 Surfaces").assertIsDisplayed()
         composeTestRule.onNodeWithTag("frosted_glass_design_switch").assertIsOn()
     }
 

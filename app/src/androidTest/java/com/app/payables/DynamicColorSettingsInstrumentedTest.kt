@@ -241,6 +241,7 @@ class DynamicColorSettingsInstrumentedTest {
                 buttons = false,
                 menus = true,
                 sheetsAndDialogs = false,
+                cardIcons = false,
             )
             settings.setFrostedGlassConfig(custom)
             assertEquals(custom, SettingsManager(context).getFrostedGlassConfig())

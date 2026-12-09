@@ -1,10 +1,17 @@
+@file:Suppress("AssignedValueIsNeverRead")
+
 package com.app.payables.theme
 
 import androidx.compose.animation.core.Spring
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +83,7 @@ import androidx.compose.material3.ListItemElevation
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -110,6 +118,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -135,6 +144,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
@@ -144,7 +154,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -156,6 +168,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
 
 // DesignSystemComponents.kt
 // M3 Expressive UI primitives binding screens directly to `LocalAppDimensions`,
@@ -384,11 +397,13 @@ private fun AppCollapsingTopBarImpl(
             )
         },
         navigationIcon = {
-            onBack?.let {
-                AppTopBarBackButton(
-                    onClick = it,
-                    contentDescription = backContentDescription,
-                )
+            if (!LocalSuppressTopBarBackButton.current) {
+                onBack?.let {
+                    AppTopBarBackButton(
+                        onClick = it,
+                        contentDescription = backContentDescription,
+                    )
+                }
             }
         },
         actions = actions,
@@ -739,6 +754,72 @@ private fun zeroListItemElevation(): ListItemElevation = ListItemDefaults.elevat
  * Expressive uniform clickable row backed by M3 1.5.0 [SegmentedListItem], with grouped corner
  * morphing, frosted glass acrylic support, and standardized spacing.
  */
+/**
+ * CompositionLocal set to `true` while an enclosing card ([AppGroupedCard],
+ * [AppSegmentedListItem], or [AppGroupedStaticCard]) is being tapped and held.
+ * Consumed by [AppHoldMarqueeText] to smoothly scroll ellipsized sublabels.
+ */
+val LocalCardHeld = compositionLocalOf { false }
+
+@Composable
+private fun rememberCardHeldState(isPressed: Boolean): Boolean {
+    var isHeld by remember { mutableStateOf(false) }
+    LaunchedEffect(isPressed) {
+        if (isPressed) {
+            delay(250.milliseconds)
+            isHeld = true
+        } else {
+            isHeld = false
+        }
+    }
+    return isHeld
+}
+
+/**
+ * Single-line text that truncates with `"..."` at rest and smoothly scrolls horizontally
+ * (marquee animation) when its enclosing card is tapped and held so the user can read the
+ * full text.
+ */
+@Composable
+fun AppHoldMarqueeText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    style: TextStyle = LocalTextStyle.current,
+    fontWeight: FontWeight? = null,
+    textAlign: TextAlign? = null,
+    isHeld: Boolean = LocalCardHeld.current,
+) {
+    var hasOverflow by remember(text) { mutableStateOf(false) }
+    val animateMarquee = isHeld && hasOverflow
+
+    Text(
+        text = text,
+        modifier = if (animateMarquee) {
+            modifier.basicMarquee(
+                iterations = Int.MAX_VALUE,
+                repeatDelayMillis = 600,
+                initialDelayMillis = 0,
+                velocity = 56.dp,
+            )
+        } else {
+            modifier
+        },
+        color = color,
+        style = style,
+        fontWeight = fontWeight,
+        textAlign = textAlign,
+        maxLines = 1,
+        softWrap = !animateMarquee,
+        overflow = if (animateMarquee) TextOverflow.Clip else TextOverflow.Ellipsis,
+        onTextLayout = { result ->
+            if (!animateMarquee) {
+                hasOverflow = result.hasVisualOverflow
+            }
+        },
+    )
+}
+
 @Composable
 fun AppSegmentedListItem(
     onClick: () -> Unit,
@@ -762,6 +843,7 @@ fun AppSegmentedListItem(
 ) {
     val shapes = rememberSegmentedListItemShapes(isFirst = isFirst, isLast = isLast)
     val isPressed by interactionSource.collectIsPressedAsState()
+    val isHeld = rememberCardHeldState(isPressed)
     val frostedShape = if (frostedGlass) {
         rememberExpressiveGroupedCardShape(
             isFirst = isFirst,
@@ -838,37 +920,39 @@ fun AppSegmentedListItem(
             },
         )
 
-    if (selected != null) {
-        SegmentedListItem(
-            selected = selected,
-            onClick = onClick,
-            shapes = resolvedShapes,
-            modifier = itemModifier,
-            enabled = enabled,
-            leadingContent = leadingContent,
-            trailingContent = trailingContent,
-            supportingContent = supportingContent,
-            colors = resolvedColors,
-            elevation = if (frostedGlass) zeroListItemElevation() else ListItemDefaults.elevation(),
-            contentPadding = contentPadding,
-            interactionSource = interactionSource,
-            content = content,
-        )
-    } else {
-        SegmentedListItem(
-            onClick = onClick,
-            shapes = resolvedShapes,
-            modifier = itemModifier,
-            enabled = enabled,
-            leadingContent = leadingContent,
-            trailingContent = trailingContent,
-            supportingContent = supportingContent,
-            colors = resolvedColors,
-            elevation = if (frostedGlass) zeroListItemElevation() else ListItemDefaults.elevation(),
-            contentPadding = contentPadding,
-            interactionSource = interactionSource,
-            content = content,
-        )
+    CompositionLocalProvider(LocalCardHeld provides isHeld) {
+        if (selected != null) {
+            SegmentedListItem(
+                selected = selected,
+                onClick = onClick,
+                shapes = resolvedShapes,
+                modifier = itemModifier,
+                enabled = enabled,
+                leadingContent = leadingContent,
+                trailingContent = trailingContent,
+                supportingContent = supportingContent,
+                colors = resolvedColors,
+                elevation = if (frostedGlass) zeroListItemElevation() else ListItemDefaults.elevation(),
+                contentPadding = contentPadding,
+                interactionSource = interactionSource,
+                content = content,
+            )
+        } else {
+            SegmentedListItem(
+                onClick = onClick,
+                shapes = resolvedShapes,
+                modifier = itemModifier,
+                enabled = enabled,
+                leadingContent = leadingContent,
+                trailingContent = trailingContent,
+                supportingContent = supportingContent,
+                colors = resolvedColors,
+                elevation = if (frostedGlass) zeroListItemElevation() else ListItemDefaults.elevation(),
+                contentPadding = contentPadding,
+                interactionSource = interactionSource,
+                content = content,
+            )
+        }
     }
 }
 
@@ -908,6 +992,8 @@ fun AppGroupedCard(
 ) = with(LocalAppDimensions.current) {
     val resolvedBottomGap = bottomGap ?: if (isLast) 0.dp else cardDimensions.stackedGap
     val isPressed by interactionSource.collectIsPressedAsState()
+    var disabledPressed by remember { mutableStateOf(false) }
+    val isHeld = rememberCardHeldState(if (enabled) isPressed else disabledPressed)
     val resolvedShape = shape ?: rememberExpressiveGroupedCardShape(
         isFirst = isFirst,
         isLast = isLast,
@@ -983,37 +1069,46 @@ fun AppGroupedCard(
             },
         )
 
-    if (onLongClick != null) {
-        Card(
-            modifier = baseCardModifier,
-            shape = resolvedShape,
-            colors = resolvedColors,
-            elevation = resolvedElevation,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = ripple(),
-                        enabled = enabled,
-                        onClick = onClick,
-                        onLongClick = onLongClick,
-                    ),
+    CompositionLocalProvider(LocalCardHeld provides isHeld) {
+        if (enabled) {
+            Card(
+                modifier = baseCardModifier,
+                shape = resolvedShape,
+                colors = resolvedColors,
+                elevation = resolvedElevation,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(),
+                            enabled = true,
+                            onClick = onClick,
+                            onLongClick = onLongClick ?: {},
+                        ),
+                    content = content,
+                )
+            }
+        } else {
+            Card(
+                modifier = baseCardModifier.pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        disabledPressed = true
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            disabledPressed = false
+                        }
+                    }
+                },
+                shape = resolvedShape,
+                colors = resolvedColors,
+                elevation = resolvedElevation,
                 content = content,
             )
         }
-    } else {
-        Card(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = baseCardModifier,
-            shape = resolvedShape,
-            colors = resolvedColors,
-            elevation = resolvedElevation,
-            interactionSource = interactionSource,
-            content = content,
-        )
     }
 }
 
@@ -1038,32 +1133,47 @@ fun AppGroupedStaticCard(
     val bottomGap = if (isLast) 0.dp else cardDimensions.stackedGap
     val defaultContainer = LocalDashboardTheme.current.cardContainerColor
     val customTint = if (frostedGlass && (containerColor != defaultContainer)) containerColor else null
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = bottomGap)
-            .then(
-                if (frostedGlass) {
-                    Modifier.frostedGlassCard(
-                        shape = shape,
-                        customTintColor = customTint,
-                    )
-                } else {
-                    Modifier
-                },
+    var isPressed by remember { mutableStateOf(false) }
+    val isHeld = rememberCardHeldState(isPressed)
+    CompositionLocalProvider(LocalCardHeld provides isHeld) {
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(bottom = bottomGap)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        isPressed = true
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            isPressed = false
+                        }
+                    }
+                }
+                .then(
+                    if (frostedGlass) {
+                        Modifier.frostedGlassCard(
+                            shape = shape,
+                            customTintColor = customTint,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            shape = shape,
+            colors = CardDefaults.cardColors(
+                containerColor = if (frostedGlass) Color.Transparent else containerColor,
+                contentColor = contentColor,
             ),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (frostedGlass) Color.Transparent else containerColor,
-            contentColor = contentColor,
-        ),
-        elevation = if (frostedGlass) {
-            zeroCardElevation()
-        } else {
-            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
-        },
-        content = content,
-    )
+            elevation = if (frostedGlass) {
+                zeroCardElevation()
+            } else {
+                CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+            },
+            content = content,
+        )
+    }
 }
 
 /** Standard rounded container badge for leading icons and symbols inside list cards. */
@@ -1073,12 +1183,23 @@ fun AppIconBadge(
     modifier: Modifier = Modifier,
     size: Dp = LocalAppDimensions.current.iconSizes.badgeContainer,
     cornerRadius: Dp = LocalAppDimensions.current.radii.badge,
+    frostedGlass: Boolean = rememberFrostedCardIconsEnabled(),
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val badgeShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     Box(
         modifier = modifier
             .size(size)
-            .background(backgroundColor, RoundedCornerShape(cornerRadius)),
+            .then(
+                if (frostedGlass && backgroundColor != Color.Transparent) {
+                    Modifier.frostedGlassIconBadge(
+                        shape = badgeShape,
+                        tintColor = backgroundColor,
+                    )
+                } else {
+                    Modifier.background(backgroundColor, badgeShape)
+                }
+            ),
         contentAlignment = Alignment.Center,
         content = content,
     )
