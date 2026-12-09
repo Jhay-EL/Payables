@@ -10,24 +10,25 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.app.payables.theme.*
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit = {},
+    selectedItemKey: String? = null,
     onOpenNotifications: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     onOpenCurrency: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
+    onOpenAiEngine: () -> Unit = {},
     onOpenEmailScanner: () -> Unit = {},
+    onOpenAgentApi: () -> Unit = {},
+    onOpenAppApi: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
     onOpenRestore: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
-    onOpenEraseData: () -> Unit = {},
 ) {
     val (spacing) = LocalAppDimensions.current
     val listState = rememberLazyListState()
@@ -77,6 +78,7 @@ fun SettingsScreen(
                         trailing = {},
                         isFirst = true,
                         isLast = false,
+                        selected = selectedItemKey == "Notifications",
                         onClick = onOpenNotifications,
                     )
                     SettingsCard(
@@ -86,6 +88,7 @@ fun SettingsScreen(
                         trailing = {},
                         isFirst = false,
                         isLast = false,
+                        selected = selectedItemKey == "Appearance",
                         onClick = onOpenAppearance,
                     )
                     SettingsCard(
@@ -95,6 +98,7 @@ fun SettingsScreen(
                         trailing = {},
                         isFirst = false,
                         isLast = false,
+                        selected = selectedItemKey == "Currency",
                         onClick = onOpenCurrency,
                     )
                     SettingsCard(
@@ -104,7 +108,57 @@ fun SettingsScreen(
                         trailing = {},
                         isFirst = false,
                         isLast = true,
+                        selected = selectedItemKey == "Widget",
                         onClick = onOpenWidget,
+                    )
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(spacing.section)) }
+
+            // AI & Integrations section
+            item {
+                SectionHeader(text = "AI & Integrations")
+                SettingsItemStack {
+                    SettingsCard(
+                        title = "AI Engine",
+                        subtitle = "Choose On-Device Gemini Nano or Cloud Gemini model",
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Memory) },
+                        trailing = {},
+                        isFirst = true,
+                        isLast = false,
+                        selected = selectedItemKey == "AiEngine",
+                        onClick = onOpenAiEngine,
+                    )
+                    SettingsCard(
+                        title = "AI Email Scanner",
+                        subtitle = "Scan emails for subscriptions and bills",
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.AutoAwesome) },
+                        trailing = {},
+                        isFirst = false,
+                        isLast = false,
+                        selected = selectedItemKey == "EmailScanner",
+                        onClick = onOpenEmailScanner,
+                    )
+                    SettingsCard(
+                        title = "AI Agents & External API",
+                        subtitle = "Manage access for on-device agents & 3rd-party apps",
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Api) },
+                        trailing = {},
+                        isFirst = false,
+                        isLast = false,
+                        selected = selectedItemKey == "AgentApi",
+                        onClick = onOpenAgentApi,
+                    )
+                    SettingsCard(
+                        title = "App API",
+                        subtitle = "Configure API keys for Gemini AI, logos, and currency",
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.VpnKey) },
+                        trailing = {},
+                        isFirst = false,
+                        isLast = true,
+                        selected = selectedItemKey == "AppApi",
+                        onClick = onOpenAppApi,
                     )
                 }
             }
@@ -116,21 +170,13 @@ fun SettingsScreen(
                 SectionHeader(text = "Data Management")
                 SettingsItemStack {
                     SettingsCard(
-                        title = "AI Email Scanner",
-                        subtitle = "Scan emails for subscriptions with Gemini",
-                        leading = { SettingsLeadingBadge(icon = Icons.Filled.AutoAwesome) },
-                        trailing = {},
-                        isFirst = true,
-                        isLast = false,
-                        onClick = onOpenEmailScanner,
-                    )
-                    SettingsCard(
                         title = "Backup",
                         subtitle = "Backup all your payables",
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.CloudUpload) },
                         trailing = {},
-                        isFirst = false,
+                        isFirst = true,
                         isLast = false,
+                        selected = selectedItemKey == "Backup",
                         onClick = onOpenBackup,
                     )
                     SettingsCard(
@@ -140,6 +186,7 @@ fun SettingsScreen(
                         trailing = {},
                         isFirst = false,
                         isLast = true,
+                        selected = selectedItemKey == "Restore",
                         onClick = onOpenRestore,
                     )
                 }
@@ -157,24 +204,9 @@ fun SettingsScreen(
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.Info) },
                         trailing = {},
                         isFirst = true,
-                        isLast = false,
-                        onClick = onOpenAbout,
-                    )
-                    SettingsCard(
-                        title = "Erase data",
-                        subtitle = "Remove all data from the app",
-                        titleColor = MaterialTheme.colorScheme.error,
-                        leading = {
-                            SettingsLeadingBadge(
-                                icon = Icons.Filled.Delete,
-                                background = MaterialTheme.colorScheme.errorContainer,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        },
-                        trailing = {},
-                        isFirst = false,
                         isLast = true,
-                        onClick = onOpenEraseData,
+                        selected = selectedItemKey == "About",
+                        onClick = onOpenAbout,
                     )
                 }
             }
@@ -195,28 +227,27 @@ private fun SettingsCard(
     trailing: @Composable () -> Unit,
     isFirst: Boolean,
     isLast: Boolean,
-    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     AppSegmentedListItem(
         onClick = onClick,
         isFirst = isFirst,
         isLast = isLast,
+        selected = selected,
         leadingContent = leading,
         trailingContent = trailing,
         supportingContent = {
-            Text(
+            AppHoldMarqueeText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         },
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = titleColor,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -224,11 +255,13 @@ private fun SettingsCard(
 @Composable
 private fun SettingsLeadingBadge(
     icon: ImageVector,
-    background: Color = MaterialTheme.colorScheme.secondaryContainer,
-    tint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
-    AppIconBadge(backgroundColor = background) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint)
+    AppIconBadge(backgroundColor = MaterialTheme.colorScheme.secondaryContainer) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
     }
 }
 @Composable

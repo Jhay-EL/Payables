@@ -2,12 +2,14 @@
 
 package com.app.payables.ui.settings
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Brightness3
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Gradient
@@ -41,12 +45,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.theme.*
+import com.app.payables.util.AppIconManager
+import com.app.payables.util.AppIconOption
 
 enum class AppThemeChoice { Light, Dark, System }
 
@@ -207,7 +217,173 @@ fun AppearanceScreen(
                 onUpdateConfig = onUpdateFrostedGlassConfig,
             )
 
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            SectionHeader(text = "App Icon")
+
+            val context = LocalContext.current
+            var selectedAppIcon by remember {
+                mutableStateOf(
+                    runCatching { AppIconManager.getActiveIcon(context) }.getOrDefault(AppIconOption.Default),
+                )
+            }
+            AppIconPickerCard(
+                selectedIcon = selectedAppIcon,
+                iconBackgroundColor = iconBackgroundColor,
+                onSelectIcon = { option ->
+                    if (option == selectedAppIcon) return@AppIconPickerCard
+                    val applied = AppIconManager.applyIcon(context, option)
+                    if (applied) {
+                        selectedAppIcon = option
+                        Toast.makeText(
+                            context,
+                            "App icon updated to ${option.displayName}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Could not change app icon on this device",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+            )
+
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
+        }
+    }
+}
+
+@Composable
+private fun AppIconPickerCard(
+    selectedIcon: AppIconOption,
+    iconBackgroundColor: Color,
+    onSelectIcon: (AppIconOption) -> Unit,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val colorScheme = MaterialTheme.colorScheme
+    val rows = remember { AppIconOption.entries.chunked(4) }
+
+    AppGroupedStaticCard(
+        isFirst = true,
+        isLast = true,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIconBadge(backgroundColor = iconBackgroundColor) {
+                    Icon(
+                        imageVector = Icons.Filled.Apps,
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp),
+                ) {
+                    Text(
+                        text = "Launcher Icon",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Active: ${selectedIcon.displayName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
+                rows.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
+                        rowItems.forEach { option ->
+                            val isSelected = option == selectedIcon
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onSelectIcon(option) }
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.BottomEnd,
+                                    modifier = Modifier.size(60.dp),
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = option.previewRes),
+                                        contentDescription = "${option.displayName} app icon",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .border(
+                                                width = if (isSelected) 2.5.dp else 1.dp,
+                                                color = if (isSelected) {
+                                                    colorScheme.primary
+                                                } else {
+                                                    colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                                },
+                                                shape = RoundedCornerShape(16.dp),
+                                            ),
+                                    )
+                                    if (isSelected) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(colorScheme.primary)
+                                                .border(1.5.dp, colorScheme.surface, CircleShape),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = "Selected",
+                                                tint = colorScheme.onPrimary,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = option.displayName,
+                                    style = if (isSelected) {
+                                        MaterialTheme.typography.labelSmallEmphasized
+                                    } else {
+                                        MaterialTheme.typography.labelSmall
+                                    },
+                                    color = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Your home screen launcher may take a few seconds to refresh the new icon.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -591,14 +767,14 @@ private fun FrostedGlassDesignSection(
 
     val activeLabel = when {
         !config.enabled -> "Active: Solid Material 3"
-        config.enabledRoleCount == 4 -> "Active: All Surfaces"
-        else -> "Active: ${config.enabledRoleCount} of 4 Surfaces"
+        config.enabledRoleCount == 5 -> "Active: All Surfaces"
+        else -> "Active: ${config.enabledRoleCount} of 5 Surfaces"
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         AppearanceToggleCard(
             title = "Frosted Glass Design",
-            subtitle = "Apply translucent acrylic glass across buttons, cards, menus, and sheets",
+            subtitle = "Apply translucent acrylic glass across cards, card icons, buttons, menus, and sheets",
             activeLabel = activeLabel,
             icon = {
                 Icon(
@@ -674,6 +850,14 @@ private fun FrostedGlassDesignSection(
                     checked = config.cards,
                     testTag = "frosted_glass_cards_switch",
                 ) { onUpdateConfig(config.copy(cards = it)) },
+                FrostedGlassRoleToggle(
+                    title = "Card Icons",
+                    subtitle = "Leading icon badges inside cards and settings",
+                    icon = Icons.Filled.Category,
+                    iconTint = colorScheme.tertiary,
+                    checked = config.cardIcons,
+                    testTag = "frosted_glass_card_icons_switch",
+                ) { onUpdateConfig(config.copy(cardIcons = it)) },
                 FrostedGlassRoleToggle(
                     title = "Buttons",
                     subtitle = "Action pills, toggles, and icon buttons",

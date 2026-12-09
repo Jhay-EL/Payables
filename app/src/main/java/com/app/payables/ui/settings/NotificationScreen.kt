@@ -19,10 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,9 +46,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.payables.PayablesApplication
+import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.SettingsManager
+import com.app.payables.work.AiSummaryNotificationWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -51,6 +58,7 @@ import java.util.Locale
 @Composable
 fun NotificationScreen(
     onBack: () -> Unit = {},
+    onOpenAiEngine: (() -> Unit)? = null,
 ) {
     val (spacing) = LocalAppDimensions.current
     var showTimePicker by remember { mutableStateOf(value = false) }
@@ -62,6 +70,7 @@ fun NotificationScreen(
     val settingsManager = remember { SettingsManager(context) }
     val notificationManager = remember { AppNotificationManager(context) }
     val app = context.applicationContext as? PayablesApplication
+    val coroutineScope = rememberCoroutineScope()
     var is24Hour by remember { mutableStateOf(DateFormat.is24HourFormat(context)) }
 
     fun computeEffectivePushEnabled(
@@ -92,11 +101,28 @@ fun NotificationScreen(
         mutableStateOf(formatNotificationTime(initialHour, initialMinute, is24Hour))
     }
     var reminderPreference by remember { mutableIntStateOf(settingsManager.getReminderPreference()) }
+    var dueNotificationStyle by remember { mutableStateOf(settingsManager.getDueNotificationStyle()) }
+    var dueShowAmount by remember { mutableStateOf(settingsManager.isDueNotificationShowAmount()) }
+    var dueQuickActions by remember { mutableStateOf(settingsManager.isDueNotificationQuickActions()) }
+    var weeklySummaryEnabled by remember { mutableStateOf(settingsManager.isAiWeeklySummaryEnabled()) }
+    var monthlySummaryEnabled by remember { mutableStateOf(settingsManager.isAiMonthlySummaryEnabled()) }
+    var isOnDeviceAi by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
+    var hasCloudApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
+    var nanoAvailable by remember { mutableStateOf(false) }
+
+    val isAiEnabled = if (isOnDeviceAi) nanoAvailable else hasCloudApiKey
+
+    LaunchedEffect(isOnDeviceAi, app) {
+        if (isOnDeviceAi) {
+            nanoAvailable = app?.geminiNanoSubscriptionService?.checkAvailability() is NanoAvailability.Available
+        }
+    }
 
     fun enableNotificationsAndReschedule() {
         pushEnabled = true
         settingsManager.setPushNotificationsEnabled(enabled = true)
         notificationManager.createNotificationChannel()
+        AiSummaryNotificationWorker.syncScheduling(context)
         app?.applicationScope?.launch(Dispatchers.IO) {
             app.payableRepository.rescheduleAllAlarms()
         }
@@ -105,6 +131,7 @@ fun NotificationScreen(
     fun disableNotificationsAndCancel() {
         pushEnabled = false
         settingsManager.setPushNotificationsEnabled(enabled = false)
+        AiSummaryNotificationWorker.syncScheduling(context)
         app?.applicationScope?.launch(Dispatchers.IO) {
             app.payableRepository.cancelAllAlarms()
         }
@@ -136,6 +163,13 @@ fun NotificationScreen(
 
                 val (currentHour, currentMinute) = settingsManager.getNotificationTime()
                 selectedTime = formatNotificationTime(currentHour, currentMinute, is24Hour)
+                isOnDeviceAi = settingsManager.isOnDeviceAiEnabled()
+                hasCloudApiKey = settingsManager.hasGeminiApiKey()
+                if (isOnDeviceAi && app != null) {
+                    coroutineScope.launch {
+                        nanoAvailable = app.geminiNanoSubscriptionService.checkAvailability() is NanoAvailability.Available
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -369,6 +403,61 @@ fun NotificationScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            SectionHeader("Due-date notification")
+            DueDateNotificationOptionsGroup(
+                enabled = pushEnabled,
+                selectedStyle = dueNotificationStyle,
+                showAmount = dueShowAmount,
+                showQuickActions = dueQuickActions,
+                onSelectStyle = { style ->
+                    dueNotificationStyle = style
+                    settingsManager.setDueNotificationStyle(style)
+                    notificationManager.createNotificationChannel()
+                },
+                onToggleShowAmount = { show ->
+                    dueShowAmount = show
+                    settingsManager.setDueNotificationShowAmount(show)
+                },
+                onToggleQuickActions = { show ->
+                    dueQuickActions = show
+                    settingsManager.setDueNotificationQuickActions(show)
+                },
+            )
+
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            SectionHeader("AI Summaries")
+            AiSummaryNotificationsGroup(
+                pushEnabled = pushEnabled,
+                aiEnabled = isAiEnabled,
+                weeklySummaryEnabled = weeklySummaryEnabled,
+                monthlySummaryEnabled = monthlySummaryEnabled,
+                onToggleWeekly = { enabled ->
+                    weeklySummaryEnabled = enabled
+                    settingsManager.setAiWeeklySummaryEnabled(enabled)
+                    AiSummaryNotificationWorker.syncScheduling(context)
+                },
+                onToggleMonthly = { enabled ->
+                    monthlySummaryEnabled = enabled
+                    settingsManager.setAiMonthlySummaryEnabled(enabled)
+                    AiSummaryNotificationWorker.syncScheduling(context)
+                },
+                onConfigureAi = onOpenAiEngine,
+            )
+
+            Text(
+                text = if (isAiEnabled) {
+                    "Powered by ${settingsManager.getActiveAiEngineDisplayName()}. Weekly recaps arrive every Sunday and monthly recaps arrive on the last day of each month."
+                } else {
+                    "Configure Cloud Gemini or On-Device Nano in AI Engine settings to receive personalized weekly and monthly payable summaries."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = spacing.sm, start = spacing.xs, end = spacing.xs),
+            )
+
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }
     }
@@ -527,13 +616,11 @@ private fun NotificationSettingsGroup(
                     .padding(start = 16.dp),
             ) {
                 Text(text = "Push Notifications", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(
+                AppHoldMarqueeText(
                     text = "Payment Reminders will be sent as system notifications.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -581,14 +668,12 @@ private fun NotificationSettingsGroup(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
+                AppHoldMarqueeText(
                     text = if (pushEnabled) "Display notifications on your lockscreen"
                     else "Enable push notifications first",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -637,13 +722,11 @@ private fun AlertTimeCard(
                     .padding(start = 16.dp),
             ) {
                 Text(text = "Time", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(
+                AppHoldMarqueeText(
                     text = if (enabled) "Set time for reminders" else "Enable push notifications first",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -713,13 +796,11 @@ private fun ReminderPreferenceCard(
                     .padding(start = 16.dp),
             ) {
                 Text(text = "Remind me", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(
+                AppHoldMarqueeText(
                     text = if (enabled) "Set when you receive reminders" else "Enable push notifications first",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -758,6 +839,351 @@ private fun ReminderPreferenceCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DueDateNotificationOptionsGroup(
+    enabled: Boolean,
+    selectedStyle: String,
+    showAmount: Boolean,
+    showQuickActions: Boolean,
+    onSelectStyle: (String) -> Unit,
+    onToggleShowAmount: (Boolean) -> Unit,
+    onToggleQuickActions: (Boolean) -> Unit,
+) {
+    val styleOptions = listOf(
+        Triple(SettingsManager.DUE_STYLE_STANDARD, "Standard", "Sound & pop-up banner"),
+        Triple(SettingsManager.DUE_STYLE_URGENT, "Urgent", "Persistent alert until paid or opened"),
+        Triple(SettingsManager.DUE_STYLE_SILENT, "Silent", "Quiet notification in the shade"),
+    )
+    var styleMenuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        if (!enabled) styleMenuExpanded = false
+    }
+    val selectedOption = styleOptions.firstOrNull { it.first == selectedStyle } ?: styleOptions.first()
+
+    val (spacing) = LocalAppDimensions.current
+    val cardAlpha = if (enabled) 1f else 0.5f
+
+    // 1. Alert style selector
+    AppGroupedCard(
+        onClick = { if (enabled) styleMenuExpanded = true },
+        isFirst = true,
+        isLast = false,
+        enabled = enabled,
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.Filled.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = "Alert style",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = if (enabled) selectedOption.third else "Enable push notifications first",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = selectedOption.second,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = spacing.sm),
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Select alert style",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                AppDropdownMenu(
+                    expanded = styleMenuExpanded,
+                    onDismissRequest = { styleMenuExpanded = false },
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    styleOptions.forEach { (styleKey, label, description) ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(label, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            trailingIcon = if (styleKey == selectedStyle) {
+                                { Icon(Icons.Filled.Check, contentDescription = null) }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                onSelectStyle(styleKey)
+                                styleMenuExpanded = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Show amount & payment method
+    AppGroupedCard(
+        onClick = { if (enabled) onToggleShowAmount(!showAmount) },
+        isFirst = false,
+        isLast = false,
+        enabled = enabled,
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.Filled.AttachMoney,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = "Show amount & method",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = if (enabled) "Include payment price & method in alerts" else "Enable push notifications first",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = showAmount && enabled,
+                onCheckedChange = { if (enabled) onToggleShowAmount(it) },
+                enabled = enabled,
+            )
+        }
+    }
+
+    // 3. Quick actions (Mark as Paid & Snooze 1h)
+    AppGroupedCard(
+        onClick = { if (enabled) onToggleQuickActions(!showQuickActions) },
+        isFirst = false,
+        isLast = true,
+        enabled = enabled,
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.Filled.TouchApp,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = "Quick actions",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = if (enabled) "Add \"Mark as Paid\" & \"Snooze 1h\" buttons" else "Enable push notifications first",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = showQuickActions && enabled,
+                onCheckedChange = { if (enabled) onToggleQuickActions(it) },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiSummaryNotificationsGroup(
+    pushEnabled: Boolean,
+    aiEnabled: Boolean,
+    weeklySummaryEnabled: Boolean,
+    monthlySummaryEnabled: Boolean,
+    onToggleWeekly: (Boolean) -> Unit,
+    onToggleMonthly: (Boolean) -> Unit,
+    onConfigureAi: (() -> Unit)?,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val canToggle = pushEnabled && aiEnabled
+    val cardAlpha = if (canToggle) 1f else 0.5f
+
+    AppGroupedCard(
+        onClick = {
+            when {
+                canToggle -> onToggleWeekly(!weeklySummaryEnabled)
+                pushEnabled && !aiEnabled -> onConfigureAi?.invoke()
+            }
+        },
+        isFirst = true,
+        isLast = false,
+        enabled = canToggle || (pushEnabled && !aiEnabled && onConfigureAi != null),
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = "Weekly AI summary",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = when {
+                        !pushEnabled -> "Enable push notifications first"
+                        !aiEnabled -> "Configure AI Engine to enable"
+                        else -> "Weekly recap of paid & upcoming payables"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = weeklySummaryEnabled && canToggle,
+                onCheckedChange = { if (canToggle) onToggleWeekly(it) },
+                enabled = canToggle,
+            )
+        }
+    }
+
+    AppGroupedCard(
+        onClick = {
+            when {
+                canToggle -> onToggleMonthly(!monthlySummaryEnabled)
+                pushEnabled && !aiEnabled -> onConfigureAi?.invoke()
+            }
+        },
+        isFirst = false,
+        isLast = true,
+        enabled = canToggle || (pushEnabled && !aiEnabled && onConfigureAi != null),
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.Filled.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = "Monthly AI summary",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = when {
+                        !pushEnabled -> "Enable push notifications first"
+                        !aiEnabled -> "Configure AI Engine to enable"
+                        else -> "End-of-month recap of all subscriptions & bills"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = monthlySummaryEnabled && canToggle,
+                onCheckedChange = { if (canToggle) onToggleMonthly(it) },
+                enabled = canToggle,
+            )
         }
     }
 }

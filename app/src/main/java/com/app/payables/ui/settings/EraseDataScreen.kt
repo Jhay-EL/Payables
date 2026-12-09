@@ -276,20 +276,16 @@ private fun EraseOptionCard(
             }
         },
         supportingContent = {
-            Text(
+            AppHoldMarqueeText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         },
     ) {
-        Text(
+        AppHoldMarqueeText(
             text = title,
             style = if (emphasize) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
             color = titleColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

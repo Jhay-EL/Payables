@@ -1,6 +1,5 @@
 package com.app.payables.ui.settings
 
-import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -63,7 +62,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.PayablesApplication
 import com.app.payables.R
@@ -248,11 +246,6 @@ fun WidgetScreen(
 
     // Widget size selector (affects preview aspect ratio and width)
     var widgetSize by remember { mutableStateOf(WidgetSize.FourByTwo) }
-    val density = LocalDensity.current
-    val windowInfo = LocalWindowInfo.current
-    val screenWidth = with(density) { windowInfo.containerSize.width.toDp() }
-    val maxContentWidth = screenWidth - (spacing.md * 2)
-    val sharedHeight = maxContentWidth / 2f
 
     // Controlled vs uncustomized theme-default vs locally chosen color
     val currentBackgroundColor = backgroundColor ?: if (hasCustomBgColor) backgroundColorLocal else defaultBgColor
@@ -356,7 +349,12 @@ fun WidgetScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val maxContentWidth = maxWidth.coerceAtMost(420.dp)
+                    val sharedHeight = maxContentWidth / 2f
                     AnimatedContent(
                         targetState = widgetSize,
                         transitionSpec = {
@@ -1147,20 +1145,12 @@ private fun requestPinWidget(context: Context, widgetSize: WidgetSize) {
     }
 }
 
-@SuppressLint("BatteryLife")
 private fun openUnrestrictedBatterySettings(context: Context) {
-    val packageUri = "package:${context.packageName}".toUri()
-    val intents = listOf(
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri),
-        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-    )
-    for (candidate in intents) {
-        try {
-            context.startActivity(candidate)
-            return
-        } catch (_: Exception) {
-            // Try next fallback settings target
-        }
+    try {
+        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        return
+    } catch (_: Exception) {
+        // Fallback to app details settings
     }
     try {
         openAppDetailsSettings(context)

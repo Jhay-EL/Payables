@@ -34,8 +34,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
 import com.app.payables.data.BackupRestoreManager
 import com.app.payables.theme.*
-import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.GoogleDriveManager
+import com.app.payables.util.PayablesExportGenerator
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,11 +47,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import android.os.Environment
-import android.graphics.pdf.PdfDocument
-import android.graphics.Paint
-import android.graphics.Typeface
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 @Composable
 fun BackupScreen(
@@ -440,24 +435,29 @@ fun BackupScreen(
                     coroutineScope.launch {
                         try {
                             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                            val filename = "payables_export_$timestamp.csv"
+                            val filename = "payables_export_$timestamp.xlsx"
+                            val mainCurrency = settingsManager.getDefaultCurrency()
                             val saved = withContext(Dispatchers.IO) {
                                 val payables = payableRepository.getAllPayablesList()
-                                saveToDownloads(context, filename, "text/csv") { outputStream ->
-                                    val header = "Title,Amount,Currency,Due Date,Category,Payment Method,Billing Cycle,Status,Description,Website,Notes,Created Date\n"
-                                    outputStream.write(header.toByteArray(Charsets.UTF_8))
-                                    payables.forEach { payable ->
-                                        outputStream.write(formatPayableForCsv(payable).toByteArray(Charsets.UTF_8))
-                                    }
+                                saveToDownloads(
+                                    context = context,
+                                    filename = filename,
+                                    mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                ) { outputStream ->
+                                    PayablesExportGenerator.writeExcelWorkbook(
+                                        payables = payables,
+                                        mainCurrency = mainCurrency,
+                                        outputStream = outputStream,
+                                    )
                                 }
                             }
                             if (saved) {
-                                Toast.makeText(context, "CSV exported to Downloads", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Excel workbook exported to Downloads", Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "Failed to export CSV", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Failed to export Excel workbook", Toast.LENGTH_SHORT).show()
                             }
-                        } catch (_: Exception) {
-                            Toast.makeText(context, "Failed to export CSV", Toast.LENGTH_SHORT).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Failed to export Excel workbook: ${e.message}", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -468,88 +468,22 @@ fun BackupScreen(
                     coroutineScope.launch {
                         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
                         val filename = "payables_report_$timestamp.pdf"
+                        val mainCurrency = settingsManager.getDefaultCurrency()
 
                         try {
                             val saved = withContext(Dispatchers.IO) {
                                 val payables = payableRepository.getAllPayablesList()
-                                val pdfDocument = PdfDocument()
-                                try {
-                                    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-                                    var page = pdfDocument.startPage(pageInfo)
-                                    var canvas = page.canvas
-
-                                    val titlePaint = Paint().apply {
-                                        textSize = 24f
-                                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                                    }
-                                    val headerPaint = Paint().apply {
-                                        textSize = 14f
-                                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                                    }
-                                    val bodyPaint = Paint().apply {
-                                        textSize = 10f
-                                    }
-
-                                    var yPosition = 50f
-
-                                    fun ensureSpace(needed: Float = 20f) {
-                                        if ((yPosition + needed) > 800f) {
-                                            pdfDocument.finishPage(page)
-                                            page = pdfDocument.startPage(pageInfo)
-                                            canvas = page.canvas
-                                            yPosition = 50f
-                                        }
-                                    }
-
-                                    fun drawSection(sectionTitle: String, items: List<com.app.payables.data.Payable>) {
-                                        if (items.isEmpty()) return
-                                        ensureSpace(35f)
-                                        canvas.drawText("$sectionTitle (${items.size})", 50f, yPosition, headerPaint)
-                                        yPosition += 20f
-                                        items.forEach { payable ->
-                                            formatPayableForPdf(payable).lines().forEach { line ->
-                                                ensureSpace(15f)
-                                                canvas.drawText(line, 50f, yPosition, bodyPaint)
-                                                yPosition += 14f
-                                            }
-                                            yPosition += 6f
-                                        }
-                                        yPosition += 14f
-                                    }
-
-                                    canvas.drawText("Payables Export", 50f, yPosition, titlePaint)
-                                    yPosition += 20f
-                                    canvas.drawText(SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(Date()), 50f, yPosition, bodyPaint)
-                                    yPosition += 40f
-
-                                    val activePayables = mutableListOf<com.app.payables.data.Payable>()
-                                    val pausedPayables = mutableListOf<com.app.payables.data.Payable>()
-                                    val finishedPayables = mutableListOf<com.app.payables.data.Payable>()
-                                    for (payable in payables) {
-                                        if (!payable.isPaused && !payable.isFinished) activePayables += payable
-                                        if (payable.isPaused) pausedPayables += payable
-                                        if (payable.isFinished) finishedPayables += payable
-                                    }
-                                    drawSection("Active", activePayables)
-                                    drawSection("Paused", pausedPayables)
-                                    drawSection("Finished", finishedPayables)
-
-                                    ensureSpace(30f)
-                                    yPosition += 10f
-                                    canvas.drawText("Total: ${payables.size} payables", 50f, yPosition, headerPaint)
-
-                                    pdfDocument.finishPage(page)
-
-                                    saveToDownloads(context, filename, "application/pdf") { output ->
-                                        pdfDocument.writeTo(output)
-                                    }
-                                } finally {
-                                    pdfDocument.close()
+                                saveToDownloads(context, filename, "application/pdf") { output ->
+                                    PayablesExportGenerator.writePdfReport(
+                                        payables = payables,
+                                        mainCurrency = mainCurrency,
+                                        outputStream = output,
+                                    )
                                 }
                             }
 
                             if (saved) {
-                                Toast.makeText(context, "PDF exported to Downloads", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "PDF report exported to Downloads", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "Failed to export PDF", Toast.LENGTH_SHORT).show()
                             }
@@ -572,7 +506,7 @@ fun BackupScreen(
             )
             ExportOptionCard(
                 title = "Excel Export",
-                subtitle = "Download a .csv file",
+                subtitle = "Download a formatted .xlsx workbook",
                 icon = {
                     Icon(Icons.Filled.GridOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 },
@@ -582,7 +516,7 @@ fun BackupScreen(
             )
             ExportOptionCard(
                 title = "PDF Export",
-                subtitle = "Download a .pdf file",
+                subtitle = "Download a formatted .pdf report",
                 icon = {
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                 },
@@ -689,65 +623,6 @@ private fun saveToDownloads(
         val file = File(downloadsDir, filename)
         FileOutputStream(file).use(writer)
         true
-    }
-}
-
-// Helper function to format payable data for CSV
-private fun formatPayableForCsv(payable: com.app.payables.data.Payable): String {
-    val status = getPayableStatus(payable)
-    val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY)
-    val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / com.app.payables.data.Payable.MILLIS_PER_DAY) }
-    val dueDate = com.app.payables.data.Payable.resolveDisplayDueDate(
-        billingDate = billingDate,
-        cycle = payable.billingCycle,
-        isRecurring = payable.isRecurring,
-        endDate = endDate,
-    )
-    val dueDateFormatted = dueDate.format(DateTimeFormatter.ofPattern("MMM dd, yyyy"))
-    val createdDateFormatted = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(payable.createdAt))
-    
-    // Escape CSV fields by wrapping in quotes and escaping internal quotes
-    fun escapeField(field: String): String {
-        return "\"${field.replace("\"", "\"\"")}\""
-    }
-    
-    return "${escapeField(payable.title)},${escapeField(payable.amount)},${escapeField(payable.currency)},${escapeField(dueDateFormatted)},${escapeField(payable.category)},${escapeField(payable.paymentMethod)},${escapeField(payable.billingCycle)},${escapeField(status)},${escapeField(payable.description)},${escapeField(payable.website)},${escapeField(payable.notes)},${escapeField(createdDateFormatted)}\n"
-}
-
-// Helper function to format payable data for PDF
-private fun formatPayableForPdf(payable: com.app.payables.data.Payable): String {
-    val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / com.app.payables.data.Payable.MILLIS_PER_DAY)
-    val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / com.app.payables.data.Payable.MILLIS_PER_DAY) }
-    val dueDate = com.app.payables.data.Payable.resolveDisplayDueDate(
-        billingDate = billingDate,
-        cycle = payable.billingCycle,
-        isRecurring = payable.isRecurring,
-        endDate = endDate,
-    )
-    val dueDateFormatted = dueDate.format(DateTimeFormatter.ofPattern("MMM dd, yyyy"))
-    
-    val formattedAmount = CurrencyFormatter.formatCurrency(payable.amount, payable.currency)
-    var details = "${payable.title} - $formattedAmount - Due: $dueDateFormatted - ${payable.category}"
-    
-    if (payable.description.isNotBlank()) {
-        details += "\nDesc: ${payable.description}"
-    }
-    if (payable.website.isNotBlank()) {
-        details += "\nWeb: ${payable.website}"
-    }
-    if (payable.notes.isNotBlank()) {
-        details += "\nNotes: ${payable.notes}"
-    }
-    
-    return details
-}
-
-// Helper function to get payable status
-private fun getPayableStatus(payable: com.app.payables.data.Payable): String {
-    return when {
-        payable.isFinished -> "Finished"
-        payable.isPaused -> "Paused"
-        else -> "Active"
     }
 }
 

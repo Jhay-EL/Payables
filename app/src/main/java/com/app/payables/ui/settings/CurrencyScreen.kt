@@ -3,23 +3,37 @@
 package com.app.payables.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
@@ -54,10 +68,12 @@ fun CurrencyScreen(
         enabled = !isSearchActive,
     )
     val scrollBehavior = rememberPinnedTopBarScrollBehavior()
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     BackHandler(enabled = isSearchActive) {
         isSearchActive = false
         searchQuery = ""
+        keyboardController?.hide()
     }
 
     AppTopBarScaffold(
@@ -69,6 +85,25 @@ fun CurrencyScreen(
                 forceTitleVisible = isSearchActive,
                 scrollBehavior = scrollBehavior,
                 onBack = onBack,
+                actions = {
+                    AppIconButton(
+                        onClick = {
+                            if (isSearchActive) {
+                                isSearchActive = false
+                                searchQuery = ""
+                                keyboardController?.hide()
+                            } else {
+                                isSearchActive = true
+                            }
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(
+                            imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = if (isSearchActive) "Close search" else "Search currency",
+                        )
+                    }
+                },
             )
         },
     ) { paddingValues ->
@@ -78,43 +113,21 @@ fun CurrencyScreen(
                 .padding(top = paddingValues.calculateTopPadding())
                 .padding(horizontal = spacing.md),
         ) {
-            AnimatedContent(
-                targetState = isSearchActive,
-                transitionSpec = { AppTransitions.contentFade() },
-                label = "SearchToggle",
-            ) { searchActive ->
-                if (searchActive) {
-                    val focusRequester = remember { FocusRequester() }
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = spacing.sm, bottom = spacing.sm)
-                            .focusRequester(focusRequester),
-                        singleLine = true,
-                        shape = CircleShape,
-                        label = { Text("Search currency") },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    isSearchActive = false
-                                    searchQuery = ""
-                                },
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
-                            }
-                        },
-                    )
-
-                    LaunchedEffect(Unit) {
-                        awaitFrame()
-                        focusRequester.requestFocus()
-                    }
-                } else {
-                    Spacer(modifier = Modifier.height(0.dp))
-                }
+            AnimatedVisibility(
+                visible = isSearchActive,
+                enter = AppTransitions.inlinePanelExpandEnter(),
+                exit = AppTransitions.inlinePanelShrinkExit(),
+            ) {
+                CurrencySearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    onClose = {
+                        isSearchActive = false
+                        searchQuery = ""
+                        keyboardController?.hide()
+                    },
+                    modifier = Modifier.padding(top = spacing.sm, bottom = spacing.sm),
+                )
             }
 
             LazyColumn(
@@ -122,7 +135,7 @@ fun CurrencyScreen(
                 flingBehavior = titleFlingBehavior,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = spacing.sm,
+                    top = spacing.default,
                     bottom = appBarScreenBottomPadding(),
                 ),
             ) {
@@ -135,51 +148,68 @@ fun CurrencyScreen(
                             )
 
                             Text(
-                                text = "Set the app default currency",
+                                text = "Choose the default currency used for totals and conversions.",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = spacing.section),
                             )
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = spacing.cardToHeader),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                SectionHeader()
-                                AppIconButton(
-                                    onClick = { isSearchActive = true },
-                                    shapes = IconButtonDefaults.shapes(),
-                                ) {
-                                    Icon(Icons.Default.Search, contentDescription = "Search")
-                                }
-                            }
+                            AppSectionHeader(text = "All currencies")
                         }
                     }
                 }
 
-                itemsIndexed(results, key = { _, (code) -> code }) { index, currency ->
-                    val isFirst = index == 0
-                    val isLast = index == results.lastIndex
-                    CurrencyRow(
-                        currency = currency,
-                        isSelected = currency.code == selectedCurrencyCode,
-                        onSelect = {
-                            settingsManager.setDefaultCurrency(currency.code)
-                            WidgetUtils.notifyAllWidgetsUpdated(context)
-                            val app = context.applicationContext as? PayablesApplication
-                            app?.applicationScope?.launch {
-                                if (app.currencyExchangeRepository.ensureRatesUpdated(currency.code)) {
-                                    WidgetUtils.notifyAllWidgetsUpdated(app)
+                if (results.isEmpty()) {
+                    item(key = "currency_empty_search") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = spacing.xl),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SearchOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
+                            Text(
+                                text = "No currencies found",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "Try searching by code, name, or symbol",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(results, key = { _, (code) -> code }) { index, currency ->
+                        val isFirst = index == 0
+                        val isLast = index == results.lastIndex
+                        CurrencyRow(
+                            currency = currency,
+                            isSelected = currency.code == selectedCurrencyCode,
+                            onSelect = {
+                                settingsManager.setDefaultCurrency(currency.code)
+                                val app = context.applicationContext as? PayablesApplication
+                                if (app != null) {
+                                    app.applicationScope.launch {
+                                        app.currencyExchangeRepository.ensureRatesUpdated(currency.code)
+                                        WidgetUtils.notifyAllWidgetsUpdated(app)
+                                    }
+                                } else {
+                                    WidgetUtils.notifyAllWidgetsUpdated(context)
                                 }
-                            }
-                            onBack()
-                        },
-                        isFirst = isFirst,
-                        isLast = isLast,
-                    )
+                                onBack()
+                            },
+                            isFirst = isFirst,
+                            isLast = isLast,
+                        )
+                    }
                 }
             }
         }
@@ -187,11 +217,125 @@ fun CurrencyScreen(
 }
 
 @Composable
-private fun SectionHeader() {
-    AppSectionHeader(
-        text = "All currencies",
-        bottomPadding = LocalAppDimensions.current.spacing.cardToHeader,
+private fun CurrencySearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dims = LocalAppDimensions.current
+    val spacing = dims.spacing
+    val cardDimensions = dims.cardDimensions
+    val frostedGlass = rememberFrostedCardsEnabled()
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scale by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "currencySearchBarScale",
     )
+
+    LaunchedEffect(Unit) {
+        awaitFrame()
+        focusRequester.requestFocus()
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = if (frostedGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = if (frostedGlass) 0.dp else cardDimensions.topBarElevation,
+        shadowElevation = if (frostedGlass) 0.dp else 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(
+                if (frostedGlass) {
+                    Modifier.frostedGlassCard(shape = CircleShape, emphasized = true)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = spacing.md, end = spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Search,
+                contentDescription = "Search",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = spacing.sm)
+                    .focusRequester(focusRequester),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = { keyboardController?.hide() },
+                ),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Search currency…",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        Icons.Default.Clear,
+                        contentDescription = "Clear search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        keyboardController?.hide()
+                        onClose()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Close search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -227,7 +371,7 @@ private fun CurrencyRow(
             }
         },
         supportingContent = {
-            Text(
+            AppHoldMarqueeText(
                 text = currency.name,
                 style = MaterialTheme.typography.bodyMedium,
             )
