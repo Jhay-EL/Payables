@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +79,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -901,6 +903,7 @@ fun AppGroupedCard(
     shape: Shape? = null,
     colors: CardColors? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = with(LocalAppDimensions.current) {
     val resolvedBottomGap = bottomGap ?: if (isLast) 0.dp else cardDimensions.stackedGap
@@ -943,51 +946,75 @@ fun AppGroupedCard(
         disabledContainerColor = if (frostedGlass) Color.Transparent else animatedContainerColor,
         disabledContentColor = contentColor,
     )
-
-    Card(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = resolvedBottomGap)
-            .graphicsLayer {
-                val scale = cardScaleState.value
-                scaleX = scale
-                scaleY = scale
-                if (frostedGlass) {
-                    val shadowPx = elevationState.value.coerceAtLeast(0.dp).toPx()
-                    if (shadowPx > 0f) {
-                        shadowElevation = shadowPx
-                        this.shape = resolvedShape
-                        clip = false
-                        ambientShadowColor = Color.Black.copy(alpha = 0.16f)
-                        spotShadowColor = Color.Black.copy(alpha = 0.22f)
-                    }
+    val resolvedElevation = if (frostedGlass) {
+        zeroCardElevation()
+    } else {
+        CardDefaults.cardElevation(
+            defaultElevation = safeElevation,
+            disabledElevation = safeElevation,
+        )
+    }
+    val baseCardModifier = modifier
+        .fillMaxWidth()
+        .padding(bottom = resolvedBottomGap)
+        .graphicsLayer {
+            val scale = cardScaleState.value
+            scaleX = scale
+            scaleY = scale
+            if (frostedGlass) {
+                val shadowPx = elevationState.value.coerceAtLeast(0.dp).toPx()
+                if (shadowPx > 0f) {
+                    shadowElevation = shadowPx
+                    this.shape = resolvedShape
+                    clip = false
+                    ambientShadowColor = Color.Black.copy(alpha = 0.16f)
+                    spotShadowColor = Color.Black.copy(alpha = 0.22f)
                 }
             }
-            .then(
-                if (frostedGlass) {
-                    Modifier.frostedGlassCard(
-                        shape = resolvedShape,
-                        isDragging = isDragging,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        shape = resolvedShape,
-        colors = resolvedColors,
-        elevation = if (frostedGlass) {
-            zeroCardElevation()
-        } else {
-            CardDefaults.cardElevation(
-                defaultElevation = safeElevation,
-                disabledElevation = safeElevation,
+        }
+        .then(
+            if (frostedGlass) {
+                Modifier.frostedGlassCard(
+                    shape = resolvedShape,
+                    isDragging = isDragging,
+                )
+            } else {
+                Modifier
+            },
+        )
+
+    if (onLongClick != null) {
+        Card(
+            modifier = baseCardModifier,
+            shape = resolvedShape,
+            colors = resolvedColors,
+            elevation = resolvedElevation,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(),
+                        enabled = enabled,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    ),
+                content = content,
             )
-        },
-        interactionSource = interactionSource,
-        content = content,
-    )
+        }
+    } else {
+        Card(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = baseCardModifier,
+            shape = resolvedShape,
+            colors = resolvedColors,
+            elevation = resolvedElevation,
+            interactionSource = interactionSource,
+            content = content,
+        )
+    }
 }
 
 /** Non-clickable stacked container card matching [AppGroupedCard] frosted/tonal surface and corner geometry. */
@@ -1849,11 +1876,11 @@ private class FrostedDialogBackdropState(
     val onWindowBlurApplied: (Boolean) -> Unit,
 ) {
     @Composable
-    fun applyModifier(shape: Shape): Modifier =
+    fun Modifier.applyModifier(shape: Shape): Modifier =
         if (!frostedGlass) {
-            Modifier
+            this
         } else {
-            Modifier
+            this
                 .onGloballyPositioned { coords ->
                     if (coords.isAttached) {
                         dialogOriginState.value = coords.positionOnScreen()
@@ -1935,7 +1962,7 @@ fun AppAlertDialog(
                 confirmButton()
             }
         },
-        modifier = modifier.then(dialogBackdrop.applyModifier(shape)),
+        modifier = with(dialogBackdrop) { modifier.applyModifier(shape) },
         dismissButton = dismissButton?.let { dismiss ->
             {
                 CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
@@ -1992,7 +2019,7 @@ fun AppDatePickerDialog(
                 confirmButton()
             }
         },
-        modifier = modifier.then(dialogBackdrop.applyModifier(shape)),
+        modifier = with(dialogBackdrop) { modifier.applyModifier(shape) },
         dismissButton = dismissButton?.let { dismiss ->
             {
                 CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
@@ -2043,7 +2070,7 @@ fun AppTimePickerDialog(
             }
         },
         title = title,
-        modifier = modifier.then(dialogBackdrop.applyModifier(shape)),
+        modifier = with(dialogBackdrop) { modifier.applyModifier(shape) },
         properties = properties,
         modeToggleButton = modeToggleButton,
         dismissButton = dismissButton?.let { dismiss ->
