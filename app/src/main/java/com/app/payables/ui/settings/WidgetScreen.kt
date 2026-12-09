@@ -2,12 +2,17 @@ package com.app.payables.ui.settings
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +22,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +32,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,9 +51,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,11 +66,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.theme.*
 import com.app.payables.util.composeColorToStoredArgb
 import com.app.payables.util.storedColorToComposeColor
+import com.app.payables.widget.PayableWidgetProvider
+import com.app.payables.widget.PayableWidgetProvider2x1
+import com.app.payables.widget.PayableWidgetProvider2x2
 import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -83,13 +99,21 @@ fun WidgetScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     var hasUnrestrictedBackground by remember { mutableStateOf(isWidgetBackgroundUnrestricted(context)) }
+    var isPreviewHeld by remember { mutableStateOf(false) }
+    val previewScale by animateFloatAsState(
+        targetValue = if (isPreviewHeld) 1.03f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "widgetPreviewHoldScale",
+    )
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasUnrestrictedBackground = isWidgetBackgroundUnrestricted(context)
+                isPreviewHeld = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -171,6 +195,11 @@ fun WidgetScreen(
     fun scheduleWidgetUpdate() {
         pendingBroadcast = true
         updateTick++
+    }
+
+    fun pinSelectedWidget(size: WidgetSize) {
+        flushPendingSliderSaves()
+        requestPinWidget(context, size)
     }
 
     // Persist custom colors picked from CustomColorScreen only when changed
@@ -323,48 +352,92 @@ fun WidgetScreen(
                 titleTransitionState = titleTransitionState,
             )
 
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AnimatedContent(
-                    targetState = widgetSize,
-                    transitionSpec = {
-                        (
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    AnimatedContent(
+                        targetState = widgetSize,
+                        transitionSpec = {
                             (
-                                scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 260)) +
-                                    fadeIn(animationSpec = tween(durationMillis = 160))
-                            ) togetherWith (
-                                scaleOut(targetScale = 0.98f, animationSpec = tween(durationMillis = 260)) +
-                                    fadeOut(animationSpec = tween(durationMillis = 160))
-                            )
-                        ).using(SizeTransform(clip = false))
-                    },
-                ) { size ->
-                    val aspect = when (size) {
-                        WidgetSize.FourByTwo -> 2f
-                        WidgetSize.TwoByTwo -> 1f
-                        WidgetSize.TwoByOne -> 2f
+                                (
+                                    scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 260)) +
+                                        fadeIn(animationSpec = tween(durationMillis = 160))
+                                ) togetherWith (
+                                    scaleOut(targetScale = 0.98f, animationSpec = tween(durationMillis = 260)) +
+                                        fadeOut(animationSpec = tween(durationMillis = 160))
+                                )
+                            ).using(SizeTransform(clip = false))
+                        },
+                    ) { size ->
+                        val aspect = when (size) {
+                            WidgetSize.FourByTwo -> 2f
+                            WidgetSize.TwoByTwo -> 1f
+                            WidgetSize.TwoByOne -> 2f
+                        }
+                        val width = when (size) {
+                            WidgetSize.FourByTwo -> sharedHeight * 2f
+                            WidgetSize.TwoByTwo -> sharedHeight * 1f
+                            WidgetSize.TwoByOne -> maxContentWidth * 0.6f
+                        }
+                        WidgetLivePreview(
+                            modifier = Modifier
+                                .width(width)
+                                .graphicsLayer {
+                                    scaleX = previewScale
+                                    scaleY = previewScale
+                                }
+                                .pointerInput(size) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            isPreviewHeld = true
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            pinSelectedWidget(size)
+                                        },
+                                        onDrag = { _, _ -> },
+                                        onDragEnd = { isPreviewHeld = false },
+                                        onDragCancel = { isPreviewHeld = false },
+                                    )
+                                }
+                                .animateContentSize(),
+                            aspectRatio = aspect,
+                            widgetSize = size,
+                            textColor = currentTextColor,
+                            cardColor = currentBackgroundColor.copy(alpha = 1f - transparency),
+                            backgroundImageUri = customBackground,
+                            backgroundBlur = backgroundBlur,
+                            showTomorrow = showTomorrow,
+                            showUpcoming = showUpcoming,
+                            showPayablesCount = showPayablesCount,
+                            payables = payables,
+                            mainCurrency = mainCurrency,
+                            exchangeRatesMap = exchangeRatesMap,
+                            categoryColorsMap = categoryColorsMap,
+                        )
                     }
-                    val width = when (size) {
-                        WidgetSize.FourByTwo -> sharedHeight * 2f
-                        WidgetSize.TwoByTwo -> sharedHeight * 1f
-                        WidgetSize.TwoByOne -> maxContentWidth * 0.6f
-                    }
-                    WidgetLivePreview(
-                        modifier = Modifier
-                            .width(width)
-                            .animateContentSize(),
-                        aspectRatio = aspect,
-                        widgetSize = size,
-                        textColor = currentTextColor,
-                        cardColor = currentBackgroundColor.copy(alpha = 1f - transparency),
-                        backgroundImageUri = customBackground,
-                        backgroundBlur = backgroundBlur,
-                        showTomorrow = showTomorrow,
-                        showUpcoming = showUpcoming,
-                        showPayablesCount = showPayablesCount,
-                        payables = payables,
-                        mainCurrency = mainCurrency,
-                        exchangeRatesMap = exchangeRatesMap,
-                        categoryColorsMap = categoryColorsMap,
+                }
+
+                Spacer(Modifier.height(spacing.sm))
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { pinSelectedWidget(widgetSize) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.TouchApp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Hold and drag this widget to your homescreen",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -1025,6 +1098,52 @@ private fun isWidgetBackgroundUnrestricted(context: Context): Boolean {
         ignoringBatteryOpts && !bgRestricted
     } catch (_: Exception) {
         true
+    }
+}
+
+private fun requestPinWidget(context: Context, widgetSize: WidgetSize) {
+    val appWidgetManager = AppWidgetManager.getInstance(context)
+    if (!appWidgetManager.isRequestPinAppWidgetSupported) {
+        Toast.makeText(
+            context,
+            "Your launcher doesn't support adding widgets directly. Add Payables from your home screen's Widgets menu.",
+            Toast.LENGTH_LONG,
+        ).show()
+        return
+    }
+
+    val (providerClass, previewLayoutRes) = when (widgetSize) {
+        WidgetSize.FourByTwo -> PayableWidgetProvider::class.java to R.layout.widget_payables_preview
+        WidgetSize.TwoByTwo -> PayableWidgetProvider2x2::class.java to R.layout.widget_payables_2x2_preview
+        WidgetSize.TwoByOne -> PayableWidgetProvider2x1::class.java to R.layout.widget_payables_2x1_preview
+    }
+
+    val provider = ComponentName(context, providerClass)
+    val previewViews = RemoteViews(context.packageName, previewLayoutRes)
+    val extras = Bundle().apply {
+        putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, previewViews)
+    }
+    val callbackIntent = Intent(context, providerClass).apply {
+        action = WidgetUtils.ACTION_WIDGET_UPDATE
+    }
+    val successCallback = PendingIntent.getBroadcast(
+        context,
+        providerClass.name.hashCode(),
+        callbackIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    val requested = try {
+        appWidgetManager.requestPinAppWidget(provider, extras, successCallback)
+    } catch (_: Exception) {
+        false
+    }
+    if (!requested) {
+        Toast.makeText(
+            context,
+            "Unable to add widget directly. Please add it from your home screen's Widgets menu.",
+            Toast.LENGTH_LONG,
+        ).show()
     }
 }
 
