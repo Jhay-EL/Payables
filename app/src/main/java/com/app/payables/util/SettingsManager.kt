@@ -204,6 +204,16 @@ class SettingsManager(context: Context) {
         const val KEY_CUSTOM_BRANDFETCH_KEY = "custom_brandfetch_key"
         const val KEY_CUSTOM_FREECURRENCY_KEY = "custom_freecurrency_key"
 
+        // AI Email Scanner Settings (BYOK Gemini)
+        const val KEY_GEMINI_API_KEY = "gemini_api_key"
+        const val KEY_GEMINI_MODEL = "gemini_model"
+        const val KEY_EMAIL_ACCOUNTS_JSON = "email_scanner_accounts_json"
+        const val KEY_EMAIL_SCAN_WINDOW_MONTHS = "email_scanner_window_months"
+
+        const val DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+        const val GEMINI_MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
+        const val DEFAULT_EMAIL_SCAN_WINDOW_MONTHS = 6
+
         // Widget Settings
         const val KEY_WIDGET_TRANSPARENCY = "widget_transparency"
         const val KEY_WIDGET_BACKGROUND_COLOR = "widget_background_color"
@@ -526,4 +536,69 @@ class SettingsManager(context: Context) {
     }
 
     fun hasCustomFreecurrencyKey(): Boolean = getCustomFreecurrencyKey().isNotEmpty()
+
+    // AI Email Scanner Settings (BYOK Gemini, stored in EncryptedSharedPreferences)
+    fun setGeminiApiKey(key: String) {
+        val sanitized = key.replace(Regex("\\s+"), "")
+        prefs.edit {
+            if (sanitized.isEmpty()) remove(KEY_GEMINI_API_KEY)
+            else putString(KEY_GEMINI_API_KEY, sanitized)
+        }
+    }
+
+    fun getGeminiApiKey(): String {
+        return (prefs.getString(KEY_GEMINI_API_KEY, "") ?: "").replace(Regex("\\s+"), "")
+    }
+
+    fun hasGeminiApiKey(): Boolean = getGeminiApiKey().isNotEmpty()
+
+    fun setGeminiModel(model: String) {
+        val normalized = model.trim().ifEmpty { DEFAULT_GEMINI_MODEL }
+        prefs.edit { putString(KEY_GEMINI_MODEL, normalized) }
+    }
+
+    fun getGeminiModel(): String {
+        val stored = prefs.getString(KEY_GEMINI_MODEL, DEFAULT_GEMINI_MODEL)?.trim().orEmpty()
+        return when {
+            stored.isEmpty() -> DEFAULT_GEMINI_MODEL
+            stored.startsWith("gemini-1.") ||
+                stored.startsWith("gemini-2.") -> {
+                setGeminiModel(DEFAULT_GEMINI_MODEL)
+                DEFAULT_GEMINI_MODEL
+            }
+            else -> stored
+        }
+    }
+
+    fun setEmailAccountsJson(json: String) {
+        prefs.edit {
+            if (json.isBlank()) remove(KEY_EMAIL_ACCOUNTS_JSON)
+            else putString(KEY_EMAIL_ACCOUNTS_JSON, json)
+        }
+    }
+
+    fun getEmailAccountsJson(): String {
+        return prefs.getString(KEY_EMAIL_ACCOUNTS_JSON, "") ?: ""
+    }
+
+    fun setEmailScanWindowMonths(months: Int) {
+        val clamped = when (months) {
+            3, 6, 12 -> months
+            else -> DEFAULT_EMAIL_SCAN_WINDOW_MONTHS
+        }
+        prefs.edit { putInt(KEY_EMAIL_SCAN_WINDOW_MONTHS, clamped) }
+    }
+
+    fun getEmailScanWindowMonths(): Int {
+        return prefs.getInt(KEY_EMAIL_SCAN_WINDOW_MONTHS, DEFAULT_EMAIL_SCAN_WINDOW_MONTHS)
+    }
+
+    fun clearEmailScannerData() {
+        prefs.edit {
+            remove(KEY_GEMINI_API_KEY)
+            remove(KEY_GEMINI_MODEL)
+            remove(KEY_EMAIL_ACCOUNTS_JSON)
+            remove(KEY_EMAIL_SCAN_WINDOW_MONTHS)
+        }
+    }
 }

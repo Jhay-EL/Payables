@@ -47,6 +47,9 @@ import com.app.payables.ui.settings.AppThemeChoice
 import com.app.payables.ui.settings.CurrencyScreen
 import com.app.payables.ui.settings.WidgetScreen
 import com.app.payables.ui.settings.BackupScreen
+import com.app.payables.ui.settings.ConnectEmailAccountScreen
+import com.app.payables.ui.settings.EmailScanReviewScreen
+import com.app.payables.ui.settings.EmailScannerSettingsScreen
 import com.app.payables.ui.settings.RestoreScreen
 import com.app.payables.ui.settings.EraseDataScreen
 import com.app.payables.ui.CustomColorScreen
@@ -79,6 +82,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.data?.let { uri ->
+            (applicationContext as? PayablesApplication)?.outlookOAuthScannerClient?.onOAuthRedirect(uri)
+        }
         deepLinkNonce++
     }
     
@@ -253,10 +259,31 @@ class MainActivity : ComponentActivity() {
                                         customColorTargetName = null
                                         navigateTo(AppRoute.Widget)
                                     },
+                                    onOpenEmailScanner = { navigateTo(AppRoute.EmailScanner) },
                                     onOpenBackup = { navigateTo(AppRoute.Backup) },
                                     onOpenRestore = { navigateTo(AppRoute.Restore) },
                                     onOpenAbout = { navigateTo(AppRoute.About) },
                                     onOpenEraseData = { navigateTo(AppRoute.EraseData) },
+                                )
+                            AppRoute.EmailScanner ->
+                                EmailScannerSettingsScreen(
+                                    onBack = { back() },
+                                    onOpenConnectAccount = { navigateTo(AppRoute.ConnectEmailAccount) },
+                                    onStartScan = { navigateTo(AppRoute.EmailScanReview) },
+                                )
+                            AppRoute.ConnectEmailAccount ->
+                                ConnectEmailAccountScreen(
+                                    onBack = { back() },
+                                    onAccountConnected = { back() },
+                                )
+                            AppRoute.EmailScanReview ->
+                                EmailScanReviewScreen(
+                                    onBack = { back() },
+                                    onImportComplete = {
+                                        // Return to Dashboard after importing so user sees new payables immediately
+                                        backStack.clear()
+                                        backStack.add(AppRoute.Dashboard)
+                                    },
                                 )
                             AppRoute.Backup ->
                                 BackupScreen(
@@ -514,6 +541,9 @@ private fun routeDepth(route: AppRoute): Int = when (route) {
     AppRoute.CustomColor -> 3
     AppRoute.AddCategory -> 3
     AppRoute.CustomIcons -> 4
+    AppRoute.EmailScanner -> 2
+    AppRoute.ConnectEmailAccount -> 3
+    AppRoute.EmailScanReview -> 3
     AppRoute.Backup -> 2
     AppRoute.Restore -> 2
     AppRoute.About -> 2
@@ -521,6 +551,6 @@ private fun routeDepth(route: AppRoute): Int = when (route) {
     AppRoute.Insights -> 1
 }
 
-private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Widget, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights }
+private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Widget, EmailScanner, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights }
 
 private enum class CustomColorTarget { Background, Text, AppPalette }

@@ -195,6 +195,7 @@ fun EraseDataScreen(
                                 customPaymentMethodRepository?.deleteAllCustomPaymentMethods()
                                 categoryRepository?.deleteAllCustomCategories()
                                 ImportedIconsStore.clearAllIcons(context)
+                                application?.settingsManager?.clearEmailScannerData()
                             }
                         }
                         showDialog = true

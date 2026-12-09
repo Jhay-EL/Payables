@@ -69,3 +69,15 @@
 -keep class com.app.payables.data.BackupData { *; }
 -keep class com.app.payables.data.ExchangeRate { *; }
 -keep class com.app.payables.data.CustomPaymentMethod { *; }
+
+# ==================== Jakarta Mail / Angus Mail ====================
+-keep class jakarta.mail.** { *; }
+-keep class org.eclipse.angus.mail.** { *; }
+-keep class jakarta.activation.** { *; }
+-keep class org.eclipse.angus.activation.** { *; }
+-dontwarn jakarta.mail.**
+-dontwarn org.eclipse.angus.mail.**
+-dontwarn jakarta.activation.**
+-dontwarn org.eclipse.angus.activation.**
+-dontwarn java.beans.**
+-dontwarn javax.security.sasl.**

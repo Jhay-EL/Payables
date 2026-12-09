@@ -3,26 +3,34 @@
 package com.app.payables
 
 import android.app.Application
-import com.app.payables.data.AppDatabase
-import com.app.payables.data.CategoryRepository
-import com.app.payables.data.CustomPaymentMethodRepository
-import com.app.payables.data.PayableRepository
-import com.app.payables.data.CurrencyApiService
-import com.app.payables.data.CurrencyExchangeRepository
-import com.app.payables.util.GoogleDriveManager
-import com.app.payables.util.SettingsManager
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
-import androidx.work.*
-import com.app.payables.work.PayableStatusWorker
-import com.app.payables.work.ExchangeRateSyncWorker
+import com.app.payables.data.AppDatabase
+import com.app.payables.data.CategoryRepository
+import com.app.payables.data.CurrencyApiService
+import com.app.payables.data.CurrencyExchangeRepository
+import com.app.payables.data.CustomPaymentMethodRepository
+import com.app.payables.data.GeminiSubscriptionService
+import com.app.payables.data.GmailOAuthScannerClient
+import com.app.payables.data.ImapEmailScannerClient
+import com.app.payables.data.OutlookOAuthScannerClient
+import com.app.payables.data.PayableRepository
+import com.app.payables.util.GoogleDriveManager
+import com.app.payables.util.SettingsManager
 import com.app.payables.work.CloudBackupSyncWorker
+import com.app.payables.work.ExchangeRateSyncWorker
+import com.app.payables.work.PayableStatusWorker
 import com.app.payables.work.WidgetRefreshWorker
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class PayablesApplication : Application(), ImageLoaderFactory {
     
@@ -31,6 +39,10 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     
     // API Services
     val currencyApiService by lazy { CurrencyApiService() }
+    val geminiSubscriptionService by lazy { GeminiSubscriptionService() }
+    val imapEmailScannerClient by lazy { ImapEmailScannerClient() }
+    val gmailOAuthScannerClient by lazy { GmailOAuthScannerClient(this) }
+    val outlookOAuthScannerClient by lazy { OutlookOAuthScannerClient() }
     
     // Repository instances
     val categoryRepository by lazy { CategoryRepository(database.categoryDao(), this, database.payableDao()) }
@@ -61,7 +73,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "payable-status-worker",
             ExistingPeriodicWorkPolicy.KEEP,
-            payableStatusRequest
+            payableStatusRequest,
         )
         
         // Exchange rate sync worker - runs every 24 hours, requires network
@@ -70,7 +82,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
             .build()
             
         val exchangeRateSyncRequest = PeriodicWorkRequestBuilder<ExchangeRateSyncWorker>(
-            24, TimeUnit.HOURS
+            24, TimeUnit.HOURS,
         )
             .setConstraints(exchangeRateConstraints)
             .setInitialDelay(1, TimeUnit.MINUTES) // Small delay on first run
@@ -79,7 +91,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             ExchangeRateSyncWorker.WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
-            exchangeRateSyncRequest
+            exchangeRateSyncRequest,
         )
         
         // Cloud backup sync worker - runs daily by default, requires network
@@ -89,7 +101,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
             .build()
             
         val cloudBackupRequest = PeriodicWorkRequestBuilder<CloudBackupSyncWorker>(
-            24, TimeUnit.HOURS
+            24, TimeUnit.HOURS,
         )
             .setConstraints(cloudBackupConstraints)
             .setInitialDelay(5, TimeUnit.MINUTES)
@@ -98,7 +110,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             CloudBackupSyncWorker.WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
-            cloudBackupRequest
+            cloudBackupRequest,
         )
 
         WidgetRefreshWorker.syncSchedulingWithActiveWidgets(this)

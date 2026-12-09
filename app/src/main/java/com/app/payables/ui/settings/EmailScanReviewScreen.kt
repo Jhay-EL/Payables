@@ -1,0 +1,1066 @@
+@file:Suppress("AssignedValueIsNeverRead")
+
+package com.app.payables.ui.settings
+
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
+import coil.compose.AsyncImage
+import com.app.payables.PayablesApplication
+import com.app.payables.data.DetectedSubscription
+import com.app.payables.data.EmailAccountStore
+import com.app.payables.data.EmailAuthMode
+import com.app.payables.data.FilteredEmailMessage
+import com.app.payables.data.GeminiResult
+import com.app.payables.data.ImapFetchResult
+import com.app.payables.data.ImportedIconsStore
+import com.app.payables.data.Payable
+import com.app.payables.data.PriceHistoryEntry
+import com.app.payables.data.ReviewedSubscriptionItem
+import com.app.payables.data.ScanProgress
+import com.app.payables.data.ScanSummary
+import com.app.payables.data.SubscriptionDeduplicator
+import com.app.payables.data.SubscriptionMatchStatus
+import com.app.payables.theme.*
+import com.app.payables.ui.AddPayableScreen
+import com.app.payables.ui.PayableItemData
+import com.app.payables.util.BrandSearchOutcome
+import com.app.payables.util.CurrencyFormatter
+import com.app.payables.util.LogoKitService
+import com.app.payables.util.SettingsManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EmailScanReviewScreen(
+    onBack: () -> Unit = {},
+    onImportComplete: () -> Unit = onBack,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val context = LocalContext.current
+    val platformLocale = LocalLocale.current.platformLocale
+    val app = context.applicationContext as? PayablesApplication
+    val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
+    val payableRepository = app?.payableRepository
+    val categoryRepository = app?.categoryRepository
+    val customPaymentMethodRepository = app?.customPaymentMethodRepository
+    val geminiService = app?.geminiSubscriptionService
+    val imapClient = app?.imapEmailScannerClient
+    val gmailClient = app?.gmailOAuthScannerClient
+    val outlookClient = app?.outlookOAuthScannerClient
+    val coroutineScope = rememberCoroutineScope()
+
+    var scanRunNonce by remember { mutableIntStateOf(0) }
+    var progress by remember { mutableStateOf<ScanProgress>(ScanProgress.Idle) }
+    var reviewItems by remember { mutableStateOf<List<ReviewedSubscriptionItem>>(emptyList()) }
+    var editingItemIndex by remember { mutableStateOf<Int?>(null) }
+    var isImporting by remember { mutableStateOf(false) }
+    var importResultMessage by remember { mutableStateOf<String?>(null) }
+
+    val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
+
+    // Execute scan + AI extraction + Brandfetch logo/color enrichment pipeline
+    LaunchedEffect(scanRunNonce) {
+        if (geminiService == null || imapClient == null || payableRepository == null) {
+            progress = ScanProgress.Failed("Scanner services are unavailable.")
+            return@LaunchedEffect
+        }
+
+        val apiKey = settingsManager.getGeminiApiKey()
+        if (apiKey.isBlank()) {
+            progress = ScanProgress.Failed("Missing Gemini API key. Configure it in AI Email Scanner settings.")
+            return@LaunchedEffect
+        }
+
+        val enabledAccounts = EmailAccountStore.loadAccounts(settingsManager).filter { it.enabled }
+        if (enabledAccounts.isEmpty()) {
+            progress = ScanProgress.Failed("No enabled email accounts found. Add an account first.")
+            return@LaunchedEffect
+        }
+
+        val windowMonths = settingsManager.getEmailScanWindowMonths()
+        val model = settingsManager.getGeminiModel()
+        val defaultCurrency = settingsManager.getDefaultCurrency()
+        val existingCategories = runCatching {
+            categoryRepository?.getAllCategories()?.first()?.map { it.name }.orEmpty()
+        }.getOrDefault(emptyList())
+        val existingPaymentMethods = runCatching {
+            val saved = customPaymentMethodRepository?.getAllCustomPaymentMethodsList()?.map { it.name }.orEmpty()
+            (saved + listOf("PayPal", "Apple Pay", "Google Pay", "Credit Card", "Debit Card", "Bank Transfer")).distinct()
+        }.getOrDefault(emptyList())
+
+        val allCandidates = mutableListOf<FilteredEmailMessage>()
+        val warnings = mutableListOf<String>()
+        var accountsScanned = 0
+
+        try {
+            for ((index, account) in enabledAccounts.withIndex()) {
+                progress = ScanProgress.Connecting(
+                    accountLabel = account.displayLabel,
+                    accountIndex = index + 1,
+                    totalAccounts = enabledAccounts.size,
+                )
+                val onProgress: (Int) -> Unit = { count ->
+                    progress = ScanProgress.Fetching(
+                        accountLabel = account.displayLabel,
+                        matchedCount = count,
+                    )
+                }
+                val fetchResult = when (account.authMode) {
+                    EmailAuthMode.GOOGLE_OAUTH -> {
+                        if (gmailClient != null) {
+                            gmailClient.fetchBillingCandidates(
+                                account = account,
+                                windowMonths = windowMonths,
+                                onMatchedProgress = onProgress,
+                            )
+                        } else {
+                            ImapFetchResult.Error("Gmail client unavailable.")
+                        }
+                    }
+                    EmailAuthMode.MICROSOFT_OAUTH -> {
+                        if (outlookClient != null) {
+                            outlookClient.fetchBillingCandidates(
+                                account = account,
+                                windowMonths = windowMonths,
+                                settingsManager = settingsManager,
+                                onMatchedProgress = onProgress,
+                            )
+                        } else {
+                            ImapFetchResult.Error("Outlook client unavailable.")
+                        }
+                    }
+                    EmailAuthMode.IMAP_PASSWORD -> {
+                        imapClient.fetchBillingCandidates(
+                            account = account,
+                            windowMonths = windowMonths,
+                            onMatchedProgress = onProgress,
+                        )
+                    }
+                }
+                when (fetchResult) {
+                    is ImapFetchResult.Success -> {
+                        accountsScanned++
+                        allCandidates.addAll(fetchResult.messages)
+                    }
+                    is ImapFetchResult.Error -> {
+                        warnings.add(fetchResult.message)
+                    }
+                }
+            }
+
+            if (accountsScanned == 0 && warnings.isNotEmpty()) {
+                progress = ScanProgress.Failed(warnings.first())
+                return@LaunchedEffect
+            }
+
+            if (allCandidates.isEmpty()) {
+                val emptySummary = ScanSummary(
+                    accountsScanned = accountsScanned,
+                    emailsMatched = 0,
+                    emailsAnalyzed = 0,
+                    items = emptyList(),
+                    warnings = warnings,
+                )
+                reviewItems = emptyList()
+                progress = ScanProgress.Completed(emptySummary)
+                return@LaunchedEffect
+            }
+
+            val extractionResult = geminiService.extractSubscriptions(
+                emails = allCandidates,
+                existingCategoryNames = existingCategories,
+                apiKey = apiKey,
+                model = model,
+                defaultCurrency = defaultCurrency,
+                existingPaymentMethods = existingPaymentMethods,
+                onBatchProgress = { batchIndex, totalBatches ->
+                    progress = ScanProgress.Analyzing(
+                        batchIndex = batchIndex,
+                        totalBatches = totalBatches,
+                        totalCandidates = allCandidates.size,
+                    )
+                },
+            )
+
+            when (extractionResult) {
+                is GeminiResult.Success -> {
+                    val existingPayables = payableRepository.getAllPayablesList()
+                    val classified = SubscriptionDeduplicator.consolidateAndClassify(
+                        detected = extractionResult.value,
+                        existingPayables = existingPayables,
+                    )
+
+                    // Enrich each detected subscription with official brand logo + brand color palette
+                    val enriched = if (classified.isNotEmpty()) {
+                        val doneCount = AtomicInteger(0)
+                        progress = ScanProgress.Enriching(completed = 0, total = classified.size)
+                        enrichWithBrandAssets(
+                            context = context,
+                            items = classified,
+                            onItemEnriched = {
+                                val c = doneCount.incrementAndGet()
+                                progress = ScanProgress.Enriching(completed = c, total = classified.size)
+                            },
+                        )
+                    } else {
+                        classified
+                    }
+
+                    reviewItems = enriched
+                    progress = ScanProgress.Completed(
+                        ScanSummary(
+                            accountsScanned = accountsScanned,
+                            emailsMatched = allCandidates.size,
+                            emailsAnalyzed = allCandidates.size,
+                            items = enriched,
+                            warnings = warnings,
+                        ),
+                    )
+                }
+                is GeminiResult.MissingApiKey ->
+                    progress = ScanProgress.Failed("Missing Gemini API key.")
+                is GeminiResult.InvalidApiKey ->
+                    progress = ScanProgress.Failed(extractionResult.detail ?: "Invalid Gemini API key.")
+                is GeminiResult.RateLimitExceeded ->
+                    progress = ScanProgress.Failed("Gemini rate limit exceeded. Wait a moment and try again.")
+                is GeminiResult.HttpError ->
+                    progress = ScanProgress.Failed("Gemini API error (${extractionResult.statusCode}): ${extractionResult.detail.orEmpty()}")
+                is GeminiResult.NetworkError ->
+                    progress = ScanProgress.Failed("Network error contacting Gemini: ${extractionResult.message.orEmpty()}")
+                is GeminiResult.ParseError ->
+                    progress = ScanProgress.Failed("Could not parse Gemini response: ${extractionResult.message.orEmpty()}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            progress = ScanProgress.Failed(e.message ?: "Email scan failed.")
+        }
+    }
+
+    // Full Edit Payable Screen overlay when user taps Edit on a detected subscription
+    val activeEditIdx = editingItemIndex
+    val activeEditItem = activeEditIdx?.let { reviewItems.getOrNull(it) }
+    if (activeEditIdx != null && activeEditItem != null) {
+        BackHandler { editingItemIndex = null }
+        val draftItemData = remember(activeEditItem.detected) {
+            activeEditItem.detected.toDraftPayableItemData()
+        }
+        AddPayableScreen(
+            onBack = { editingItemIndex = null },
+            onSave = { editedDraft ->
+                if (editedDraft != null) {
+                    val updatedDetected = activeEditItem.detected.mergeFromDraftPayable(editedDraft)
+                    reviewItems = reviewItems.mapIndexed { idx, existing ->
+                        if (idx == activeEditIdx) existing.copy(detected = updatedDetected) else existing
+                    }
+                }
+                editingItemIndex = null
+            },
+            payableRepository = null, // Draft mode: saves back to review list until user taps Import Selected
+            categoryRepository = categoryRepository,
+            customPaymentMethodRepository = customPaymentMethodRepository,
+            editingPayable = draftItemData,
+        )
+        return
+    }
+
+    val selectedCount = remember(reviewItems) { reviewItems.count { it.selected } }
+
+    AppTopBarScaffold(
+        scrollBehavior = topBarScrollBehavior,
+        topBar = {
+            TopAppBar(
+                title = { Text("Email Scan Results") },
+                navigationIcon = {
+                    AppTopBarBackButton(onClick = onBack)
+                },
+                actions = {
+                    if (progress is ScanProgress.Completed || progress is ScanProgress.Failed) {
+                        IconButton(
+                            onClick = { scanRunNonce++ },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Rescan")
+                        }
+                    }
+                },
+                colors = appTransparentTopAppBarColors(),
+                scrollBehavior = topBarScrollBehavior,
+            )
+        },
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = paddingValues.calculateTopPadding()),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                when (val current = progress) {
+                    is ScanProgress.Idle,
+                    is ScanProgress.Connecting,
+                    is ScanProgress.Fetching,
+                    is ScanProgress.Analyzing,
+                    is ScanProgress.Enriching,
+                    -> {
+                        ScanInProgressContent(
+                            progress = current,
+                            onCancel = onBack,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = spacing.lg),
+                        )
+                    }
+
+                    is ScanProgress.Failed -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(spacing.lg),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Error,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(48.dp),
+                            )
+                            Spacer(modifier = Modifier.height(spacing.md))
+                            Text(
+                                text = "Scan Failed",
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Spacer(modifier = Modifier.height(spacing.xs))
+                            Text(
+                                text = current.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(spacing.lg))
+                            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                                AppTextButton(
+                                    onClick = onBack,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Text("Back")
+                                }
+                                AppButton(onClick = { scanRunNonce++ }) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+
+                    is ScanProgress.Completed -> {
+                        if (reviewItems.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(spacing.lg),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                                Spacer(modifier = Modifier.height(spacing.md))
+                                Text(
+                                    text = "No Subscriptions Found",
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.xs))
+                                Text(
+                                    text = "Scanned ${current.summary.accountsScanned} account(s) and analyzed ${current.summary.emailsAnalyzed} billing emails. Try widening your scan range to 12 months.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.lg))
+                                AppButton(onClick = onBack) {
+                                    Text("Back to Settings")
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = spacing.md,
+                                    end = spacing.md,
+                                    top = spacing.sm,
+                                    bottom = spacing.lg,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                            ) {
+                                item(key = "scan_summary") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = spacing.sm),
+                                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                                    ) {
+                                        Text(
+                                            text = "Found ${reviewItems.size} subscription${if (reviewItems.size == 1) "" else "s"} from ${current.summary.emailsAnalyzed} billing emails",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (current.summary.warnings.isNotEmpty()) {
+                                            Card(
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                                ),
+                                                shape = MaterialTheme.shapes.medium,
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(spacing.sm),
+                                                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Warning,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                    Text(
+                                                        text = current.summary.warnings.joinToString("\n"),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                itemsIndexed(
+                                    items = reviewItems,
+                                    key = { _, item -> item.detected.id },
+                                ) { index, item ->
+                                    ReviewedSubscriptionCard(
+                                        item = item,
+                                        isFirst = index == 0,
+                                        isLast = index == reviewItems.lastIndex,
+                                        locale = platformLocale,
+                                        onToggleSelect = { checked ->
+                                            reviewItems = reviewItems.mapIndexed { i, existing ->
+                                                if (i == index) existing.copy(selected = checked) else existing
+                                            }
+                                        },
+                                        onEditClick = { editingItemIndex = index },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (progress is ScanProgress.Completed && reviewItems.isNotEmpty()) {
+                Surface(
+                    tonalElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = spacing.md, vertical = spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppButton(
+                            onClick = {
+                                if (payableRepository == null || isImporting) return@AppButton
+                                isImporting = true
+                                coroutineScope.launch {
+                                    var inserted = 0
+                                    var updated = 0
+                                    val selectedItems = reviewItems.filter { it.selected }
+                                    for (item in selectedItems) {
+                                        val d = item.detected
+                                        val billingDate = runCatching { LocalDate.parse(d.billingDate.take(10)) }
+                                            .getOrElse { LocalDate.now() }
+                                        val endDate = d.endDate?.takeIf { it.isNotBlank() }?.let {
+                                            runCatching { LocalDate.parse(it.take(10)) }.getOrNull()
+                                        }
+
+                                        if (item.status == SubscriptionMatchStatus.PRICE_CHANGED && item.matchedPayableId != null) {
+                                            val existing = payableRepository.getPayableById(item.matchedPayableId)
+                                            if (existing != null) {
+                                                val todayMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY
+                                                val history = existing.priceHistory.toMutableList()
+                                                if (history.isEmpty()) {
+                                                    history.add(
+                                                        PriceHistoryEntry(
+                                                            effectiveDateMillis = existing.billingDateMillis,
+                                                            amount = existing.amount,
+                                                            currency = existing.currency,
+                                                            savedMainCurrency = existing.savedMainCurrency,
+                                                            savedExchangeRate = existing.savedExchangeRate,
+                                                            savedConvertedPrice = existing.savedConvertedPrice,
+                                                        ),
+                                                    )
+                                                }
+                                                history.add(
+                                                    PriceHistoryEntry(
+                                                        effectiveDateMillis = todayMillis,
+                                                        amount = d.amount,
+                                                        currency = d.currency,
+                                                    ),
+                                                )
+                                                payableRepository.updatePayable(
+                                                    payable = existing.copy(
+                                                        amount = d.amount,
+                                                        currency = d.currency,
+                                                        priceHistory = history,
+                                                    ),
+                                                    categoryRepository = categoryRepository,
+                                                )
+                                                updated++
+                                            }
+                                        } else {
+                                            val resolvedColor = parseBrandColor(d.brandColorHex) ?: Color(0xFF2196F3)
+                                            if (!d.customIconUri.isNullOrBlank()) {
+                                                ImportedIconsStore.addIcon(context, d.customIconUri)
+                                            }
+                                            val finalNotes = d.notes.ifBlank {
+                                                if (d.sourceSubject.isNotBlank()) {
+                                                    "Imported via AI Email Scanner (${d.sourceSubject})"
+                                                } else {
+                                                    "Imported via AI Email Scanner"
+                                                }
+                                            }
+                                            payableRepository.insertPayable(
+                                                id = UUID.randomUUID().toString(),
+                                                title = d.title,
+                                                amount = d.amount,
+                                                description = d.description,
+                                                isRecurring = d.isRecurring,
+                                                billingDate = billingDate,
+                                                endDate = endDate,
+                                                billingCycle = d.billingCycle,
+                                                currency = d.currency,
+                                                category = d.suggestedCategory.ifBlank { "Not set" },
+                                                paymentMethod = d.paymentMethod.ifBlank { "Not set" },
+                                                website = d.website,
+                                                notes = finalNotes,
+                                                iconName = d.iconName.ifBlank { "Payment" },
+                                                customIconUri = d.customIconUri,
+                                                color = resolvedColor,
+                                                iconColor = resolvedColor,
+                                                brandColors = d.brandColorsCsv,
+                                                categoryRepository = categoryRepository,
+                                            )
+                                            inserted++
+                                        }
+                                    }
+                                    isImporting = false
+                                    importResultMessage = buildString {
+                                        if (inserted > 0) append("Imported $inserted subscription${if (inserted == 1) "" else "s"}")
+                                        if (inserted > 0 && updated > 0) append(" and ")
+                                        if (updated > 0) append("updated $updated price${if (updated == 1) "" else "s"}")
+                                    }.ifBlank { "No changes applied" }
+                                }
+                            },
+                            enabled = selectedCount > 0 && !isImporting,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (isImporting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Importing…")
+                            } else {
+                                Text("Import Selected ($selectedCount)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Import completion dialog
+    importResultMessage?.let { msg ->
+        AppAlertDialog(
+            onDismissRequest = {
+                importResultMessage = null
+                onImportComplete()
+            },
+            title = { Text("Import Complete") },
+            text = { Text(msg) },
+            confirmButton = {
+                AppTextButton(
+                    onClick = {
+                        importResultMessage = null
+                        onImportComplete()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text("Done")
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Fetches official brand logos and brand colors in parallel via [LogoKitService] (Brandfetch)
+ * so each detected subscription arrives pre-styled with its real icon and brand color.
+ */
+private suspend fun enrichWithBrandAssets(
+    context: Context,
+    items: List<ReviewedSubscriptionItem>,
+    onItemEnriched: () -> Unit,
+): List<ReviewedSubscriptionItem> = coroutineScope {
+    items.map { item ->
+        async {
+            val d = item.detected
+            val query = d.website.ifBlank { d.title }
+            val enrichedDetected = try {
+                when (val outcome = LogoKitService.searchBrandsResult(context, query)) {
+                    is BrandSearchOutcome.Success -> {
+                        val brand = outcome.results.firstOrNull()
+                        if (brand != null) {
+                            val bestLogoUrl = pickBestLogoUrl(brand.logos)
+                            val cachedPath = bestLogoUrl?.let { url ->
+                                LogoKitService.downloadAndCacheLogo(context, url, brand.name.ifBlank { d.title })
+                            }
+                            val localIconUri = cachedPath?.let { File(it).toUri().toString() }
+                            val colorHexes = brand.colors
+                                .mapNotNull { c ->
+                                    val h = c.hex.trim()
+                                    if (Regex("""^#[0-9A-Fa-f]{6}$""").matches(h)) h.uppercase() else null
+                                }
+                                .distinct()
+                            val preferredBrandHex = brand.colors
+                                .firstOrNull { it.type.equals("accent", ignoreCase = true) || it.type.equals("primary", ignoreCase = true) }
+                                ?.hex
+                                ?.takeIf { Regex("""^#[0-9A-Fa-f]{6}$""").matches(it.trim()) }
+                                ?.uppercase()
+                                ?: colorHexes.firstOrNull()
+                                ?: d.brandColorHex
+
+                            d.copy(
+                                website = d.website.ifBlank { brand.domain },
+                                customIconUri = localIconUri ?: d.customIconUri,
+                                brandColorHex = preferredBrandHex,
+                                brandColorsCsv = colorHexes.takeIf { it.isNotEmpty() }?.joinToString(",")
+                                    ?: d.brandColorHex.takeIf { it.isNotBlank() },
+                            )
+                        } else {
+                            d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() })
+                        }
+                    }
+                    else -> d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() })
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() })
+            } finally {
+                onItemEnriched()
+            }
+            item.copy(detected = enrichedDetected)
+        }
+    }.awaitAll()
+}
+
+private fun pickBestLogoUrl(logos: List<com.app.payables.util.BrandLogo>): String? {
+    if (logos.isEmpty()) return null
+    val rankedLogos = logos.sortedBy { logo ->
+        when (logo.type.lowercase()) {
+            "icon" -> 0
+            "symbol" -> 1
+            "logo" -> 2
+            else -> 3
+        }
+    }
+    for (logo in rankedLogos) {
+        val rankedFormats = logo.formats.sortedBy { fmt ->
+            when (fmt.format.lowercase()) {
+                "png" -> 0
+                "svg" -> 1
+                "webp" -> 2
+                else -> 3
+            }
+        }
+        val url = rankedFormats.firstOrNull { it.src.isNotBlank() }?.src
+        if (url != null) return url
+    }
+    return null
+}
+
+private fun parseBrandColor(hex: String?): Color? {
+    val cleaned = hex?.trim().orEmpty()
+    if (!Regex("""^#[0-9A-Fa-f]{6}$""").matches(cleaned)) return null
+    return runCatching { Color(cleaned.toColorInt()) }.getOrNull()
+}
+
+private fun colorToHex(color: Color): String {
+    return "#%02X%02X%02X".format(
+        (color.red * 255f).roundToInt().coerceIn(0, 255),
+        (color.green * 255f).roundToInt().coerceIn(0, 255),
+        (color.blue * 255f).roundToInt().coerceIn(0, 255),
+    )
+}
+
+private fun DetectedSubscription.toDraftPayableItemData(): PayableItemData {
+    val parsedBillingDate = runCatching { LocalDate.parse(billingDate.take(10)) }
+        .getOrElse { LocalDate.now() }
+    val parsedEndDate = endDate?.takeIf { it.isNotBlank() }?.let {
+        runCatching { LocalDate.parse(it.take(10)) }.getOrNull()
+    }
+    val resolvedColor = parseBrandColor(brandColorHex) ?: Color(0xFF2196F3)
+    val effectiveNotes = notes.ifBlank {
+        if (sourceSubject.isNotBlank()) "Imported via AI Email Scanner ($sourceSubject)" else ""
+    }
+    val draftPayable = Payable.create(
+        id = id,
+        title = title,
+        amount = amount,
+        description = description,
+        isRecurring = isRecurring,
+        billingDate = parsedBillingDate,
+        endDate = parsedEndDate,
+        billingCycle = billingCycle,
+        currency = currency,
+        category = suggestedCategory.ifBlank { "Not set" },
+        paymentMethod = paymentMethod.ifBlank { "Not set" },
+        website = website,
+        notes = effectiveNotes,
+        iconName = iconName.ifBlank { "Payment" },
+        customIconUri = customIconUri,
+        color = resolvedColor,
+        iconColor = resolvedColor,
+        brandColors = brandColorsCsv ?: brandColorHex.takeIf { it.isNotBlank() },
+    )
+    return draftPayable.toPayableItemData()
+}
+
+private fun DetectedSubscription.mergeFromDraftPayable(draft: Payable): DetectedSubscription {
+    val draftBillingDate = LocalDate.ofEpochDay(draft.billingDateMillis / Payable.MILLIS_PER_DAY).toString()
+    val draftEndDate = draft.endDateMillis?.let {
+        LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY).toString()
+    }
+    val draftColorHex = colorToHex(com.app.payables.util.storedColorToComposeColor(draft.colorValue))
+    return copy(
+        title = draft.title,
+        amount = draft.amount,
+        description = draft.description,
+        isRecurring = draft.isRecurring,
+        billingDate = draftBillingDate,
+        endDate = draftEndDate,
+        billingCycle = draft.billingCycle,
+        currency = draft.currency,
+        suggestedCategory = draft.category,
+        paymentMethod = draft.paymentMethod,
+        website = draft.website,
+        notes = draft.notes,
+        iconName = draft.iconName,
+        customIconUri = draft.customIconUri,
+        brandColorHex = draftColorHex,
+        brandColorsCsv = draft.brandColors ?: brandColorsCsv,
+    )
+}
+
+@Composable
+private fun ScanInProgressContent(
+    progress: ScanProgress,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val statusTitle = when (progress) {
+        is ScanProgress.Idle -> "Preparing scan…"
+        is ScanProgress.Connecting -> "Connecting to ${progress.accountLabel} (${progress.accountIndex}/${progress.totalAccounts})…"
+        is ScanProgress.Fetching -> "Scanning ${progress.accountLabel}…"
+        is ScanProgress.Analyzing -> "Analyzing with Gemini (batch ${progress.batchIndex}/${progress.totalBatches})…"
+        is ScanProgress.Enriching -> "Fetching official logos & brand colors (${progress.completed}/${progress.total})…"
+        else -> ""
+    }
+    val statusDetail = when (progress) {
+        is ScanProgress.Fetching -> "Found ${progress.matchedCount} billing emails so far"
+        is ScanProgress.Analyzing -> "Reviewing ${progress.totalCandidates} redacted billing snippets"
+        is ScanProgress.Enriching -> "Matching merchant icons, colors, and websites"
+        else -> "Searching your inbox for receipts, renewals, and invoices"
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.AutoAwesome,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(modifier = Modifier.height(spacing.md))
+        Text(
+            text = statusTitle,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(modifier = Modifier.height(spacing.xs))
+        Text(
+            text = statusDetail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(spacing.lg))
+        when {
+            progress is ScanProgress.Analyzing && progress.totalBatches > 0 -> {
+                LinearProgressIndicator(
+                    progress = { progress.batchIndex.toFloat() / progress.totalBatches.toFloat() },
+                    modifier = Modifier.fillMaxWidth(0.75f),
+                )
+            }
+            progress is ScanProgress.Enriching && progress.total > 0 -> {
+                LinearProgressIndicator(
+                    progress = { progress.completed.toFloat() / progress.total.toFloat() },
+                    modifier = Modifier.fillMaxWidth(0.75f),
+                )
+            }
+            else -> {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(0.75f),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(spacing.lg))
+        AppTextButton(
+            onClick = onCancel,
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            Text("Cancel")
+        }
+    }
+}
+
+@Composable
+private fun ReviewedSubscriptionCard(
+    item: ReviewedSubscriptionItem,
+    isFirst: Boolean,
+    isLast: Boolean,
+    locale: java.util.Locale,
+    onToggleSelect: (Boolean) -> Unit,
+    onEditClick: () -> Unit,
+) {
+    val (spacing, radii, iconSizes) = LocalAppDimensions.current
+    val d = item.detected
+    val formattedPrice = CurrencyFormatter.formatCurrency(
+        amount = d.amount.toDoubleOrNull() ?: 0.0,
+        currencyCode = d.currency,
+        locale = locale,
+    )
+    val brandAccent = parseBrandColor(d.brandColorHex) ?: MaterialTheme.colorScheme.primary
+
+    val (badgeLabel, badgeBg, badgeFg) = when (item.status) {
+        SubscriptionMatchStatus.NEW -> Triple(
+            "New",
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        SubscriptionMatchStatus.PRICE_CHANGED -> Triple(
+            "Price Update",
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        SubscriptionMatchStatus.ALREADY_TRACKED -> Triple(
+            "Already Tracked",
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    AppGroupedCard(
+        onClick = { onToggleSelect(!item.selected) },
+        isFirst = isFirst,
+        isLast = isLast,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Checkbox(
+                checked = item.selected,
+                onCheckedChange = onToggleSelect,
+            )
+
+            // Official brand logo / color badge
+            Box(
+                modifier = Modifier
+                    .size(iconSizes.badgeContainer)
+                    .clip(RoundedCornerShape(radii.badge))
+                    .background(brandAccent.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!d.customIconUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = d.customIconUri.toUri(),
+                        contentDescription = "${d.title} logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(radii.badge)),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.Payment,
+                        contentDescription = null,
+                        tint = brandAccent,
+                        modifier = Modifier.size(iconSizes.sm),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = d.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .background(badgeBg, RoundedCornerShape(radii.badge))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = badgeFg,
+                        )
+                    }
+                }
+
+                Text(
+                    text = buildString {
+                        append(formattedPrice)
+                        append(" · ")
+                        append(if (d.isRecurring) d.billingCycle else "One-time")
+                        if (d.suggestedCategory != "Not set") {
+                            append(" · ")
+                            append(d.suggestedCategory)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                val detailsLine = buildList {
+                    if (d.paymentMethod.isNotBlank() && !d.paymentMethod.equals("Not set", ignoreCase = true)) {
+                        add(d.paymentMethod)
+                    }
+                    if (d.website.isNotBlank()) {
+                        add(d.website)
+                    }
+                }.joinToString(" · ")
+
+                if (detailsLine.isNotEmpty()) {
+                    Text(
+                        text = detailsLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                val metaLine = when (item.status) {
+                    SubscriptionMatchStatus.PRICE_CHANGED -> {
+                        val oldPrice = CurrencyFormatter.formatCurrency(
+                            amount = item.matchedPayableAmount?.toDoubleOrNull() ?: 0.0,
+                            currencyCode = item.matchedPayableCurrency ?: d.currency,
+                            locale = locale,
+                        )
+                        "Tracked at $oldPrice -> $formattedPrice"
+                    }
+                    else -> {
+                        val receiptsNote = if (d.receiptCount > 1) " · ${d.receiptCount} receipts" else ""
+                        "Last charge ${d.billingDate}$receiptsNote"
+                    }
+                }
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            IconButton(
+                onClick = onEditClick,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = "Edit ${d.title}",
+                )
+            }
+        }
+    }
+}

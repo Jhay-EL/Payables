@@ -43,6 +43,11 @@ android {
             "BRANDFETCH_API_KEY",
             "\"${localOrEnv("brandfetch.api.key", "BRANDFETCH_API_KEY")}\""
         )
+        buildConfigField(
+            "String",
+            "OUTLOOK_CLIENT_ID",
+            "\"${localOrEnv("outlook.client.id", "OUTLOOK_CLIENT_ID")}\""
+        )
     }
 
     buildTypes {
@@ -66,6 +71,15 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/LICENSE.md",
+                "META-INF/NOTICE.md",
+                "META-INF/DEPENDENCIES",
+            )
+        }
     }
 }
 
@@ -126,6 +140,9 @@ dependencies {
 
     // Jetpack Security
     implementation("androidx.security:security-crypto:1.0.0")
+
+    // Angus Mail (includes jakarta.mail API + IMAPS provider) for on-device email scanning
+    implementation("org.eclipse.angus:jakarta.mail:2.0.3")
 
     // Google Sign-In and Drive API
     implementation("com.google.android.gms:play-services-auth:21.0.0")

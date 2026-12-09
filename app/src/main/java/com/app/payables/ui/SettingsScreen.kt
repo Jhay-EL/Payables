@@ -23,6 +23,7 @@ fun SettingsScreen(
     onOpenAppearance: () -> Unit = {},
     onOpenCurrency: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
+    onOpenEmailScanner: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
     onOpenRestore: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
@@ -115,11 +116,20 @@ fun SettingsScreen(
                 SectionHeader(text = "Data Management")
                 SettingsItemStack {
                     SettingsCard(
+                        title = "AI Email Scanner",
+                        subtitle = "Scan emails for subscriptions with Gemini",
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.AutoAwesome) },
+                        trailing = {},
+                        isFirst = true,
+                        isLast = false,
+                        onClick = onOpenEmailScanner,
+                    )
+                    SettingsCard(
                         title = "Backup",
                         subtitle = "Backup all your payables",
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.CloudUpload) },
                         trailing = {},
-                        isFirst = true,
+                        isFirst = false,
                         isLast = false,
                         onClick = onOpenBackup,
                     )
