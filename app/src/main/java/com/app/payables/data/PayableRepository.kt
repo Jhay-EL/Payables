@@ -5,6 +5,7 @@ package com.app.payables.data
 import android.content.Context
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import com.app.payables.util.AlarmScheduler
 import com.app.payables.util.SettingsManager
 import com.app.payables.work.CloudBackupSyncWorker
@@ -47,9 +48,14 @@ class PayableRepository(
         }
     }
     
+    @Volatile
+    var cachedPayables: List<Payable> = emptyList()
+        private set
+
     // Get all payables as Flow of Payable entities
     fun getAllPayables(): Flow<List<Payable>> {
         return payableDao.getAllPayables()
+            .onEach { cachedPayables = it }
     }
 
     suspend fun getAllPayablesList(): List<Payable> {
@@ -201,6 +207,22 @@ class PayableRepository(
         return payable
     }
     
+    // Duplicate an existing payable exactly, tagging it with source content signature until edited
+    suspend fun duplicatePayable(
+        payableId: String,
+        categoryRepository: CategoryRepository? = null,
+    ): Payable? {
+        val source = payableDao.getPayableById(payableId) ?: return null
+        val now = System.currentTimeMillis()
+        val copy = source.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            createdAt = now,
+            updatedAt = now,
+            duplicateSourceSignature = source.contentSignature(),
+        )
+        return insertPayable(copy, categoryRepository)
+    }
+
     // Update an existing payable
     suspend fun updatePayable(
         payable: Payable,
@@ -211,7 +233,17 @@ class PayableRepository(
         } else {
             null
         }
-        val persisted = payable.copy(updatedAt = System.currentTimeMillis())
+        val resolvedDuplicateSig = if (payable.duplicateSourceSignature != null &&
+            payable.duplicateSourceSignature == payable.contentSignature()
+        ) {
+            payable.duplicateSourceSignature
+        } else {
+            null
+        }
+        val persisted = payable.copy(
+            updatedAt = System.currentTimeMillis(),
+            duplicateSourceSignature = resolvedDuplicateSig,
+        )
         payableDao.updatePayable(persisted)
 
         // Cancel old alarm and clear previous cycle notification state
@@ -364,10 +396,13 @@ class PayableRepository(
         // Cancel any scheduled alarms when pausing
         alarmScheduler?.cancelAlarm(id)
 
+        val now = System.currentTimeMillis()
         val pausedPayable = payable.copy(
             isPaused = true,
-            pausedAtMillis = System.currentTimeMillis(), // Track when paused
-            updatedAt = System.currentTimeMillis(),
+            pausedAtMillis = now, // Track when paused
+            isFinished = false,
+            finishedAtMillis = null,
+            updatedAt = now,
         )
         payableDao.updatePayable(pausedPayable)
         syncCategoryCount(pausedPayable.category, categoryRepository)
@@ -419,10 +454,13 @@ class PayableRepository(
         // Cancel alarms
         alarmScheduler?.cancelAlarm(id)
 
+        val now = System.currentTimeMillis()
         val finishedPayable = payable.copy(
             isFinished = true,
-            finishedAtMillis = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis(),
+            finishedAtMillis = now,
+            isPaused = false,
+            pausedAtMillis = null,
+            updatedAt = now,
         )
         payableDao.updatePayable(finishedPayable)
         syncCategoryCount(finishedPayable.category, categoryRepository)
@@ -660,19 +698,21 @@ class PayableRepository(
         val storedConverted = if (activeEntry != null) activeEntry.savedConvertedPrice else payable.savedConvertedPrice
 
         val originalAmount = SpendingInsightsCalculator.parseAmount(sourceAmountStr)
-        if (sourceCurrency == mainCurrency) return originalAmount
+        val normalizedSource = sourceCurrency.trim().uppercase()
+        val normalizedMain = mainCurrency.trim().uppercase()
+        if (normalizedSource == normalizedMain) return originalAmount
 
         val live = Payable.resolveCurrencyConversion(
             amount = originalAmount,
-            fromCurrency = sourceCurrency,
-            mainCurrency = mainCurrency,
+            fromCurrency = normalizedSource,
+            mainCurrency = normalizedMain,
             ratesByCode = exchangeRatesByCode,
         )
         return when {
             live != null -> live.convertedPrice
-            (storedMain == mainCurrency) && (storedConverted != null) ->
+            (storedMain?.trim()?.uppercase() == normalizedMain) && (storedConverted != null) ->
                 storedConverted
-            else -> originalAmount
+            else -> 0.0
         }
     }
 }

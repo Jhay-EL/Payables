@@ -132,8 +132,23 @@ object SpendingInsightsCalculator {
         }
     }
 
+    /**
+     * Resolves [payable]'s current price in its enriched `mainCurrency`, returning `null` when
+     * the payable uses a foreign currency with no available exchange rate so totals never mix
+     * unconverted currencies.
+     */
+    fun resolvedMainCurrencyAmount(payable: PayableItemData): Double? {
+        val main = payable.mainCurrency?.trim()?.uppercase()
+        val curr = payable.currency.trim().uppercase()
+        return when {
+            (main == null) || (curr == main) -> parseAmount(payable.price)
+            payable.convertedPrice != null -> payable.convertedPrice
+            else -> null
+        }
+    }
+
     fun monthlyEquivalentCost(payable: PayableItemData): Double {
-        val amount = payable.convertedPrice ?: parseAmount(payable.price)
+        val amount = resolvedMainCurrencyAmount(payable) ?: return 0.0
         return scaleAmountForTimeframe(
             amountValue = amount,
             billingCycle = payable.billingCycle,
@@ -144,7 +159,7 @@ object SpendingInsightsCalculator {
 
     /**
      * Groups active recurring [payables] by [dimension], normalized to [timeframe],
-     * omitting zero-amount entries.
+     * omitting zero-amount and unconverted foreign entries.
      */
     fun calculateBreakdown(
         payables: List<PayableItemData>,
@@ -154,7 +169,7 @@ object SpendingInsightsCalculator {
         val totals = LinkedHashMap<String, Double>()
         for (payable in payables) {
             if (!payable.isRecurring) continue
-            val amount = payable.convertedPrice ?: parseAmount(payable.price)
+            val amount = resolvedMainCurrencyAmount(payable) ?: continue
             val scaled = scaleAmountForTimeframe(
                 amountValue = amount,
                 billingCycle = payable.billingCycle,
@@ -442,7 +457,7 @@ object SpendingInsightsCalculator {
         payable: PayableItemData,
         today: LocalDate = LocalDate.now(),
     ): Pair<Double, RankedCostType> {
-        val baseAmount = payable.convertedPrice ?: parseAmount(payable.price)
+        val baseAmount = resolvedMainCurrencyAmount(payable) ?: 0.0
         val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
 
         if (!payable.isRecurring) {
@@ -590,7 +605,7 @@ object SpendingInsightsCalculator {
         occurrenceDate: LocalDate,
     ): Double {
         if (payable.priceHistory.isEmpty()) {
-            return payable.convertedPrice ?: parseAmount(payable.price)
+            return resolvedMainCurrencyAmount(payable) ?: 0.0
         }
         val (_, amount, currency, savedMainCurrency, _, savedConvertedPrice) = Payable.resolvePriceEntryForDate(
             date = occurrenceDate,
@@ -602,13 +617,18 @@ object SpendingInsightsCalculator {
             priceHistory = payable.priceHistory,
         )
         val rawAmount = parseAmount(amount)
+        val normalizedMain = payable.mainCurrency?.trim()?.uppercase()
+        val normalizedEntryCurrency = currency.trim().uppercase()
+        val normalizedSavedMain = savedMainCurrency?.trim()?.uppercase()
+        val normalizedPayableCurrency = payable.currency.trim().uppercase()
         return when {
-            (payable.mainCurrency != null) && (currency == payable.mainCurrency) -> rawAmount
-            (payable.mainCurrency != null) && (savedMainCurrency == payable.mainCurrency) && (savedConvertedPrice != null) ->
+            normalizedMain == null -> rawAmount
+            normalizedEntryCurrency == normalizedMain -> rawAmount
+            (normalizedSavedMain == normalizedMain) && (savedConvertedPrice != null) ->
                 savedConvertedPrice
-            (currency == payable.currency) && (payable.exchangeRate != null) ->
+            (normalizedEntryCurrency == normalizedPayableCurrency) && (payable.exchangeRate != null) ->
                 rawAmount * payable.exchangeRate
-            else -> rawAmount
+            else -> 0.0
         }
     }
 

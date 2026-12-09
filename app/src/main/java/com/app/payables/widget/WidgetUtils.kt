@@ -189,7 +189,6 @@ object WidgetUtils {
 
         if (bgImageUri.isNullOrBlank()) {
             clearCachedBackgroundFiles(context)
-            views.setImageViewUri(R.id.widget_background_image, null)
             views.setViewVisibility(R.id.widget_background_image, View.GONE)
             return
         }
@@ -245,14 +244,15 @@ object WidgetUtils {
 
     /**
      * Converts a payable's active-cycle amount as of [today] to [mainCurrency] using cached [ratesByCode] first,
-     * falling back to stored conversion only if it matches [mainCurrency].
+     * falling back to stored conversion only if it matches [mainCurrency]. Returns `null` if the payable
+     * uses a foreign currency and no conversion rate is available yet.
      */
-    fun convertPayableAmount(
+    fun convertPayableAmountOrNull(
         payable: Payable,
         mainCurrency: String,
         ratesByCode: Map<String, ExchangeRate>,
         today: LocalDate = LocalDate.now(),
-    ): Double {
+    ): Double? {
         val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
         val activeLookupDate = if ((endDate != null) && today.isAfter(endDate)) endDate else today
         val activeEntry = if (payable.priceHistory.isNotEmpty()) {
@@ -274,21 +274,34 @@ object WidgetUtils {
         val storedConverted = if (activeEntry != null) activeEntry.savedConvertedPrice else payable.savedConvertedPrice
 
         val originalAmount = sourceAmountStr.toDoubleOrNull() ?: 0.0
-        if (sourceCurrency == mainCurrency) return originalAmount
+        val normalizedSource = sourceCurrency.trim().uppercase()
+        val normalizedMain = mainCurrency.trim().uppercase()
+        if (normalizedSource == normalizedMain) return originalAmount
 
         val live = Payable.resolveCurrencyConversion(
             amount = originalAmount,
-            fromCurrency = sourceCurrency,
-            mainCurrency = mainCurrency,
+            fromCurrency = normalizedSource,
+            mainCurrency = normalizedMain,
             ratesByCode = ratesByCode,
         )
         if (live != null) return live.convertedPrice
 
-        if ((storedMain == mainCurrency) && (storedConverted != null)) {
+        if ((storedMain?.trim()?.uppercase() == normalizedMain) && (storedConverted != null)) {
             return storedConverted
         }
-        return originalAmount
+        return null
     }
+
+    /**
+     * Converts a payable's active-cycle amount to [mainCurrency], returning `0.0` for unconverted
+     * foreign payables so totals never mix currencies.
+     */
+    fun convertPayableAmount(
+        payable: Payable,
+        mainCurrency: String,
+        ratesByCode: Map<String, ExchangeRate>,
+        today: LocalDate = LocalDate.now(),
+    ): Double = convertPayableAmountOrNull(payable, mainCurrency, ratesByCode, today) ?: 0.0
 
     fun calculateNextDueDate(
         payable: Payable,
@@ -352,13 +365,18 @@ object WidgetUtils {
                 daysUntil = null,
                 formattedAmount = formatAmount(mainCurrency, 0.0),
             )
-        val convertedAmount = convertPayableAmount(next.payable, mainCurrency, ratesByCode, today)
+        val convertedAmount = convertPayableAmountOrNull(next.payable, mainCurrency, ratesByCode, today)
+        val formattedNextAmount = if (convertedAmount != null) {
+            formatAmount(mainCurrency, convertedAmount)
+        } else {
+            formatAmount(next.payable.currency, next.payable.amount.toDoubleOrNull() ?: 0.0)
+        }
         val daysUntil = ChronoUnit.DAYS.between(today, next.dueDate)
         return NextDueSummary(
             payable = next.payable,
             dueDate = next.dueDate,
             daysUntil = daysUntil,
-            formattedAmount = formatAmount(mainCurrency, convertedAmount),
+            formattedAmount = formattedNextAmount,
         )
     }
 
@@ -375,9 +393,18 @@ object WidgetUtils {
 
         return if (showTomorrow) {
             val nextDue = sorted.firstOrNull()
-            val amount = nextDue?.let { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode, today) } ?: 0.0
+            val formattedNext = if (nextDue == null) {
+                formatAmount(mainCurrency, 0.0)
+            } else {
+                val converted = convertPayableAmountOrNull(nextDue.payable, mainCurrency, ratesByCode, today)
+                if (converted != null) {
+                    formatAmount(mainCurrency, converted)
+                } else {
+                    formatAmount(nextDue.payable.currency, nextDue.payable.amount.toDoubleOrNull() ?: 0.0)
+                }
+            }
             FourByTwoSummary(
-                formattedAmount = formatAmount(mainCurrency, amount),
+                formattedAmount = formattedNext,
                 primaryLabel = "Next Due",
                 count = sorted.size,
                 countLabel = "Total Active",

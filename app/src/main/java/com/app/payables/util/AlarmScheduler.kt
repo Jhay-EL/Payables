@@ -16,6 +16,7 @@ class AlarmScheduler(private val context: Context) {
     companion object {
         private const val TAG = "AlarmScheduler"
         private const val SHOW_INTENT_SALT = 0x5f3759df
+        private const val SNOOZE_REQUEST_SALT = 0x3a7f1b2c
     }
 
     /**
@@ -97,6 +98,38 @@ class AlarmScheduler(private val context: Context) {
             true
         } catch (e: Exception) {
             Log.e(TAG, "Fallback alarm scheduling failed for $payableId", e)
+            false
+        }
+    }
+
+    /**
+     * Schedules a one-time snooze reminder for [payableId] after [delayMillis] (default 1 hour).
+     */
+    fun scheduleSnoozeAlarm(
+        payableId: String,
+        delayMillis: Long = java.util.concurrent.TimeUnit.HOURS.toMillis(1),
+    ): Boolean {
+        return try {
+            val triggerAtMillis = System.currentTimeMillis() + delayMillis
+            val intent = Intent(context, NotificationBroadcastReceiver::class.java).apply {
+                putExtra("payable_id", payableId)
+                putExtra("is_snooze", true)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                payableId.hashCode() xor SNOOZE_REQUEST_SALT,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            if (canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
+            Log.d(TAG, "Scheduled snooze alarm for payable $payableId at $triggerAtMillis")
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Error scheduling snooze alarm for $payableId", e)
             false
         }
     }

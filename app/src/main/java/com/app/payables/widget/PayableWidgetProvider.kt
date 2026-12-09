@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.app.payables.MainActivity
@@ -83,9 +84,12 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
             val categoryDao = app.database.categoryDao()
             val ratesByCode = app.database.exchangeRateDao().getAllRatesList().associateBy(ExchangeRate::currencyCode)
             val settings = app.settingsManager
-            val textColor = WidgetUtils.getResolvedTextColor(context, settings)
+            val textColor = runCatching { WidgetUtils.getResolvedTextColor(context, settings) }
+                .onFailure { Log.e("PayableWidgetProvider", "Failed resolving text color", it) }
+                .getOrDefault(android.graphics.Color.WHITE)
 
-            applyWidgetStyling(context, views, settings, textColor)
+            runCatching { applyWidgetStyling(context, views, settings, textColor) }
+                .onFailure { Log.e("PayableWidgetProvider", "Failed applying widget styling", it) }
 
             val payables = dao.getActivePayablesList()
             val categoryColorsByName = categoryDao.getAllCategoriesList().associateBy(Category::name, Category::colorValue)
@@ -110,23 +114,31 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
             val showUpcoming = settings.getWidgetShowUpcoming()
             if (showUpcoming) {
                 views.setViewVisibility(R.id.list_payables, View.VISIBLE)
-                setupItemClickTemplate(context, views)
+                runCatching { setupItemClickTemplate(context, views) }
+                    .onFailure { Log.e("PayableWidgetProvider", "Failed setting item click template", it) }
+                var populatedCollection = false
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val itemsBuilder = RemoteViews.RemoteCollectionItems.Builder()
-                        .setHasStableIds(true)
-                        .setViewTypeCount(1)
-                    upcomingPayables.take(MAX_COLLECTION_ITEMS).forEachIndexed { index, (payable, dueDate) ->
-                        val itemViews = WidgetUtils.buildUpcomingItemRemoteViews(
-                            context = context,
-                            payable = payable,
-                            dueDate = dueDate,
-                            textColor = textColor,
-                            categoryColorsByName = categoryColorsByName,
-                        )
-                        itemsBuilder.addItem(index.toLong(), itemViews)
-                    }
-                    views.setRemoteAdapter(R.id.list_payables, itemsBuilder.build())
-                } else {
+                    populatedCollection = runCatching {
+                        val itemsBuilder = RemoteViews.RemoteCollectionItems.Builder()
+                            .setHasStableIds(true)
+                            .setViewTypeCount(1)
+                        upcomingPayables.take(MAX_COLLECTION_ITEMS).forEachIndexed { index, (payable, dueDate) ->
+                            val itemViews = WidgetUtils.buildUpcomingItemRemoteViews(
+                                context = context,
+                                payable = payable,
+                                dueDate = dueDate,
+                                textColor = textColor,
+                                categoryColorsByName = categoryColorsByName,
+                            )
+                            itemsBuilder.addItem(index.toLong(), itemViews)
+                        }
+                        views.setRemoteAdapter(R.id.list_payables, itemsBuilder.build())
+                        true
+                    }.onFailure {
+                        Log.e("PayableWidgetProvider", "RemoteCollectionItems failed, falling back to RemoteViewsService", it)
+                    }.getOrDefault(false)
+                }
+                if (!populatedCollection) {
                     @Suppress("DEPRECATION")
                     val intent = Intent(context, PayableWidgetListService::class.java)
                     @Suppress("DEPRECATION")
@@ -143,13 +155,17 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
                 views.setViewVisibility(R.id.text_empty, View.GONE)
             }
 
+            Log.d(
+                "PayableWidgetProvider",
+                "Updating widget $appWidgetId: active=${payables.size}, upcoming=${upcomingPayables.size}, total=$formattedAmount",
+            )
             appWidgetManager.updateAppWidget(appWidgetId, views)
             if (shouldNotifyLegacyList) {
                 @Suppress("DEPRECATION")
                 appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.list_payables)
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (t: Throwable) {
+            Log.e("PayableWidgetProvider", "Failed updating widget $appWidgetId", t)
         }
     }
 

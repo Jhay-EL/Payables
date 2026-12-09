@@ -64,7 +64,34 @@ data class Payable(
     val brandColors: String? = null, // Brand colors as comma-separated hex values (e.g., "#1da1f2,#ffffff,#14171a")
     val priceHistory: List<PriceHistoryEntry> = emptyList(),
     val paidThroughMillis: Long? = null, // Cycle due-date millis through which the user has marked this payable as paid
+    val duplicateSourceSignature: String? = null, // Content signature of source payable at duplication time; cleared once data is modified
 ) {
+    /**
+     * Deterministic fingerprint of this payable's user-editable data fields.
+     * Used to detect whether a duplicated payable is still an exact copy of its source.
+     */
+    fun contentSignature(): String {
+        return listOf(
+            title.trim(),
+            amount.trim(),
+            description.trim(),
+            isRecurring.toString(),
+            billingDateMillis.toString(),
+            (endDateMillis ?: "").toString(),
+            billingCycle.trim(),
+            currency.trim(),
+            category.trim(),
+            paymentMethod.trim(),
+            website.trim(),
+            notes.trim(),
+            iconName.trim(),
+            customIconUri.orEmpty(),
+            colorValue.toString(),
+        ).joinToString("|")
+    }
+
+    val isUnmodifiedDuplicate: Boolean
+        get() = (duplicateSourceSignature != null) && (duplicateSourceSignature == contentSignature())
     // Convert to UI PayableItemData resolving active-cycle price as of [today]
     fun toPayableItemData(today: LocalDate = LocalDate.now()): PayableItemData {
         val billingDate = LocalDate.ofEpochDay(billingDateMillis / MILLIS_PER_DAY)
@@ -105,7 +132,11 @@ data class Payable(
             planType = description.ifBlank { billingCycle },
             price = activeAmount,
             currency = activeCurrency,
-            dueDate = formatDueDate(dueDate, today = today),
+            dueDate = when {
+                isFinished -> "Finished"
+                isPaused -> "Paused"
+                else -> formatDueDate(dueDate, today = today)
+            },
             icon = getIconFromName(iconName),
             backgroundColor = storedColorToComposeColor(colorValue),
             category = category,
@@ -138,6 +169,8 @@ data class Payable(
             configuredMainCurrency = savedMainCurrency,
             configuredExchangeRate = savedExchangeRate,
             paidThroughMillis = paidThroughMillis,
+            isDuplicate = isUnmodifiedDuplicate,
+            duplicateSourceSignature = duplicateSourceSignature,
         )
     }
 
@@ -156,34 +189,39 @@ data class Payable(
         mainCurrency: String,
         ratesByCode: Map<String, ExchangeRate>,
     ): ResolvedConversion {
-        if (targetCurrency == mainCurrency) {
+        val normalizedTarget = targetCurrency.trim().uppercase()
+        val normalizedMain = mainCurrency.trim().uppercase()
+        if (normalizedTarget == normalizedMain) {
             return ResolvedConversion(
                 convertedPrice = null,
-                mainCurrency = mainCurrency,
+                mainCurrency = normalizedMain,
                 exchangeRate = null,
             )
         }
         val numericAmount = targetAmount.toDoubleOrNull() ?: 0.0
-        val live = resolveCurrencyConversion(numericAmount, targetCurrency, mainCurrency, ratesByCode)
+        val live = resolveCurrencyConversion(numericAmount, normalizedTarget, normalizedMain, ratesByCode)
+        val normalizedCachedMain = cachedMainCurrency?.trim()?.uppercase()
+        val normalizedSavedMain = savedMainCurrency?.trim()?.uppercase()
+        val normalizedBaseCurrency = currency.trim().uppercase()
         return when {
             live != null -> ResolvedConversion(
                 convertedPrice = live.convertedPrice,
-                mainCurrency = mainCurrency,
+                mainCurrency = normalizedMain,
                 exchangeRate = live.displayRate,
             )
-            (cachedMainCurrency == mainCurrency) && (cachedConvertedPrice != null) -> ResolvedConversion(
+            (normalizedCachedMain == normalizedMain) && (cachedConvertedPrice != null) -> ResolvedConversion(
                 convertedPrice = cachedConvertedPrice,
-                mainCurrency = mainCurrency,
+                mainCurrency = normalizedMain,
                 exchangeRate = cachedExchangeRate,
             )
-            (targetCurrency == currency) && (savedMainCurrency == mainCurrency) && (savedExchangeRate != null) -> ResolvedConversion(
+            (normalizedTarget == normalizedBaseCurrency) && (normalizedSavedMain == normalizedMain) && (savedExchangeRate != null) -> ResolvedConversion(
                 convertedPrice = numericAmount * savedExchangeRate,
-                mainCurrency = mainCurrency,
+                mainCurrency = normalizedMain,
                 exchangeRate = savedExchangeRate,
             )
             else -> ResolvedConversion(
                 convertedPrice = null,
-                mainCurrency = mainCurrency,
+                mainCurrency = normalizedMain,
                 exchangeRate = null,
             )
         }
@@ -306,6 +344,7 @@ data class Payable(
             brandColors: String? = null,
             priceHistory: List<PriceHistoryEntry> = emptyList(),
             paidThroughMillis: Long? = null,
+            duplicateSourceSignature: String? = null,
         ): Payable {
             return Payable(
                 id = id,
@@ -336,6 +375,7 @@ data class Payable(
                 brandColors = brandColors,
                 priceHistory = normalizePriceHistory(priceHistory),
                 paidThroughMillis = paidThroughMillis,
+                duplicateSourceSignature = duplicateSourceSignature,
             )
         }
 
@@ -768,19 +808,26 @@ data class Payable(
             mainCurrency: String,
             ratesByCode: Map<String, ExchangeRate>,
         ): CurrencyConversion? {
-            if (fromCurrency == mainCurrency) return null
+            val normalizedFrom = fromCurrency.trim().uppercase()
+            val normalizedMain = mainCurrency.trim().uppercase()
+            if (normalizedFrom == normalizedMain) return null
 
-            val fromEntry = ratesByCode[fromCurrency]
-            val toEntry = ratesByCode[mainCurrency]
+            val fromEntry = ratesByCode[normalizedFrom]
+                ?: ratesByCode.entries.firstOrNull { (code) -> code.trim().equals(normalizedFrom, ignoreCase = true) }?.value
+            val toEntry = ratesByCode[normalizedMain]
+                ?: ratesByCode.entries.firstOrNull { (code) -> code.trim().equals(normalizedMain, ignoreCase = true) }?.value
+
+            val fromBase = fromEntry?.baseCurrency?.trim()?.uppercase()
+            val toBase = toEntry?.baseCurrency?.trim()?.uppercase()
 
             if ((fromEntry != null) && (fromEntry.rate > 0.0)) {
-                if (fromEntry.baseCurrency == mainCurrency) {
+                if (fromBase == normalizedMain) {
                     return CurrencyConversion(
                         convertedPrice = amount / fromEntry.rate,
                         displayRate = 1.0 / fromEntry.rate,
                     )
                 }
-                if ((toEntry != null) && (toEntry.baseCurrency == fromEntry.baseCurrency) && (toEntry.rate > 0.0)) {
+                if ((toEntry != null) && (toBase == fromBase) && (toEntry.rate > 0.0)) {
                     val displayRate = toEntry.rate / fromEntry.rate
                     return CurrencyConversion(
                         convertedPrice = amount * displayRate,
@@ -789,7 +836,7 @@ data class Payable(
                 }
             }
 
-            if ((toEntry != null) && (toEntry.baseCurrency == fromCurrency) && (toEntry.rate > 0.0)) {
+            if ((toEntry != null) && (toBase == normalizedFrom) && (toEntry.rate > 0.0)) {
                 return CurrencyConversion(
                     convertedPrice = amount * toEntry.rate,
                     displayRate = toEntry.rate,

@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
 import com.app.payables.MainActivity
@@ -91,9 +92,9 @@ abstract class BasePayableWidgetProvider : AppWidgetProvider() {
             try {
                 refreshWidgets(context, appWidgetManager, appWidgetIds)
             } catch (t: Throwable) {
-                t.printStackTrace()
+                Log.e("BasePayableWidget", "Failed updating widgets ${appWidgetIds.contentToString()}", t)
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }
@@ -103,8 +104,19 @@ abstract class BasePayableWidgetProvider : AppWidgetProvider() {
         if (intent.action == WidgetUtils.ACTION_WIDGET_UPDATE) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val componentName = ComponentName(context, this::class.java)
-            val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
-            onUpdate(context, appWidgetManager, appWidgetIds)
+            val existingIds = appWidgetManager.getAppWidgetIds(componentName)
+            val extraId = intent.getIntExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID,
+            )
+            val targetIds = if (extraId != AppWidgetManager.INVALID_APPWIDGET_ID && extraId !in existingIds) {
+                existingIds + extraId
+            } else {
+                existingIds
+            }
+            if (targetIds.isNotEmpty()) {
+                onUpdate(context, appWidgetManager, targetIds)
+            }
         }
     }
 
@@ -149,14 +161,18 @@ abstract class BasePayableWidgetProvider : AppWidgetProvider() {
             }
 
             val settings = app.settingsManager
-            val textColor = WidgetUtils.getResolvedTextColor(context, settings)
-            WidgetUtils.applyBackgroundStyling(
-                context = context,
-                views = views,
-                settings = settings,
-                targetAspectRatio = targetAspectRatio,
-                targetWidthDp = targetWidthDp,
-            )
+            val textColor = runCatching { WidgetUtils.getResolvedTextColor(context, settings) }
+                .onFailure { Log.e("BasePayableWidget", "Failed resolving text color", it) }
+                .getOrDefault(android.graphics.Color.WHITE)
+            runCatching {
+                WidgetUtils.applyBackgroundStyling(
+                    context = context,
+                    views = views,
+                    settings = settings,
+                    targetAspectRatio = targetAspectRatio,
+                    targetWidthDp = targetWidthDp,
+                )
+            }.onFailure { Log.e("BasePayableWidget", "Failed applying background styling", it) }
 
             val payables = app.database.payableDao().getActivePayablesList()
             val ratesByCode = app.database.exchangeRateDao().getAllRatesList().associateBy(ExchangeRate::currencyCode)
@@ -171,9 +187,13 @@ abstract class BasePayableWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(android.R.id.background, pendingIntent)
             bindData(views, summary, textColor)
+            Log.d(
+                "BasePayableWidget",
+                "Updating ${this::class.java.simpleName} $appWidgetId: active=${payables.size}, next=${summary.payable?.title}, amount=${summary.formattedAmount}",
+            )
             appWidgetManager.updateAppWidget(appWidgetId, views)
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (t: Throwable) {
+            Log.e("BasePayableWidget", "Failed updating ${this::class.java.simpleName} $appWidgetId", t)
         }
     }
 }

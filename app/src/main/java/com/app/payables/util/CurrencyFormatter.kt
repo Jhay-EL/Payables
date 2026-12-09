@@ -17,6 +17,28 @@ import java.util.Locale
  */
 object CurrencyFormatter {
 
+    private data class CurrencyFormatKey(
+        val localeTag: String,
+        val currencyCode: String,
+        val showDecimals: Boolean,
+    )
+
+    private data class NumberFormatKey(
+        val localeTag: String,
+        val minFractionDigits: Int,
+        val maxFractionDigits: Int,
+    )
+
+    private const val MAX_THREAD_CACHE_ENTRIES = 64
+
+    private val currencyFormatCache = ThreadLocal.withInitial {
+        LinkedHashMap<CurrencyFormatKey, NumberFormat>(16, 0.75f, true)
+    }
+
+    private val numberFormatCache = ThreadLocal.withInitial {
+        LinkedHashMap<NumberFormatKey, NumberFormat>(16, 0.75f, true)
+    }
+
     private val distinctFallbackSymbols: Map<String, String> = mapOf(
         "PHP" to "₱",
         "PLN" to "zł",
@@ -80,27 +102,37 @@ object CurrencyFormatter {
             return if (code.isNotBlank()) "$code $numberFormatted" else numberFormatted
         }
 
-        val formatter = NumberFormat.getCurrencyInstance(locale)
-        formatter.currency = javaCurrency
-
-        if (!showDecimals) {
-            formatter.minimumFractionDigits = 0
-            formatter.maximumFractionDigits = 0
-        } else {
-            val defaultFraction = javaCurrency.defaultFractionDigits.coerceAtLeast(0)
-            formatter.minimumFractionDigits = defaultFraction
-            formatter.maximumFractionDigits = defaultFraction
-        }
-
-        if (formatter is DecimalFormat) {
-            val symbols = formatter.decimalFormatSymbols
-            if (symbols.currencySymbol.equals(code, ignoreCase = true)) {
-                val distinct = distinctFallbackSymbols[code]
-                if (distinct != null) {
-                    symbols.currencySymbol = distinct
-                    formatter.decimalFormatSymbols = symbols
+        val cacheKey = CurrencyFormatKey(
+            localeTag = locale.toLanguageTag(),
+            currencyCode = code,
+            showDecimals = showDecimals,
+        )
+        val cache = currencyFormatCache.get()!!
+        val formatter = cache[cacheKey] ?: NumberFormat.getCurrencyInstance(locale).apply {
+            currency = javaCurrency
+            if (!showDecimals) {
+                minimumFractionDigits = 0
+                maximumFractionDigits = 0
+            } else {
+                val defaultFraction = javaCurrency.defaultFractionDigits.coerceAtLeast(0)
+                minimumFractionDigits = defaultFraction
+                maximumFractionDigits = defaultFraction
+            }
+            if (this is DecimalFormat) {
+                val symbols = decimalFormatSymbols
+                if (symbols.currencySymbol.equals(code, ignoreCase = true)) {
+                    val distinct = distinctFallbackSymbols[code]
+                    if (distinct != null) {
+                        symbols.currencySymbol = distinct
+                        decimalFormatSymbols = symbols
+                    }
                 }
             }
+        }.also { created ->
+            if (cache.size >= MAX_THREAD_CACHE_ENTRIES) {
+                cache.entries.firstOrNull()?.key?.let(cache::remove)
+            }
+            cache[cacheKey] = created
         }
 
         return ensureAlphabeticSymbolSpacing(formatter.format(safeAmount))
@@ -128,9 +160,21 @@ object CurrencyFormatter {
         locale: Locale = Locale.getDefault(),
     ): String {
         val safeValue = if (value.isFinite()) value else 0.0
-        val formatter = NumberFormat.getNumberInstance(locale)
-        formatter.minimumFractionDigits = minFractionDigits
-        formatter.maximumFractionDigits = maxFractionDigits
+        val cacheKey = NumberFormatKey(
+            localeTag = locale.toLanguageTag(),
+            minFractionDigits = minFractionDigits,
+            maxFractionDigits = maxFractionDigits,
+        )
+        val cache = numberFormatCache.get()!!
+        val formatter = cache[cacheKey] ?: NumberFormat.getNumberInstance(locale).apply {
+            this.minimumFractionDigits = minFractionDigits
+            this.maximumFractionDigits = maxFractionDigits
+        }.also { created ->
+            if (cache.size >= MAX_THREAD_CACHE_ENTRIES) {
+                cache.entries.firstOrNull()?.key?.let(cache::remove)
+            }
+            cache[cacheKey] = created
+        }
         return formatter.format(safeValue)
     }
 

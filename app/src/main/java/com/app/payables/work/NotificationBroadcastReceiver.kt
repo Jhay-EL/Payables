@@ -10,6 +10,7 @@ import com.app.payables.util.AlarmScheduler
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.NotificationScheduleCalculator
 import com.app.payables.util.SettingsManager
+import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -17,6 +18,8 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "NotificationReceiver"
+        const val ACTION_MARK_AS_PAID = "com.app.payables.ACTION_MARK_PAYABLE_PAID"
+        const val ACTION_SNOOZE_1H = "com.app.payables.ACTION_SNOOZE_PAYABLE_1H"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,8 +27,10 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
             Log.w(TAG, "Received intent without payable_id")
             return
         }
+        val action = intent.action
+        val isSnooze = intent.getBooleanExtra("is_snooze", false)
 
-        Log.d(TAG, "Received notification trigger for payable: $payableId")
+        Log.d(TAG, "Received notification trigger for payable: $payableId (action=$action, snooze=$isSnooze)")
 
         val app = (context.applicationContext as? PayablesApplication) ?: run {
             Log.e(TAG, "PayablesApplication not available")
@@ -41,6 +46,24 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
 
         app.applicationScope.launch {
             try {
+                if (action == ACTION_MARK_AS_PAID) {
+                    val payable = repository.getPayableById(payableId)
+                    if (payable != null && !payable.isPaused && !payable.isFinished) {
+                        val transition = Payable.markPayableAsPaid(payable)
+                        repository.updatePayable(transition.updatedPayable)
+                        WidgetUtils.notifyAllWidgetsUpdated(context)
+                        Log.d(TAG, "Marked payable as paid from notification: ${payable.title}")
+                    }
+                    notificationManager.cancelPayableNotification(payableId)
+                    return@launch
+                }
+
+                if (action == ACTION_SNOOZE_1H) {
+                    notificationManager.cancelPayableNotification(payableId)
+                    alarmScheduler.scheduleSnoozeAlarm(payableId)
+                    Log.d(TAG, "Snoozed payable notification for 1 hour: $payableId")
+                    return@launch
+                }
                 if (!settingsManager.isPushNotificationsEnabled()) {
                     Log.d(TAG, "Push notifications disabled - cancelling alarm and skipping notification for: $payableId")
                     alarmScheduler.cancelAlarm(payableId)
@@ -71,17 +94,23 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                 }
 
                 val alreadyNotifiedThisCycle =
-                    settingsManager.getLastNotifiedDueEpochDay(payable.id) == dueDate.toEpochDay()
+                    !isSnooze && settingsManager.getLastNotifiedDueEpochDay(payable.id) == dueDate.toEpochDay()
 
                 if (!alreadyNotifiedThisCycle) {
                     val showOnLockscreen = settingsManager.getShowOnLockscreen()
                     val daysUntilDue = NotificationScheduleCalculator.daysUntilDue(dueDate, today)
+                    val alertStyle = settingsManager.getDueNotificationStyle()
+                    val showAmount = settingsManager.isDueNotificationShowAmount()
+                    val showQuickActions = settingsManager.isDueNotificationQuickActions()
 
-                    Log.d(TAG, "Sending notification for: ${payable.title} (daysUntilDue=$daysUntilDue)")
+                    Log.d(TAG, "Sending notification for: ${payable.title} (daysUntilDue=$daysUntilDue, style=$alertStyle)")
                     val sent = notificationManager.sendDuePayableNotification(
                         payable = payable,
                         showOnLockscreen = showOnLockscreen,
                         daysBeforeDue = daysUntilDue,
+                        alertStyle = alertStyle,
+                        showAmount = showAmount,
+                        showQuickActions = showQuickActions,
                     )
                     if (sent) {
                         settingsManager.markCycleNotified(payable.id, dueDate.toEpochDay())
@@ -91,8 +120,8 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                     Log.d(TAG, "Cycle $dueDate already notified for ${payable.title}; advancing schedule")
                 }
 
-                // Reschedule the next notification for recurring payables
-                if (payable.isRecurring) {
+                // Reschedule the next notification for recurring payables (skip on snooze so regular schedule stays intact)
+                if (!isSnooze && payable.isRecurring) {
                     val rescheduled = alarmScheduler.rescheduleNextAlarm(
                         payable = payable,
                         settingsManager = settingsManager,

@@ -123,6 +123,12 @@ class Migration13To14 : Migration(13, 14) {
     }
 }
 
+class Migration14To15 : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE payables ADD COLUMN duplicateSourceSignature TEXT DEFAULT NULL")
+    }
+}
+
 class PayableTypeConverters {
     private val jsonCodec = Json {
         ignoreUnknownKeys = true
@@ -148,7 +154,7 @@ class PayableTypeConverters {
 
 @Database(
     entities = [Category::class, Payable::class, CustomPaymentMethod::class, ExchangeRate::class],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 @TypeConverters(PayableTypeConverters::class)
@@ -170,7 +176,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "payables_database",
                 )
                 .addCallback(DatabaseCallback())
-                .addMigrations(Migration5To6(), Migration6To7(), Migration7To8(), Migration8To9(), Migration9To10(), Migration10To11(), Migration11To12(), Migration12To13(), Migration13To14()) // Add new migration
+                .addMigrations(Migration5To6(), Migration6To7(), Migration7To8(), Migration8To9(), Migration9To10(), Migration10To11(), Migration11To12(), Migration12To13(), Migration13To14(), Migration14To15()) // Add new migration
                 .build() // Removed fallbackToDestructiveMigration for production stability
                 INSTANCE = instance
                 instance

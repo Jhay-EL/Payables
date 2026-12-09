@@ -13,8 +13,8 @@ import com.app.payables.widget.WidgetUtils
 /**
  * WorkManager worker for syncing exchange rates in the background.
  *
- * This worker runs periodically (every 24 hours) to keep exchange rates fresh
- * while being battery-friendly by using WorkManager's scheduling.
+ * Runs periodically (every 48 hours) and skips network requests whenever cached rates are still
+ * fresh, no foreign-currency payables exist, or an error/rate-limit cooldown is active.
  */
 class ExchangeRateSyncWorker(
     appContext: Context,
@@ -35,12 +35,20 @@ class ExchangeRateSyncWorker(
             val settingsManager = application.settingsManager
 
             val mainCurrency = settingsManager.getDefaultCurrency()
-            Log.d(TAG, "Refreshing rates for main currency: $mainCurrency")
+            Log.d(TAG, "Checking exchange rates for main currency: $mainCurrency")
 
-            when (val result = repository.refreshRatesDetailed(mainCurrency)) {
+            when (val result = repository.ensureRatesUpdatedDetailed(mainCurrency)) {
+                null -> {
+                    Log.d(TAG, "Exchange rate sync skipped (fresh cache, no foreign payables, or cooldown)")
+                    Result.success()
+                }
                 is CurrencyFetchResult.Success -> {
                     WidgetUtils.notifyAllWidgetsUpdated(applicationContext)
                     Log.d(TAG, "Exchange rate sync completed successfully")
+                    Result.success()
+                }
+                is CurrencyFetchResult.RateLimitExceeded -> {
+                    Log.w(TAG, "Exchange rate sync hit 429 rate limit; deferring until next scheduled window")
                     Result.success()
                 }
                 is CurrencyFetchResult.MissingApiKey,
@@ -49,7 +57,6 @@ class ExchangeRateSyncWorker(
                     Log.w(TAG, "Exchange rate sync stopped due to permanent configuration error: $result")
                     Result.failure()
                 }
-                is CurrencyFetchResult.RateLimitExceeded,
                 is CurrencyFetchResult.NetworkError,
                 is CurrencyFetchResult.HttpError -> {
                     Log.w(TAG, "Exchange rate sync failed transiently ($result), will retry")

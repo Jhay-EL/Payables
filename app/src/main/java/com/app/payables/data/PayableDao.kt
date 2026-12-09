@@ -77,6 +77,9 @@ interface PayableDao {
     
     @Query("SELECT COUNT(*) FROM payables WHERE category = :category AND isPaused = 0 AND isFinished = 0")
     suspend fun getPayablesCountByCategory(category: String): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM payables WHERE UPPER(TRIM(currency)) != UPPER(TRIM(:mainCurrency)))")
+    suspend fun hasForeignCurrencyPayables(mainCurrency: String): Boolean
     
     @Query("SELECT DISTINCT currency FROM payables ORDER BY currency ASC")
     suspend fun getAllUsedCurrencies(): List<String>

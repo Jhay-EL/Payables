@@ -5,9 +5,11 @@
     android:initialLayout="@layout/widget_payables"
     android:minWidth="250dp"
     android:minHeight="110dp"
+    android:minResizeWidth="220dp"
+    android:minResizeHeight="110dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:previewLayout="@layout/widget_payables_preview"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

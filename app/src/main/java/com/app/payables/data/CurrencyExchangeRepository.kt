@@ -7,39 +7,87 @@ import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Repository for managing currency exchange rates with 24-hour caching.
- *
- * Exchange rates are cached locally and refreshed when:
- * - Cache is older than 24 hours
- * - Base currency (user's main currency) changes
- * - First app launch with no cached data
- * - Custom FreecurrencyAPI key is updated or cleared
+ * Repository for managing currency exchange rates with 48-hour caching, local cross-rate
+ * re-basing, foreign-currency demand gating, and error/rate-limit cooldown backoff.
  */
 class CurrencyExchangeRepository internal constructor(
     private val exchangeRateDao: ExchangeRateDao,
     private val apiService: CurrencyApiService,
+    private val hasForeignPayablesProvider: (suspend (mainCurrency: String) -> Boolean)? = null,
     private val customApiKeyProvider: () -> String,
 ) {
     constructor(
         exchangeRateDao: ExchangeRateDao,
         apiService: CurrencyApiService,
         settingsManager: SettingsManager,
+        hasForeignPayablesProvider: (suspend (mainCurrency: String) -> Boolean)? = null,
     ) : this(
         exchangeRateDao = exchangeRateDao,
         apiService = apiService,
+        hasForeignPayablesProvider = hasForeignPayablesProvider,
         customApiKeyProvider = { settingsManager.getCustomFreecurrencyKey() },
     )
 
     companion object {
         private const val TAG = "CurrencyExchangeRepo"
+        internal const val ERROR_COOLDOWN_MS = 15 * 60 * 1000L // 15 minutes
+        internal const val RATE_LIMIT_COOLDOWN_MS = 6 * 60 * 60 * 1000L // 6 hours
+        internal const val MANUAL_REFRESH_THROTTLE_MS = 5 * 60 * 1000L // 5 minutes
+
+        /**
+         * Re-bases a cached exchange rate table from its existing base currency to [newBaseCurrency]
+         * using cross-rate division (`rate(X per newBase) = rate(X per oldBase) / rate(newBase per oldBase)`),
+         * preserving the original `lastUpdatedAt` timestamp and avoiding any network call.
+         * Returns `null` if [newBaseCurrency] is missing or invalid in [existingRates].
+         */
+        internal fun rebaseRatesLocally(
+            existingRates: List<ExchangeRate>,
+            newBaseCurrency: String,
+        ): List<ExchangeRate>? {
+            if (existingRates.isEmpty()) return null
+            val targetBase = newBaseCurrency.trim().uppercase()
+            val pivot = existingRates.firstOrNull { it.currencyCode.equals(targetBase, ignoreCase = true) }
+                ?: return null
+            if (!pivot.rate.isFinite() || pivot.rate <= 0.0) return null
+
+            val oldBase = existingRates.first().baseCurrency.trim().uppercase()
+            val timestamp = existingRates.maxOf { it.lastUpdatedAt }
+            val rebased = existingRates.map { entry ->
+                val code = entry.currencyCode.trim().uppercase()
+                val newRate = if (code == targetBase) 1.0 else (entry.rate / pivot.rate)
+                ExchangeRate(
+                    currencyCode = code,
+                    rate = newRate,
+                    baseCurrency = targetBase,
+                    lastUpdatedAt = entry.lastUpdatedAt,
+                )
+            }.toMutableList()
+
+            if (oldBase.isNotEmpty() && rebased.none { it.currencyCode == oldBase }) {
+                rebased.add(
+                    ExchangeRate(
+                        currencyCode = oldBase,
+                        rate = 1.0 / pivot.rate,
+                        baseCurrency = targetBase,
+                        lastUpdatedAt = timestamp,
+                    ),
+                )
+            }
+            return rebased
+        }
     }
 
     private val refreshMutex = Mutex()
+    @Volatile
+    private var nextAllowedAutoFetchAtMs: Long = 0L
+    @Volatile
+    private var blockedApiKey: String? = null
 
     /**
      * Converts [amount] from [fromCurrency] to [mainCurrency] using only locally cached
@@ -58,50 +106,36 @@ class CurrencyExchangeRepository internal constructor(
     }
 
     /**
-     * Get the exchange rate for converting from one currency to the user's main currency.
-     *
-     * @param fromCurrency The currency to convert from
-     * @param mainCurrency The user's main currency (base currency)
-     * @return The exchange rate, or null if unavailable
+     * Get the exchange rate for converting from one currency to the user's main currency
+     * (units of [fromCurrency] per 1 unit of [mainCurrency]), supporting cross-rates when cached
+     * rates use another base currency.
      */
     suspend fun getExchangeRate(fromCurrency: String, mainCurrency: String): Double? {
-        // Same currency, rate is 1.0
-        if (fromCurrency == mainCurrency) {
-            return 1.0
-        }
+        val from = fromCurrency.trim().uppercase()
+        val main = mainCurrency.trim().uppercase()
+        if (from == main) return 1.0
 
-        // Ensure we have up-to-date rates
-        ensureRatesUpdated(mainCurrency)
-
-        // Get the rate from cache
-        val rate = exchangeRateDao.getRate(fromCurrency)
-        return rate?.rate
+        val displayRate = getDisplayRate(from, main) ?: return null
+        return if (displayRate > 0.0) 1.0 / displayRate else null
     }
 
     /**
      * Convert an amount from one currency to the user's main currency.
-     *
-     * @param amount The amount to convert
-     * @param fromCurrency The currency of the amount
-     * @param mainCurrency The user's main currency
-     * @return The converted amount in main currency, or null if conversion unavailable
      */
     suspend fun convertToMainCurrency(
         amount: Double,
         fromCurrency: String,
         mainCurrency: String,
     ): Double? {
-        if (fromCurrency == mainCurrency) {
-            return amount
-        }
+        val from = fromCurrency.trim().uppercase()
+        val main = mainCurrency.trim().uppercase()
+        if (from == main) return amount
 
-        val rate = getExchangeRate(fromCurrency, mainCurrency)
-        return rate?.let {
-            // The API returns rates relative to base currency
-            // So if base is EUR, and we have USD rate of 1.1, then 1 EUR = 1.1 USD
-            // To convert 100 USD to EUR: 100 / 1.1 = 90.91 EUR
-            amount / it
+        ensureRatesUpdated(main)
+        val ratesByCode = withContext(Dispatchers.IO) {
+            exchangeRateDao.getAllRatesList().associateBy { (currencyCode) -> currencyCode.trim().uppercase() }
         }
+        return Payable.resolveCurrencyConversion(amount, from, main, ratesByCode)?.convertedPrice
     }
 
     /**
@@ -109,61 +143,106 @@ class CurrencyExchangeRepository internal constructor(
      * Returns the rate showing how much of main currency equals 1 unit of source currency.
      */
     suspend fun getDisplayRate(fromCurrency: String, mainCurrency: String): Double? {
-        if (fromCurrency == mainCurrency) return 1.0
+        val from = fromCurrency.trim().uppercase()
+        val main = mainCurrency.trim().uppercase()
+        if (from == main) return 1.0
 
-        ensureRatesUpdated(mainCurrency)
-        val rate = exchangeRateDao.getRate(fromCurrency)
-        return rate?.let { (_, rateValue) -> 1.0 / rateValue }
+        ensureRatesUpdated(main)
+        val ratesByCode = withContext(Dispatchers.IO) {
+            exchangeRateDao.getAllRatesList().associateBy { (currencyCode) -> currencyCode.trim().uppercase() }
+        }
+        return Payable.resolveCurrencyConversion(1.0, from, main, ratesByCode)?.displayRate
     }
 
     /**
      * Check if rates need updating and refresh if necessary.
+     * Re-bases locally for free on currency switches when cached rates are still fresh, skips
+     * network calls when no foreign-currency payables exist, and honors failure/429 cooldowns.
      */
     suspend fun ensureRatesUpdated(mainCurrency: String): Boolean {
+        val result = ensureRatesUpdatedDetailed(mainCurrency)
+        return (result == null) || (result is CurrencyFetchResult.Success)
+    }
+
+    /**
+     * Cache- and demand-aware refresh returning `null` when no network call was needed (fresh
+     * cache, locally re-based, no foreign-currency payables, or active cooldown), or the
+     * [CurrencyFetchResult] when a network call actually executed.
+     */
+    suspend fun ensureRatesUpdatedDetailed(mainCurrency: String): CurrencyFetchResult? {
+        val normalizedBase = mainCurrency.trim().uppercase()
         return withContext(Dispatchers.IO) {
             refreshMutex.withLock {
                 try {
-                    val cachedBaseCurrency = exchangeRateDao.getCachedBaseCurrency()
+                    val cachedBaseCurrency = exchangeRateDao.getCachedBaseCurrency()?.trim()?.uppercase()
                     val lastUpdate = exchangeRateDao.getLastUpdateTimestamp()
+                    val isFresh = (lastUpdate != null) && !ExchangeRate.isStale(lastUpdate)
 
-                    val needsRefresh = when {
-                        // No cached rates
-                        lastUpdate == null -> {
-                            safeLogDebug("No cached rates, fetching fresh data")
-                            true
-                        }
-                        // Base currency changed
-                        (cachedBaseCurrency != null) && (cachedBaseCurrency != mainCurrency) -> {
-                            safeLogDebug("Base currency changed from $cachedBaseCurrency to $mainCurrency")
-                            true
-                        }
-                        // Cache is stale (older than 24 hours)
-                        ExchangeRate.isStale(lastUpdate) -> {
-                            safeLogDebug("Cache is stale, refreshing")
-                            true
-                        }
-                        else -> {
-                            safeLogDebug("Using cached rates (still fresh)")
-                            false
+                    // 1. Fresh cache on a different base currency: re-base locally with 0 API calls
+                    if (isFresh && (cachedBaseCurrency != null) && (cachedBaseCurrency != normalizedBase)) {
+                        val rebased = rebaseRatesLocally(exchangeRateDao.getAllRatesList(), normalizedBase)
+                        if (rebased != null) {
+                            exchangeRateDao.replaceAll(rebased)
+                            safeLogDebug("Re-based ${rebased.size} cached rates locally from $cachedBaseCurrency to $normalizedBase (0 API calls)")
+                            return@withLock null
                         }
                     }
 
-                    !needsRefresh || (performRefreshLocked(mainCurrency) is CurrencyFetchResult.Success)
+                    // 2. Fresh cache already matching base currency: nothing to do
+                    if (isFresh && ((cachedBaseCurrency == null) || (cachedBaseCurrency == normalizedBase))) {
+                        safeLogDebug("Using cached rates (still fresh)")
+                        return@withLock null
+                    }
+
+                    // 3. Demand gate: skip API call when all payables already match mainCurrency
+                    if ((hasForeignPayablesProvider != null) && !hasForeignPayablesProvider.invoke(normalizedBase)) {
+                        safeLogDebug("No foreign-currency payables for $normalizedBase; skipping exchange rate API call")
+                        return@withLock null
+                    }
+
+                    // 4. Cooldown / invalid-key gate to prevent retry storms
+                    val currentKey = CurrencyApiService.sanitizeApiKey(customApiKeyProvider())
+                    if ((blockedApiKey != null) && (blockedApiKey == currentKey)) {
+                        safeLogDebug("Skipping auto-refresh until API key changes")
+                        return@withLock null
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now < nextAllowedAutoFetchAtMs) {
+                        safeLogDebug("Skipping auto-refresh during cooldown (${(nextAllowedAutoFetchAtMs - now) / 1000}s remaining)")
+                        return@withLock null
+                    }
+
+                    performRefreshLocked(normalizedBase)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     safeLogError("Error checking/updating rates", e)
-                    false
+                    CurrencyFetchResult.NetworkError(e.message)
                 }
             }
         }
     }
 
     /**
-     * Force refresh rates from the API and return whether the refresh succeeded.
+     * Manual refresh from UI (e.g., Insights). Throttled to at most once every 5 minutes when
+     * rates for [baseCurrency] were just fetched, to prevent accidental quota burn.
      */
     suspend fun refreshRates(baseCurrency: String): Boolean {
-        return refreshRatesDetailed(baseCurrency) is CurrencyFetchResult.Success
+        val normalizedBase = baseCurrency.trim().uppercase()
+        return withContext(Dispatchers.IO) {
+            refreshMutex.withLock {
+                val cachedBase = exchangeRateDao.getCachedBaseCurrency()?.trim()?.uppercase()
+                val lastUpdate = exchangeRateDao.getLastUpdateTimestamp()
+                if ((cachedBase == normalizedBase) &&
+                    (lastUpdate != null) &&
+                    ((System.currentTimeMillis() - lastUpdate) < MANUAL_REFRESH_THROTTLE_MS)
+                ) {
+                    safeLogDebug("Manual refresh throttled (rates updated recently)")
+                    return@withLock true
+                }
+                performRefreshLocked(normalizedBase) is CurrencyFetchResult.Success
+            }
+        }
     }
 
     /**
@@ -178,9 +257,11 @@ class CurrencyExchangeRepository internal constructor(
     }
 
     /**
-     * Bypass the 24-hour freshness check after a custom API key change or revert-to-default.
+     * Bypass freshness and cooldown checks after a custom API key change or revert-to-default.
      */
     suspend fun refreshForUpdatedApiKey(mainCurrency: String): CurrencyFetchResult {
+        nextAllowedAutoFetchAtMs = 0L
+        blockedApiKey = null
         return refreshRatesDetailed(mainCurrency)
     }
 
@@ -202,6 +283,8 @@ class CurrencyExchangeRepository internal constructor(
                 try {
                     when (val result = apiService.validateApiKey(apiKey = apiKey, baseCurrency = effectiveBase)) {
                         is CurrencyFetchResult.Success -> {
+                            nextAllowedAutoFetchAtMs = 0L
+                            blockedApiKey = null
                             saveRates(effectiveBase, result.response)
                             result
                         }
@@ -221,20 +304,38 @@ class CurrencyExchangeRepository internal constructor(
         return try {
             safeLogDebug("Starting API call for base currency: $baseCurrency")
             val customKey = customApiKeyProvider()
+            val sanitizedCustomKey = CurrencyApiService.sanitizeApiKey(customKey)
             val result = apiService.fetchLatestRatesResult(baseCurrency, customKey)
 
             when (result) {
                 is CurrencyFetchResult.Success -> {
+                    nextAllowedAutoFetchAtMs = 0L
+                    blockedApiKey = null
                     saveRates(baseCurrency.trim().uppercase(), result.response)
                 }
-                else -> {
-                    safeLogWarn("Rates refresh did not succeed ($result), keeping cached data")
+                is CurrencyFetchResult.RateLimitExceeded -> {
+                    nextAllowedAutoFetchAtMs = System.currentTimeMillis() + RATE_LIMIT_COOLDOWN_MS
+                    safeLogWarn("Rate limit exceeded (429); backing off auto-refresh for 6 hours")
+                }
+                is CurrencyFetchResult.MissingApiKey,
+                is CurrencyFetchResult.InvalidApiKey -> {
+                    blockedApiKey = sanitizedCustomKey
+                    safeLogWarn("API key missing/invalid ($result); pausing auto-refresh until key changes")
+                }
+                is CurrencyFetchResult.NetworkError,
+                is CurrencyFetchResult.HttpError -> {
+                    nextAllowedAutoFetchAtMs = System.currentTimeMillis() + ERROR_COOLDOWN_MS
+                    safeLogWarn("Rates refresh failed transiently ($result); backing off for 15 minutes")
+                }
+                is CurrencyFetchResult.UnsupportedCurrency -> {
+                    safeLogWarn("Unsupported currency ($result), keeping cached data")
                 }
             }
             result
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            nextAllowedAutoFetchAtMs = System.currentTimeMillis() + ERROR_COOLDOWN_MS
             safeLogError("Failed to refresh rates: ${e.message}", e)
             CurrencyFetchResult.NetworkError(e.message)
         }
@@ -257,11 +358,16 @@ class CurrencyExchangeRepository internal constructor(
         safeLogDebug("Saved ${rates.size} exchange rates for base currency $baseCurrency")
     }
 
+    @Volatile
+    var cachedRates: List<ExchangeRate> = emptyList()
+        private set
+
     /**
      * Get all cached exchange rates as a Flow.
      */
     fun getAllRates(): Flow<List<ExchangeRate>> {
         return exchangeRateDao.getAllRates()
+            .onEach { cachedRates = it }
     }
 
     /**

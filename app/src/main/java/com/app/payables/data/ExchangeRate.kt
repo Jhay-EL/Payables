@@ -18,10 +18,10 @@ data class ExchangeRate(
     val lastUpdatedAt: Long,       // Timestamp when fetched from API (milliseconds)
 ) {
     companion object {
-        const val CACHE_DURATION_MS = 24 * 60 * 60 * 1000L // 24 hours in milliseconds
+        const val CACHE_DURATION_MS = 48 * 60 * 60 * 1000L // 48 hours in milliseconds
         
         /**
-         * Check if the exchange rate data is stale (older than 24 hours)
+         * Check if the exchange rate data is stale (older than 48 hours)
          */
         fun isStale(lastUpdatedAt: Long): Boolean {
             return (System.currentTimeMillis() - lastUpdatedAt) > CACHE_DURATION_MS

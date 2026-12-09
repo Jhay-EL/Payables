@@ -204,15 +204,52 @@ class SettingsManager(context: Context) {
         const val KEY_CUSTOM_BRANDFETCH_KEY = "custom_brandfetch_key"
         const val KEY_CUSTOM_FREECURRENCY_KEY = "custom_freecurrency_key"
 
-        // AI Email Scanner Settings (BYOK Gemini)
+        // AI Email Scanner Settings (BYOK Gemini & On-Device Gemini Nano)
+        const val KEY_EMAIL_SCANNER_AI_ENGINE = "email_scanner_ai_engine"
         const val KEY_GEMINI_API_KEY = "gemini_api_key"
         const val KEY_GEMINI_MODEL = "gemini_model"
         const val KEY_EMAIL_ACCOUNTS_JSON = "email_scanner_accounts_json"
         const val KEY_EMAIL_SCAN_WINDOW_MONTHS = "email_scanner_window_months"
 
+        // AI Subscription Advisor cache & External Agent API Settings
+        const val KEY_AI_ADVISOR_CACHE_JSON = "ai_advisor_cache_json"
+        const val KEY_AI_ADVISOR_CACHE_FINGERPRINT = "ai_advisor_cache_fingerprint"
+        const val KEY_EXTERNAL_API_ENABLED = "external_api_enabled"
+        const val KEY_EXTERNAL_API_SHARE_DETAILS = "external_api_share_details"
+        const val KEY_EXTERNAL_API_ALLOW_WRITES = "external_api_allow_writes"
+
+        // AI Summary Notification Settings
+        const val KEY_AI_WEEKLY_SUMMARY_ENABLED = "ai_weekly_summary_enabled"
+        const val KEY_AI_MONTHLY_SUMMARY_ENABLED = "ai_monthly_summary_enabled"
+        const val KEY_LAST_WEEKLY_SUMMARY_KEY = "last_weekly_summary_key"
+        const val KEY_LAST_MONTHLY_SUMMARY_KEY = "last_monthly_summary_key"
+
+        // Due-Date Notification Style & Content Options
+        const val KEY_DUE_NOTIFICATION_STYLE = "due_notification_style"
+        const val KEY_DUE_NOTIFICATION_SHOW_AMOUNT = "due_notification_show_amount"
+        const val KEY_DUE_NOTIFICATION_QUICK_ACTIONS = "due_notification_quick_actions"
+        const val DUE_STYLE_STANDARD = "standard"
+        const val DUE_STYLE_URGENT = "urgent"
+        const val DUE_STYLE_SILENT = "silent"
+
+        const val AI_ENGINE_CLOUD = "cloud"
+        const val AI_ENGINE_ON_DEVICE = "on_device"
         const val DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
         const val GEMINI_MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
+        const val GEMINI_MODEL_38_FLASH = "gemini-3.8-flash"
+        const val GEMINI_MODEL_31_FLASH_LITE = "gemini-3.1-flash-lite"
+        const val GEMINI_MODEL_4_NEON = "gemini-4-neon"
+        const val GEMINI_MODEL_4_CARBON = "gemini-4-carbon"
         const val DEFAULT_EMAIL_SCAN_WINDOW_MONTHS = 6
+
+        val SUPPORTED_GEMINI_MODELS: List<Pair<String, String>> = listOf(
+            DEFAULT_GEMINI_MODEL to "4 Hydrogen",
+            GEMINI_MODEL_FLASH_LITE to "3.5 Flash-Lite",
+            GEMINI_MODEL_38_FLASH to "3.8 Flash",
+            GEMINI_MODEL_31_FLASH_LITE to "3.1 Flash-Lite",
+            GEMINI_MODEL_4_NEON to "4 Neon",
+            GEMINI_MODEL_4_CARBON to "4 Carbon",
+        )
 
         // Widget Settings
         const val KEY_WIDGET_TRANSPARENCY = "widget_transparency"
@@ -238,6 +275,7 @@ class SettingsManager(context: Context) {
         const val KEY_USE_FROSTED_GLASS_CARDS = "use_frosted_glass_cards"
         const val KEY_USE_FROSTED_GLASS_DESIGN = "use_frosted_glass_design"
         const val KEY_FROSTED_GLASS_CARDS_SURFACE = "frosted_glass_cards_surface"
+        const val KEY_FROSTED_GLASS_CARD_ICONS = "frosted_glass_card_icons"
         const val KEY_FROSTED_GLASS_BUTTONS = "frosted_glass_buttons"
         const val KEY_FROSTED_GLASS_MENUS = "frosted_glass_menus"
         const val KEY_FROSTED_GLASS_SHEETS_DIALOGS = "frosted_glass_sheets_dialogs"
@@ -334,12 +372,14 @@ class SettingsManager(context: Context) {
         buttons = prefs.getBoolean(KEY_FROSTED_GLASS_BUTTONS, true),
         menus = prefs.getBoolean(KEY_FROSTED_GLASS_MENUS, true),
         sheetsAndDialogs = prefs.getBoolean(KEY_FROSTED_GLASS_SHEETS_DIALOGS, true),
+        cardIcons = prefs.getBoolean(KEY_FROSTED_GLASS_CARD_ICONS, true),
     )
 
     fun setFrostedGlassConfig(config: FrostedGlassConfig) {
         prefs.edit {
             putBoolean(KEY_USE_FROSTED_GLASS_DESIGN, config.enabled)
             putBoolean(KEY_FROSTED_GLASS_CARDS_SURFACE, config.cards)
+            putBoolean(KEY_FROSTED_GLASS_CARD_ICONS, config.cardIcons)
             putBoolean(KEY_FROSTED_GLASS_BUTTONS, config.buttons)
             putBoolean(KEY_FROSTED_GLASS_MENUS, config.menus)
             putBoolean(KEY_FROSTED_GLASS_SHEETS_DIALOGS, config.sheetsAndDialogs)
@@ -435,6 +475,74 @@ class SettingsManager(context: Context) {
 
     fun getShowOnLockscreen(): Boolean {
         return prefs.getBoolean(KEY_SHOW_ON_LOCKSCREEN, true) // Default to true
+    }
+
+    fun setDueNotificationStyle(style: String) {
+        val normalized = when (style) {
+            DUE_STYLE_URGENT, DUE_STYLE_SILENT -> style
+            else -> DUE_STYLE_STANDARD
+        }
+        prefs.edit { putString(KEY_DUE_NOTIFICATION_STYLE, normalized) }
+    }
+
+    fun getDueNotificationStyle(): String {
+        return when (prefs.getString(KEY_DUE_NOTIFICATION_STYLE, DUE_STYLE_STANDARD)) {
+            DUE_STYLE_URGENT -> DUE_STYLE_URGENT
+            DUE_STYLE_SILENT -> DUE_STYLE_SILENT
+            else -> DUE_STYLE_STANDARD
+        }
+    }
+
+    fun setDueNotificationShowAmount(show: Boolean) {
+        prefs.edit { putBoolean(KEY_DUE_NOTIFICATION_SHOW_AMOUNT, show) }
+    }
+
+    fun isDueNotificationShowAmount(): Boolean {
+        return prefs.getBoolean(KEY_DUE_NOTIFICATION_SHOW_AMOUNT, true)
+    }
+
+    fun setDueNotificationQuickActions(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_DUE_NOTIFICATION_QUICK_ACTIONS, enabled) }
+    }
+
+    fun isDueNotificationQuickActions(): Boolean {
+        return prefs.getBoolean(KEY_DUE_NOTIFICATION_QUICK_ACTIONS, true)
+    }
+
+    fun setAiWeeklySummaryEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_AI_WEEKLY_SUMMARY_ENABLED, enabled) }
+    }
+
+    fun isAiWeeklySummaryEnabled(): Boolean {
+        return prefs.getBoolean(KEY_AI_WEEKLY_SUMMARY_ENABLED, false)
+    }
+
+    fun setAiMonthlySummaryEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_AI_MONTHLY_SUMMARY_ENABLED, enabled) }
+    }
+
+    fun isAiMonthlySummaryEnabled(): Boolean {
+        return prefs.getBoolean(KEY_AI_MONTHLY_SUMMARY_ENABLED, false)
+    }
+
+    fun setLastWeeklySummaryKey(periodKey: String) {
+        prefs.edit { putString(KEY_LAST_WEEKLY_SUMMARY_KEY, periodKey) }
+    }
+
+    fun getLastWeeklySummaryKey(): String? {
+        return prefs.getString(KEY_LAST_WEEKLY_SUMMARY_KEY, null)
+    }
+
+    fun setLastMonthlySummaryKey(periodKey: String) {
+        prefs.edit { putString(KEY_LAST_MONTHLY_SUMMARY_KEY, periodKey) }
+    }
+
+    fun getLastMonthlySummaryKey(): String? {
+        return prefs.getString(KEY_LAST_MONTHLY_SUMMARY_KEY, null)
+    }
+
+    fun isAiEngineConfigured(): Boolean {
+        return isOnDeviceAiEnabled() || hasGeminiApiKey()
     }
 
     private fun notificationCyclePrefs(): SharedPreferences {
@@ -537,7 +645,17 @@ class SettingsManager(context: Context) {
 
     fun hasCustomFreecurrencyKey(): Boolean = getCustomFreecurrencyKey().isNotEmpty()
 
-    // AI Email Scanner Settings (BYOK Gemini, stored in EncryptedSharedPreferences)
+    // AI Email Scanner Settings (BYOK Gemini & On-Device Gemini Nano, stored in EncryptedSharedPreferences)
+    fun setEmailScannerAiEngine(engine: String) {
+        val normalized = if (engine == AI_ENGINE_ON_DEVICE) AI_ENGINE_ON_DEVICE else AI_ENGINE_CLOUD
+        prefs.edit { putString(KEY_EMAIL_SCANNER_AI_ENGINE, normalized) }
+    }
+
+    fun getEmailScannerAiEngine(): String {
+        val stored = prefs.getString(KEY_EMAIL_SCANNER_AI_ENGINE, AI_ENGINE_CLOUD)
+        return if (stored == AI_ENGINE_ON_DEVICE) AI_ENGINE_ON_DEVICE else AI_ENGINE_CLOUD
+    }
+
     fun setGeminiApiKey(key: String) {
         val sanitized = key.replace(Regex("\\s+"), "")
         prefs.edit {
@@ -593,12 +711,68 @@ class SettingsManager(context: Context) {
         return prefs.getInt(KEY_EMAIL_SCAN_WINDOW_MONTHS, DEFAULT_EMAIL_SCAN_WINDOW_MONTHS)
     }
 
+    fun isOnDeviceAiEnabled(): Boolean = getEmailScannerAiEngine() == AI_ENGINE_ON_DEVICE
+
+    fun getActiveAiEngineDisplayName(): String {
+        return if (isOnDeviceAiEnabled()) {
+            "On-Device · Gemini Nano"
+        } else {
+            val model = getGeminiModel()
+            val label = SUPPORTED_GEMINI_MODELS.firstOrNull { it.first == model }?.second ?: model
+            "Cloud · Gemini $label"
+        }
+    }
+
+    // AI Advisor Report Cache
+    fun setAiAdvisorCache(json: String, fingerprint: String) {
+        prefs.edit {
+            putString(KEY_AI_ADVISOR_CACHE_JSON, json)
+            putString(KEY_AI_ADVISOR_CACHE_FINGERPRINT, fingerprint)
+        }
+    }
+
+    fun getAiAdvisorCacheJson(): String = prefs.getString(KEY_AI_ADVISOR_CACHE_JSON, "") ?: ""
+
+    fun getAiAdvisorCacheFingerprint(): String = prefs.getString(KEY_AI_ADVISOR_CACHE_FINGERPRINT, "") ?: ""
+
+    fun clearAiAdvisorCache() {
+        prefs.edit {
+            remove(KEY_AI_ADVISOR_CACHE_JSON)
+            remove(KEY_AI_ADVISOR_CACHE_FINGERPRINT)
+        }
+    }
+
+    // External API & On-Device AI Agent Access Controls (Opt-in, OFF by default)
+    fun setExternalApiEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_EXTERNAL_API_ENABLED, enabled) }
+    }
+
+    fun isExternalApiEnabled(): Boolean = prefs.getBoolean(KEY_EXTERNAL_API_ENABLED, false)
+
+    fun setExternalApiShareDetails(shareDetails: Boolean) {
+        prefs.edit { putBoolean(KEY_EXTERNAL_API_SHARE_DETAILS, shareDetails) }
+    }
+
+    fun isExternalApiShareDetails(): Boolean = prefs.getBoolean(KEY_EXTERNAL_API_SHARE_DETAILS, false)
+
+    fun setExternalApiAllowWrites(allowWrites: Boolean) {
+        prefs.edit { putBoolean(KEY_EXTERNAL_API_ALLOW_WRITES, allowWrites) }
+    }
+
+    fun isExternalApiAllowWrites(): Boolean = prefs.getBoolean(KEY_EXTERNAL_API_ALLOW_WRITES, false)
+
     fun clearEmailScannerData() {
         prefs.edit {
+            remove(KEY_EMAIL_SCANNER_AI_ENGINE)
             remove(KEY_GEMINI_API_KEY)
             remove(KEY_GEMINI_MODEL)
             remove(KEY_EMAIL_ACCOUNTS_JSON)
             remove(KEY_EMAIL_SCAN_WINDOW_MONTHS)
+            remove(KEY_AI_ADVISOR_CACHE_JSON)
+            remove(KEY_AI_ADVISOR_CACHE_FINGERPRINT)
+            remove(KEY_EXTERNAL_API_ENABLED)
+            remove(KEY_EXTERNAL_API_SHARE_DETAILS)
+            remove(KEY_EXTERNAL_API_ALLOW_WRITES)
         }
     }
 }
