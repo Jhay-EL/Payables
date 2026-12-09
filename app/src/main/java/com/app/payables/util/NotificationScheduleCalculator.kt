@@ -48,6 +48,11 @@ object NotificationScheduleCalculator {
         val today = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
         val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
         val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
+        val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
+
+        if (!payable.isRecurring && (paidThroughDate != null) && !billingDate.isAfter(paidThroughDate)) {
+            return ScheduleComputation.Skip("One-time payable already paid")
+        }
 
         var candidateDue = Payable.calculateNextDueDate(
             billingDate = billingDate,
@@ -55,6 +60,9 @@ object NotificationScheduleCalculator {
             isRecurring = payable.isRecurring,
             today = today,
         )
+        while (payable.isRecurring && (paidThroughDate != null) && !candidateDue.isAfter(paidThroughDate)) {
+            candidateDue = Payable.advanceDueDateByCycle(candidateDue, payable.billingCycle)
+        }
 
         if ((endDate != null) && candidateDue.isAfter(endDate)) {
             return ScheduleComputation.Skip("Next due date is past endDate")
@@ -169,12 +177,17 @@ object NotificationScheduleCalculator {
         today: LocalDate = LocalDate.now(),
     ): LocalDate {
         val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
-        return Payable.calculateNextDueDate(
+        val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
+        var dueDate = Payable.calculateNextDueDate(
             billingDate = billingDate,
             cycle = payable.billingCycle,
             isRecurring = payable.isRecurring,
             today = today,
         )
+        while (payable.isRecurring && (paidThroughDate != null) && !dueDate.isAfter(paidThroughDate)) {
+            dueDate = Payable.advanceDueDateByCycle(dueDate, payable.billingCycle)
+        }
+        return dueDate
     }
 
     /**

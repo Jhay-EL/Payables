@@ -42,6 +42,8 @@ fun ViewPayableScreen(
     customPaymentMethodRepository: CustomPaymentMethodRepository? = null,
     onBack: () -> Unit = {},
     onEdit: () -> Unit = {},
+    onMarkAsPaid: () -> Unit = {},
+    onMarkAsUnpaid: () -> Unit = {},
     onPause: () -> Unit = {},
     onUnpause: () -> Unit = {},
     onFinish: () -> Unit = {},
@@ -51,8 +53,10 @@ fun ViewPayableScreen(
     val (spacing, radii, iconSizes, cardDimensions) = LocalAppDimensions.current
     val platformLocale = LocalLocale.current.platformLocale
     
-    // Delete confirmation and top bar overflow menu state
+    // Dialog and top bar overflow menu state
     var showDeleteDialog by remember { mutableStateOf(value = false) }
+    var showMarkAsPaidDialog by remember { mutableStateOf(value = false) }
+    var showMarkAsUnpaidDialog by remember { mutableStateOf(value = false) }
     var showTopBarMenu by remember { mutableStateOf(value = false) }
 
     val customPaymentMethods by customPaymentMethodRepository?.getAllCustomPaymentMethods()
@@ -102,6 +106,24 @@ fun ViewPayableScreen(
                                 onEdit()
                             },
                         )
+                        if (!payable.isPaused && !payable.isFinished) {
+                            AppOverflowMenuItem(
+                                text = "Mark as paid",
+                                onClick = {
+                                    showTopBarMenu = false
+                                    showMarkAsPaidDialog = true
+                                },
+                            )
+                        }
+                        if (Payable.canMarkAsUnpaid(payable.paidThroughMillis, payable.isPaused, payable.isFinished)) {
+                            AppOverflowMenuItem(
+                                text = "Mark as unpaid",
+                                onClick = {
+                                    showTopBarMenu = false
+                                    showMarkAsUnpaidDialog = true
+                                },
+                            )
+                        }
                         if (!payable.isFinished) {
                             AppOverflowMenuItem(
                                 text = if (payable.isPaused) "Unpause" else "Pause",
@@ -536,6 +558,28 @@ fun ViewPayableScreen(
             },
         )
     }
+
+    if (showMarkAsPaidDialog) {
+        MarkAsPaidConfirmationDialog(
+            payable = payable,
+            onDismiss = { showMarkAsPaidDialog = false },
+            onConfirm = {
+                showMarkAsPaidDialog = false
+                onMarkAsPaid()
+            },
+        )
+    }
+
+    if (showMarkAsUnpaidDialog) {
+        MarkAsUnpaidConfirmationDialog(
+            payable = payable,
+            onDismiss = { showMarkAsUnpaidDialog = false },
+            onConfirm = {
+                showMarkAsUnpaidDialog = false
+                onMarkAsUnpaid()
+            },
+        )
+    }
 }
 
 @Composable
@@ -629,12 +673,16 @@ internal fun calculateTotalPaid(
     return try {
         val startDate = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
         val plannedEndDate = parseDisplayDate(payable.endDate)
+        val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
 
         val statusCutoff = when {
             payable.isPaused && (payable.pausedAtMillis != null) ->
                 millisToLocalDate(payable.pausedAtMillis, zoneId)
-            payable.isFinished && (payable.finishedAtMillis != null) ->
-                millisToLocalDate(payable.finishedAtMillis, zoneId)
+            payable.isFinished && (payable.finishedAtMillis != null) -> {
+                val finishedDate = millisToLocalDate(payable.finishedAtMillis, zoneId)
+                if ((paidThroughDate != null) && paidThroughDate.isAfter(finishedDate)) paidThroughDate else finishedDate
+            }
+            (paidThroughDate != null) && paidThroughDate.isAfter(today) -> paidThroughDate
             else -> today
         }
         val cutoffDate = if ((plannedEndDate != null) && plannedEndDate.isBefore(statusCutoff)) {
@@ -732,6 +780,7 @@ internal fun calculatePaymentDates(
     return try {
         val subscriptionStart = parseDisplayDate(payable.billingStartDate) ?: today.minusMonths(6)
         val plannedEndDate = parseDisplayDate(payable.endDate)
+        val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
 
         val eventCutoff = when {
             payable.isPaused && (payable.pausedAtMillis != null) ->
@@ -755,10 +804,11 @@ internal fun calculatePaymentDates(
         }
 
         if (!payable.isRecurring) {
-            if ((eventCutoff != null) && subscriptionStart.isAfter(eventCutoff)) {
+            val isPaid = (paidThroughDate != null) && !subscriptionStart.isAfter(paidThroughDate)
+            if ((eventCutoff != null) && subscriptionStart.isAfter(eventCutoff) && !isPaid) {
                 return emptyList()
             }
-            val isUpcoming = subscriptionStart.isAfter(today)
+            val isUpcoming = !isPaid && subscriptionStart.isAfter(today)
             return listOf(
                 PaymentHistoryItem(
                     date = subscriptionStart.format(viewPayableDateFormatter),
@@ -769,18 +819,24 @@ internal fun calculatePaymentDates(
             )
         }
 
-        val endDate = when {
+        val baseEndDate = when {
             eventCutoff != null ->
                 if ((plannedEndDate != null) && plannedEndDate.isBefore(eventCutoff)) plannedEndDate else eventCutoff
             plannedEndDate != null -> plannedEndDate
             else -> today
+        }
+        val endDate = if ((paidThroughDate != null) && paidThroughDate.isAfter(baseEndDate)) {
+            if ((plannedEndDate != null) && paidThroughDate.isAfter(plannedEndDate)) plannedEndDate else paidThroughDate
+        } else {
+            baseEndDate
         }
 
         val paymentItems = mutableListOf<PaymentHistoryItem>()
         var currentDate = subscriptionStart
 
         while (!currentDate.isAfter(endDate)) {
-            val isUpcoming = currentDate.isAfter(today)
+            val isPaid = (paidThroughDate != null) && !currentDate.isAfter(paidThroughDate)
+            val isUpcoming = !isPaid && currentDate.isAfter(today)
             paymentItems.add(
                 PaymentHistoryItem(
                     date = currentDate.format(viewPayableDateFormatter),
@@ -806,12 +862,14 @@ internal fun formatNextBillingDate(
     return try {
         val billingStartDate = parseDisplayDate(payable.billingStartDate) ?: today
         val endDate = parseDisplayDate(payable.endDate)
+        val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
         val nextBillingDate = Payable.resolveDisplayDueDate(
             billingDate = billingStartDate,
             cycle = payable.billingCycle,
             isRecurring = payable.isRecurring,
             endDate = endDate,
             today = today,
+            paidThroughDate = paidThroughDate,
         )
         nextBillingDate.format(viewPayableDateFormatter)
     } catch (_: Exception) {

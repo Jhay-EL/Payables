@@ -63,17 +63,20 @@ data class Payable(
     val savedConvertedPrice: Double? = null, // Amount converted to main currency
     val brandColors: String? = null, // Brand colors as comma-separated hex values (e.g., "#1da1f2,#ffffff,#14171a")
     val priceHistory: List<PriceHistoryEntry> = emptyList(),
+    val paidThroughMillis: Long? = null, // Cycle due-date millis through which the user has marked this payable as paid
 ) {
     // Convert to UI PayableItemData resolving active-cycle price as of [today]
     fun toPayableItemData(today: LocalDate = LocalDate.now()): PayableItemData {
         val billingDate = LocalDate.ofEpochDay(billingDateMillis / MILLIS_PER_DAY)
         val endDateLocal = endDateMillis?.let { LocalDate.ofEpochDay(it / MILLIS_PER_DAY) }
+        val paidThroughLocal = paidThroughMillis?.let { LocalDate.ofEpochDay(it / MILLIS_PER_DAY) }
         val dueDate = resolveDisplayDueDate(
             billingDate = billingDate,
             cycle = billingCycle,
             isRecurring = isRecurring,
             endDate = endDateLocal,
             today = today,
+            paidThroughDate = paidThroughLocal,
         )
         val endDateFormatted = endDateLocal?.format(dateFormatter)
         val activeLookupDate = if ((endDateLocal != null) && today.isAfter(endDateLocal)) endDateLocal else today
@@ -134,6 +137,7 @@ data class Payable(
             configuredConvertedPrice = savedConvertedPrice,
             configuredMainCurrency = savedMainCurrency,
             configuredExchangeRate = savedExchangeRate,
+            paidThroughMillis = paidThroughMillis,
         )
     }
 
@@ -301,6 +305,7 @@ data class Payable(
             savedConvertedPrice: Double? = null,
             brandColors: String? = null,
             priceHistory: List<PriceHistoryEntry> = emptyList(),
+            paidThroughMillis: Long? = null,
         ): Payable {
             return Payable(
                 id = id,
@@ -330,6 +335,7 @@ data class Payable(
                 savedConvertedPrice = savedConvertedPrice,
                 brandColors = brandColors,
                 priceHistory = normalizePriceHistory(priceHistory),
+                paidThroughMillis = paidThroughMillis,
             )
         }
 
@@ -549,6 +555,14 @@ data class Payable(
             else -> date.plusMonths(1)
         }
 
+        internal fun stepBackDueDateByCycle(date: LocalDate, cycle: String): LocalDate = when (cycle.lowercase()) {
+            "weekly" -> date.minusWeeks(1)
+            "monthly" -> date.minusMonths(1)
+            "quarterly" -> date.minusMonths(3)
+            "yearly" -> date.minusYears(1)
+            else -> date.minusMonths(1)
+        }
+
         // Calculate next due date based on billing cycle
         internal fun calculateNextDueDate(
             billingDate: LocalDate,
@@ -569,8 +583,8 @@ data class Payable(
         }
 
         /**
-         * Resolves the due/billing date for UI display without advancing one-time payables
-         * or advancing recurring payables past [endDate].
+         * Resolves the due/billing date for UI display without advancing one-time payables,
+         * skipping cycles already paid via [paidThroughDate], and without advancing past [endDate].
          */
         internal fun resolveDisplayDueDate(
             billingDate: LocalDate,
@@ -578,12 +592,13 @@ data class Payable(
             isRecurring: Boolean = true,
             endDate: LocalDate? = null,
             today: LocalDate = LocalDate.now(),
+            paidThroughDate: LocalDate? = null,
         ): LocalDate {
             if (!isRecurring) return billingDate
             if ((endDate != null) && !endDate.isAfter(billingDate)) return billingDate
 
             var current = billingDate
-            while (current.isBefore(today)) {
+            while (current.isBefore(today) || ((paidThroughDate != null) && !current.isAfter(paidThroughDate))) {
                 val candidate = advanceDueDateByCycle(current, cycle)
                 if ((endDate != null) && candidate.isAfter(endDate)) {
                     return current
@@ -591,6 +606,156 @@ data class Payable(
                 current = candidate
             }
             return current
+        }
+
+        internal data class MarkPaidSchedule(
+            val markedDueDate: LocalDate,
+            val nextDueDate: LocalDate?,
+        )
+
+        internal data class MarkPaidTransition(
+            val markedDueDate: LocalDate,
+            val nextDueDate: LocalDate?,
+            val updatedPayable: Payable,
+        )
+
+        internal fun previewMarkAsPaid(
+            billingDate: LocalDate,
+            billingCycle: String,
+            isRecurring: Boolean,
+            endDate: LocalDate?,
+            paidThroughDate: LocalDate?,
+            today: LocalDate = LocalDate.now(),
+        ): MarkPaidSchedule {
+            val markedDueDate = resolveDisplayDueDate(
+                billingDate = billingDate,
+                cycle = billingCycle,
+                isRecurring = isRecurring,
+                endDate = endDate,
+                today = today,
+                paidThroughDate = paidThroughDate,
+            )
+            val nextDueDate = if (isRecurring) {
+                val candidate = advanceDueDateByCycle(markedDueDate, billingCycle)
+                if ((endDate != null) && candidate.isAfter(endDate)) null else candidate
+            } else {
+                null
+            }
+            return MarkPaidSchedule(
+                markedDueDate = markedDueDate,
+                nextDueDate = nextDueDate,
+            )
+        }
+
+        internal fun previewMarkAsPaid(
+            item: PayableItemData,
+            today: LocalDate = LocalDate.now(),
+        ): MarkPaidSchedule {
+            val billingDate = if (item.billingDateMillis > 0L) {
+                LocalDate.ofEpochDay(item.billingDateMillis / MILLIS_PER_DAY)
+            } else {
+                runCatching { LocalDate.parse(item.billingStartDate, dateFormatter) }.getOrDefault(today)
+            }
+            val endDate = item.endDateMillis?.let { LocalDate.ofEpochDay(it / MILLIS_PER_DAY) }
+            val paidThroughDate = item.paidThroughMillis?.let { LocalDate.ofEpochDay(it / MILLIS_PER_DAY) }
+            return previewMarkAsPaid(
+                billingDate = billingDate,
+                billingCycle = item.billingCycle,
+                isRecurring = item.isRecurring,
+                endDate = endDate,
+                paidThroughDate = paidThroughDate,
+                today = today,
+            )
+        }
+
+        internal fun markPayableAsPaid(
+            payable: Payable,
+            today: LocalDate = LocalDate.now(),
+            nowMillis: Long = System.currentTimeMillis(),
+        ): MarkPaidTransition {
+            val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / MILLIS_PER_DAY)
+            val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / MILLIS_PER_DAY) }
+            val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / MILLIS_PER_DAY) }
+            val schedule = previewMarkAsPaid(
+                billingDate = billingDate,
+                billingCycle = payable.billingCycle,
+                isRecurring = payable.isRecurring,
+                endDate = endDate,
+                paidThroughDate = paidThroughDate,
+                today = today,
+            )
+            val markedMillis = schedule.markedDueDate.toEpochDay() * MILLIS_PER_DAY
+            val updated = if (schedule.nextDueDate == null) {
+                payable.copy(
+                    paidThroughMillis = markedMillis,
+                    isFinished = true,
+                    finishedAtMillis = nowMillis,
+                )
+            } else {
+                payable.copy(
+                    paidThroughMillis = markedMillis,
+                )
+            }
+            return MarkPaidTransition(
+                markedDueDate = schedule.markedDueDate,
+                nextDueDate = schedule.nextDueDate,
+                updatedPayable = updated,
+            )
+        }
+
+        internal data class MarkUnpaidSchedule(
+            val revertedDueDate: LocalDate,
+            val reactivatesPayable: Boolean,
+        )
+
+        internal fun canMarkAsUnpaid(
+            paidThroughMillis: Long?,
+            isPaused: Boolean,
+            isFinished: Boolean,
+            today: LocalDate = LocalDate.now(),
+        ): Boolean {
+            if (isPaused || (paidThroughMillis == null)) return false
+            if (isFinished) return true
+            val paidThroughDate = LocalDate.ofEpochDay(paidThroughMillis / MILLIS_PER_DAY)
+            return !paidThroughDate.isBefore(today)
+        }
+
+        internal fun previewMarkAsUnpaid(
+            item: PayableItemData,
+            today: LocalDate = LocalDate.now(),
+        ): MarkUnpaidSchedule? {
+            if (!canMarkAsUnpaid(item.paidThroughMillis, item.isPaused, item.isFinished, today)) return null
+            val paidThroughDate = LocalDate.ofEpochDay(item.paidThroughMillis!! / MILLIS_PER_DAY)
+            return MarkUnpaidSchedule(
+                revertedDueDate = paidThroughDate,
+                reactivatesPayable = item.isFinished,
+            )
+        }
+
+        internal fun markPayableAsUnpaid(
+            payable: Payable,
+            today: LocalDate = LocalDate.now(),
+        ): Payable {
+            if (!canMarkAsUnpaid(payable.paidThroughMillis, payable.isPaused, payable.isFinished, today)) {
+                return payable
+            }
+            val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / MILLIS_PER_DAY)
+            val paidThroughDate = LocalDate.ofEpochDay(payable.paidThroughMillis!! / MILLIS_PER_DAY)
+            val newPaidThroughMillis = if (!payable.isRecurring) {
+                null
+            } else {
+                val previousCycle = stepBackDueDateByCycle(paidThroughDate, payable.billingCycle)
+                if (previousCycle.isBefore(today) || previousCycle.isBefore(billingDate)) {
+                    null
+                } else {
+                    previousCycle.toEpochDay() * MILLIS_PER_DAY
+                }
+            }
+            return payable.copy(
+                paidThroughMillis = newPaidThroughMillis,
+                isFinished = false,
+                finishedAtMillis = null,
+            )
         }
 
         /**

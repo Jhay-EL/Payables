@@ -600,6 +600,82 @@ class PayableStateAndDateTest {
         assertEquals(matched, customGuard)
     }
 
+    @Test
+    fun markPayableAsPaid_advancesRecurringCycles_finishesOneTimeAndFinalCycle_andUpdatesTotalsAndHistory() {
+        val today = LocalDate.of(2026, 12, 9)
+        val discord = Payable.create(
+            id = "discord-1",
+            title = "Discord",
+            amount = "3.79",
+            isRecurring = true,
+            billingDate = LocalDate.of(2026, 7, 10),
+            billingCycle = "Monthly",
+            currency = "EUR",
+        )
+
+        val beforeItem = discord.toPayableItemData(today = today)
+        assertEquals("December 10, 2026", formatNextBillingDate(beforeItem, today))
+        assertEquals("€18.95", calculateTotalPaid(beforeItem, today, ZoneOffset.UTC, Locale.US)) // 5 payments: Jul..Nov
+
+        val transition = Payable.markPayableAsPaid(discord, today = today, nowMillis = 123_456L)
+        assertEquals(LocalDate.of(2026, 12, 10), transition.markedDueDate)
+        assertEquals(LocalDate.of(2027, 1, 10), transition.nextDueDate)
+        assertEquals(false, transition.updatedPayable.isFinished)
+
+        val afterItem = transition.updatedPayable.toPayableItemData(today = today)
+        assertEquals("January 10, 2027", formatNextBillingDate(afterItem, today))
+        assertEquals("€22.74", calculateTotalPaid(afterItem, today, ZoneOffset.UTC, Locale.US)) // 6 payments: Jul..Dec
+        val paymentDates = calculatePaymentDates(afterItem, today, ZoneOffset.UTC, Locale.US)
+        assertEquals(6, paymentDates.size)
+        assertEquals("December 10, 2026", paymentDates.first().date)
+        assertEquals("Paid", paymentDates.first().status)
+
+        // Yearly recurring also advances cleanly to next year
+        val yearly = Payable.create(
+            id = "yearly-1",
+            title = "Domain",
+            amount = "20.00",
+            isRecurring = true,
+            billingDate = LocalDate.of(2026, 12, 10),
+            billingCycle = "Yearly",
+        )
+        val yearlyTransition = Payable.markPayableAsPaid(yearly, today = today)
+        assertEquals(LocalDate.of(2027, 12, 10), yearlyTransition.nextDueDate)
+
+        // Final installment at endDate marks as finished
+        val finalInstallment = discord.copy(endDateMillis = LocalDate.of(2026, 12, 10).toEpochDay() * Payable.MILLIS_PER_DAY)
+        val finalTransition = Payable.markPayableAsPaid(finalInstallment, today = today, nowMillis = 555L)
+        assertNull(finalTransition.nextDueDate)
+        assertEquals(true, finalTransition.updatedPayable.isFinished)
+        assertEquals(555L, finalTransition.updatedPayable.finishedAtMillis)
+
+        // One-time bill marks as finished
+        val oneTime = Payable.create(
+            id = "once-1",
+            title = "Ticket",
+            amount = "50.00",
+            isRecurring = false,
+            billingDate = LocalDate.of(2026, 12, 10),
+        )
+        val oneTimeTransition = Payable.markPayableAsPaid(oneTime, today = today, nowMillis = 777L)
+        assertNull(oneTimeTransition.nextDueDate)
+        assertEquals(true, oneTimeTransition.updatedPayable.isFinished)
+        assertEquals("€50.00", calculateTotalPaid(oneTimeTransition.updatedPayable.toPayableItemData(today), today, ZoneOffset.UTC, Locale.US))
+
+        // Reverting recurring paid payable restores December 10, 2026 due date and previous total paid
+        val revertedRecurring = Payable.markPayableAsUnpaid(transition.updatedPayable, today = today)
+        assertNull(revertedRecurring.paidThroughMillis)
+        val revertedItem = revertedRecurring.toPayableItemData(today = today)
+        assertEquals("December 10, 2026", formatNextBillingDate(revertedItem, today))
+        assertEquals("€18.95", calculateTotalPaid(revertedItem, today, ZoneOffset.UTC, Locale.US))
+
+        // Reverting finished one-time payable reactivates it
+        val revertedOneTime = Payable.markPayableAsUnpaid(oneTimeTransition.updatedPayable, today = today)
+        assertEquals(false, revertedOneTime.isFinished)
+        assertNull(revertedOneTime.finishedAtMillis)
+        assertNull(revertedOneTime.paidThroughMillis)
+    }
+
     private fun sampleItem(
         price: String = "10.00",
         billingStartDate: String,

@@ -132,6 +132,55 @@ class PayableRepositoryIntegrityTest {
         assertEquals("12.99", unfinished.priceHistory[1].amount)
     }
 
+    @Test
+    fun markAsPaid_persistsPaidThroughMillis_andFinishesOneTimeWithCategoryCountSync() = runBlocking {
+        val payableDao = FakePayableDao()
+        val categoryDao = FakeCategoryDao()
+        val categoryRepo = CategoryRepository(categoryDao, context = null, payableDao = payableDao)
+        val payableRepo = PayableRepository(payableDao, context = null)
+
+        val cat = Category("c-soft", "Software", Color.Blue.value.toLong(), "Work", count = "0", isDefault = true, sortOrder = 0)
+        categoryDao.insertCategory(cat)
+
+        val today = LocalDate.of(2026, 12, 9)
+        val recurring = Payable.create(
+            id = "p-discord",
+            title = "Discord",
+            amount = "3.79",
+            isRecurring = true,
+            billingDate = LocalDate.of(2026, 7, 10),
+            billingCycle = "Monthly",
+            category = "Software",
+        )
+        val oneTime = Payable.create(
+            id = "p-once",
+            title = "License",
+            amount = "49.00",
+            isRecurring = false,
+            billingDate = LocalDate.of(2026, 12, 10),
+            category = "Software",
+        )
+        payableRepo.insertPayable(recurring, categoryRepo)
+        payableRepo.insertPayable(oneTime, categoryRepo)
+        assertEquals("2", categoryDao.getCategoryById("c-soft")?.count)
+
+        val paidRecurring = payableRepo.markAsPaid("p-discord", categoryRepo, today = today)!!
+        assertEquals(LocalDate.of(2026, 12, 10).toEpochDay() * Payable.MILLIS_PER_DAY, paidRecurring.paidThroughMillis)
+        assertEquals(false, paidRecurring.isFinished)
+        assertEquals("2", categoryDao.getCategoryById("c-soft")?.count)
+
+        val paidOneTime = payableRepo.markAsPaid("p-once", categoryRepo, today = today)!!
+        assertTrue(paidOneTime.isFinished)
+        assertEquals("1", categoryDao.getCategoryById("c-soft")?.count)
+
+        val unpaidRecurring = payableRepo.markAsUnpaid("p-discord", categoryRepo, today = today)!!
+        assertEquals(null, unpaidRecurring.paidThroughMillis)
+
+        val unpaidOneTime = payableRepo.markAsUnpaid("p-once", categoryRepo, today = today)!!
+        assertEquals(false, unpaidOneTime.isFinished)
+        assertEquals("2", categoryDao.getCategoryById("c-soft")?.count)
+    }
+
     private fun samplePayable(
         id: String,
         category: String = "Not set",

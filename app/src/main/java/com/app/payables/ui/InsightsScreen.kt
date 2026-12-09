@@ -342,6 +342,20 @@ fun InsightsScreen(
                         customPaymentMethodRepository = customPaymentMethodRepository,
                         onBack = { selectedPayableId = null },
                         onEdit = { showEditPayable = true },
+                        onMarkAsPaid = {
+                            coroutineScope.launch {
+                                payableRepository.markAsPaid(displayPayable.id, categoryRepository)?.let { updated ->
+                                    lastViewedPayable = updated.toEnrichedPayableItemData(mainCurrency, exchangeRatesByCode)
+                                }
+                            }
+                        },
+                        onMarkAsUnpaid = {
+                            coroutineScope.launch {
+                                payableRepository.markAsUnpaid(displayPayable.id, categoryRepository)?.let { updated ->
+                                    lastViewedPayable = updated.toEnrichedPayableItemData(mainCurrency, exchangeRatesByCode)
+                                }
+                            }
+                        },
                         onPause = {
                             selectedPayableId = null
                             coroutineScope.launch {

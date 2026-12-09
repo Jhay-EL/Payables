@@ -213,7 +213,17 @@ fun AddPayableScreen(
         isRecurring &&
         (amountValueChanged || (selectedCurrency != editingPayable.configuredCurrency))
     val hasPastPayments = !billingDate.isAfter(today)
-    val showPriceChangeOptions = hasPriceOrCurrencyChanged && hasPastPayments
+    val showPriceChangeOptions = (payableRepository != null) && hasPriceOrCurrencyChanged && hasPastPayments
+
+    val preservedPaidThroughDate = remember(editingPayable, billingDate, isRecurring) {
+        val rawPaidMillis = editingPayable?.paidThroughMillis
+        val currentBillingMillis = billingDate.toEpochDay() * Payable.MILLIS_PER_DAY
+        if ((editingPayable != null) && (rawPaidMillis != null) && isRecurring && editingPayable.isRecurring && (currentBillingMillis <= rawPaidMillis)) {
+            LocalDate.ofEpochDay(rawPaidMillis / Payable.MILLIS_PER_DAY)
+        } else {
+            null
+        }
+    }
 
     val priceChangeOptions = remember(
         billingDate,
@@ -222,6 +232,7 @@ fun AddPayableScreen(
         customEffectiveDate,
         today,
         isRecurring,
+        preservedPaidThroughDate,
     ) {
         if (!isRecurring || billingDate.isAfter(today)) {
             emptyList()
@@ -232,6 +243,7 @@ fun AddPayableScreen(
                 isRecurring = true,
                 endDate = endDate,
                 today = today,
+                paidThroughDate = preservedPaidThroughDate,
             )
             val latestCycleDate = Payable.latestCycleDateOnOrBefore(
                 billingDate = billingDate,
@@ -461,6 +473,7 @@ fun AddPayableScreen(
                                 savedConvertedPrice = savedConvertedPrice,
                                 brandColors = brandColorsStr,
                                 priceHistory = updatedPriceHistory,
+                                paidThroughMillis = preservedPaidThroughDate?.toEpochDay()?.times(Payable.MILLIS_PER_DAY),
                             )
                             payableRepository.updatePayable(updatedPayable, categoryRepository)
                         } else {
@@ -528,8 +541,37 @@ fun AddPayableScreen(
                 }
             }
         } else {
-            // If no repository, just call the callback (for preview/testing)
-            onSave(null)
+            // Draft mode (e.g. editing a scanned subscription before importing): return the edited Payable without writing to Room yet
+            val brandColorsStr = if (brandColors.isNotEmpty()) {
+                brandColors.joinToString(",") { color: Color ->
+                    "#%02X%02X%02X".format(
+                        (color.red * 255f).roundToInt().coerceIn(0, 255),
+                        (color.green * 255f).roundToInt().coerceIn(0, 255),
+                        (color.blue * 255f).roundToInt().coerceIn(0, 255),
+                    )
+                }
+            } else null
+            val draftPayable = Payable.create(
+                id = editingPayable?.id ?: java.util.UUID.randomUUID().toString(),
+                title = trimmedTitle,
+                amount = trimmedAmount,
+                description = description.text.trim(),
+                isRecurring = isRecurring,
+                billingDate = billingDate,
+                endDate = effectiveEndDate,
+                billingCycle = selectedCycle,
+                currency = selectedCurrency,
+                category = selectedCategory,
+                paymentMethod = paymentMethod,
+                website = trimmedWebsite,
+                notes = notes.text.trim(),
+                iconName = editingPayable?.iconName ?: "Payment",
+                customIconUri = selectedIcon?.toString(),
+                color = selectedColor,
+                iconColor = tempColor,
+                brandColors = brandColorsStr,
+            )
+            onSave(draftPayable)
         }
     }
 
@@ -591,6 +633,7 @@ fun AddPayableScreen(
                     endDate = endDate,
                     onEndDateChange = { endDate = it },
                     onShowEndDatePicker = { showEndDatePicker = true },
+                    paidThroughDate = preservedPaidThroughDate,
                     selectedCycle = selectedCycle,
                     cycleExpanded = cycleExpanded,
                     onCycleExpandedChange = { cycleExpanded = it },
@@ -696,6 +739,7 @@ fun AddPayableScreen(
                             cycle = selectedCycle,
                             isRecurring = isRecurring,
                             endDate = if (isRecurring) endDate else null,
+                            paidThroughDate = preservedPaidThroughDate,
                         ),
                         previewIcon = selectedIcon,
                         previewIconVector = editingPayable?.icon ?: Icons.Filled.Payment,
@@ -879,6 +923,7 @@ private fun MainAddPayableContent(
     endDate: LocalDate?,
     onEndDateChange: (LocalDate?) -> Unit,
     onShowEndDatePicker: () -> Unit,
+    paidThroughDate: LocalDate? = null,
     selectedCycle: String,
     cycleExpanded: Boolean,
     onCycleExpandedChange: (Boolean) -> Unit,
@@ -981,6 +1026,7 @@ private fun MainAddPayableContent(
                     cycle = selectedCycle,
                     isRecurring = isRecurring,
                     endDate = if (isRecurring) endDate else null,
+                    paidThroughDate = paidThroughDate,
                 ),
                 icon = previewIconVector,
                 backgroundColor = if (screenState == AddPayableScreenState.CustomColor) tempColor else selectedColor,
@@ -1612,12 +1658,14 @@ private fun formatBillingDateBadge(
     cycle: String = "Monthly",
     isRecurring: Boolean = true,
     endDate: LocalDate? = null,
+    paidThroughDate: LocalDate? = null,
 ): String {
     val nextDueDate = Payable.resolveDisplayDueDate(
         billingDate = billingDate,
         cycle = cycle,
         isRecurring = isRecurring,
         endDate = endDate,
+        paidThroughDate = paidThroughDate,
     )
     val formatted = Payable.formatDueDate(nextDueDate)
     return if (formatted == "Overdue") "Overdue" else "Due ${formatted.replaceFirstChar { it.lowercase() }}"

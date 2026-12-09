@@ -306,4 +306,30 @@ class NotificationScheduleCalculatorTest {
         assertEquals(dueDate, resolvedDue)
         assertEquals(2, daysLeft)
     }
+
+    @Test
+    fun markAsPaid_paidThroughDate_skipsPaidCycleReminderAndSchedulesFollowingCycle() {
+        val today = LocalDate.of(2026, 12, 9)
+        val recurring = Payable.create(
+            id = "p-paid-skip",
+            title = "Discord",
+            amount = "3.79",
+            isRecurring = true,
+            billingDate = LocalDate.of(2026, 7, 10),
+            billingCycle = "Monthly",
+        )
+        val marked = Payable.markPayableAsPaid(recurring, today = today).updatedPayable
+        val computation = NotificationScheduleCalculator.computeNextAlarm(
+            payable = marked,
+            reminderPrefDays = 1,
+            hour = 9,
+            minute = 0,
+            nowMillis = millisAt(today, 12, 0),
+            zoneId = zone,
+        )
+        assertTrue(computation is ScheduleComputation.Schedule)
+        val scheduled = computation as ScheduleComputation.Schedule
+        assertEquals(LocalDate.of(2027, 1, 10), scheduled.targetDueDate)
+        assertEquals(LocalDate.of(2027, 1, 9), scheduled.reminderDate)
+    }
 }

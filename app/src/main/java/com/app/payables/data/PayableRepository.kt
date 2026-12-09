@@ -394,6 +394,7 @@ class PayableRepository(
             pausedAtMillis = null,
             billingDateMillis = newBillingDateMillis,
             priceHistory = reconciledHistory,
+            paidThroughMillis = null,
             updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(unpausedPayable)
@@ -449,6 +450,7 @@ class PayableRepository(
             finishedAtMillis = null,
             billingDateMillis = newBillingDateMillis,
             priceHistory = reconciledHistory,
+            paidThroughMillis = null,
             updatedAt = System.currentTimeMillis(),
         )
         payableDao.updatePayable(unfinishedPayable)
@@ -462,6 +464,71 @@ class PayableRepository(
         triggerCloudBackupIfNeeded()
         triggerWidgetUpdate()
         return unfinishedPayable
+    }
+
+    /**
+     * Marks an active payable as paid for its current due cycle, advancing recurring payables
+     * to their next billing date and marking one-time or final-cycle payables as finished.
+     */
+    suspend fun markAsPaid(
+        id: String,
+        categoryRepository: CategoryRepository? = null,
+        today: LocalDate = LocalDate.now(),
+    ): Payable? {
+        val payable = payableDao.getPayableById(id) ?: return null
+        if (payable.isPaused || payable.isFinished) return payable
+
+        val transition = Payable.markPayableAsPaid(
+            payable = payable,
+            today = today,
+            nowMillis = System.currentTimeMillis(),
+        )
+        val persisted = transition.updatedPayable.copy(updatedAt = System.currentTimeMillis())
+        payableDao.updatePayable(persisted)
+
+        alarmScheduler?.cancelAlarm(persisted.id)
+        context?.let { SettingsManager(it).clearNotifiedState(persisted.id) }
+        if (!persisted.isPaused && !persisted.isFinished) {
+            scheduleNotificationForPayable(persisted)
+        } else {
+            syncCategoryCount(persisted.category, categoryRepository)
+        }
+
+        triggerCloudBackupIfNeeded()
+        triggerWidgetUpdate()
+        return persisted
+    }
+
+    /**
+     * Reverts the most recent cycle marked as paid, restoring the previous due date
+     * (and reactivating a finished one-time or final-cycle payable if applicable).
+     */
+    suspend fun markAsUnpaid(
+        id: String,
+        categoryRepository: CategoryRepository? = null,
+        today: LocalDate = LocalDate.now(),
+    ): Payable? {
+        val payable = payableDao.getPayableById(id) ?: return null
+        if (!Payable.canMarkAsUnpaid(payable.paidThroughMillis, payable.isPaused, payable.isFinished, today)) {
+            return payable
+        }
+        val wasFinished = payable.isFinished
+        val persisted = Payable.markPayableAsUnpaid(payable, today = today)
+            .copy(updatedAt = System.currentTimeMillis())
+        payableDao.updatePayable(persisted)
+
+        alarmScheduler?.cancelAlarm(persisted.id)
+        context?.let { SettingsManager(it).clearNotifiedState(persisted.id) }
+        if (!persisted.isPaused && !persisted.isFinished) {
+            scheduleNotificationForPayable(persisted)
+        }
+        if (wasFinished && !persisted.isFinished) {
+            syncCategoryCount(persisted.category, categoryRepository)
+        }
+
+        triggerCloudBackupIfNeeded()
+        triggerWidgetUpdate()
+        return persisted
     }
 
     private suspend fun syncCategoryCount(

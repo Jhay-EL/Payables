@@ -296,12 +296,14 @@ object WidgetUtils {
     ): LocalDate {
         val billingDate = LocalDate.ofEpochDay(payable.billingDateMillis / Payable.MILLIS_PER_DAY)
         val endDate = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
+        val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
         return Payable.resolveDisplayDueDate(
             billingDate = billingDate,
             cycle = payable.billingCycle,
             isRecurring = payable.isRecurring,
             endDate = endDate,
             today = today,
+            paidThroughDate = paidThroughDate,
         )
     }
 

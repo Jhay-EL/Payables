@@ -2,10 +2,13 @@ package com.app.payables.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.Icons
@@ -14,26 +17,42 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
+import com.app.payables.data.Payable
 import com.app.payables.data.PriceHistoryEntry
 import com.app.payables.theme.*
 import com.app.payables.util.CurrencyFormatter
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.hypot
+import kotlin.time.Duration.Companion.milliseconds
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun PayableScreen(
     onBack: () -> Unit = {},
     onNavigateToAddPayable: () -> Unit = {},
     onPayableClick: (PayableItemData) -> Unit = { (_) -> },
+    onMarkAsPaid: ((PayableItemData) -> Unit)? = null,
     payables: List<PayableItemData> = emptyList(),
     screenTitle: String = "All",
     totalAmountLabel: String = "Monthly expenses",
@@ -45,6 +64,7 @@ fun PayableScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showSortSheet by remember { mutableStateOf(value = false) }
     var showFilterSheet by remember { mutableStateOf(value = false) }
+    var pendingMarkAsPaidPayable by remember { mutableStateOf<PayableItemData?>(null) }
 
     // State for sorting
     var sortOption by remember { mutableStateOf(SortOption.DueDate) }
@@ -115,8 +135,34 @@ fun PayableScreen(
     val displayLabel = if (hasActiveInternalFilters) "Filtered Total" else totalAmountLabel
 
     val (spacing) = LocalAppDimensions.current
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
     val scrollBehavior = rememberPinnedTopBarScrollBehavior()
+    var relocatingPayableId by remember { mutableStateOf<String?>(null) }
+    val previousDueDates = remember { mutableStateMapOf<String, Long>() }
+
+    // Detect when a payable advances to its next billing cycle (marked as paid or cycle rollover)
+    // so it floats smoothly over sibling cards while gliding down to its new sorted position.
+    LaunchedEffect(sortedPayables) {
+        var newlyAdvancedId: String? = null
+        sortedPayables.forEach { payable ->
+            val prevDue = previousDueDates[payable.id]
+            if ((prevDue != null) && (payable.nextDueDateMillis > prevDue)) {
+                newlyAdvancedId = payable.id
+            }
+            previousDueDates[payable.id] = payable.nextDueDateMillis
+        }
+        val activeIds = sortedPayables.mapTo(HashSet(), PayableItemData::id)
+        previousDueDates.keys.retainAll(activeIds)
+        newlyAdvancedId?.let { relocatingPayableId = it }
+    }
+
+    LaunchedEffect(relocatingPayableId) {
+        val activeId = relocatingPayableId ?: return@LaunchedEffect
+        delay(850.milliseconds)
+        if (relocatingPayableId == activeId) {
+            relocatingPayableId = null
+        }
+    }
 
     BackHandler(enabled = showSearch) {
         showSearch = false
@@ -172,164 +218,202 @@ fun PayableScreen(
             )
         },
     ) { paddingValues ->
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding())
-                .padding(
-                    start = spacing.md,
-                    end = spacing.md,
-                    top = spacing.md,
-                )
-                .verticalScroll(scrollState),
+                .padding(top = paddingValues.calculateTopPadding()),
+            contentPadding = PaddingValues(
+                start = spacing.md,
+                end = spacing.md,
+                top = spacing.md,
+                bottom = appBarScreenBottomPadding(),
+            ),
         ) {
-            // Search Bar - appears under top bar with enhanced smooth animation
-            AnimatedVisibility(
-                visible = showSearch,
-                enter = AppTransitions.inlinePanelExpandEnter(),
-                exit = AppTransitions.inlinePanelShrinkExit(),
-            ) {
+            item(key = "payable_list_header") {
                 Column {
-                    SearchBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
+                    // Search Bar - appears under top bar with enhanced smooth animation
+                    AnimatedVisibility(
+                        visible = showSearch,
+                        enter = AppTransitions.inlinePanelExpandEnter(),
+                        exit = AppTransitions.inlinePanelShrinkExit(),
                     ) {
-                        showSearch = false
-                        searchQuery = ""
+                        Column {
+                            SearchBar(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                            ) {
+                                showSearch = false
+                                searchQuery = ""
+                            }
+                            Spacer(modifier = Modifier.height(spacing.lg))
+                        }
                     }
+
+                    // Content with Total Payable display
+                    Column {
+                        Text(
+                            text = "Total Payable",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        
+                        Spacer(modifier = Modifier.height(spacing.xs))
+                        
+                        Text(
+                            text = displayAmount,
+                            style = MaterialTheme.typography.heroAmountText,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = displayLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(spacing.lg))
                 }
             }
 
-            // Content with Total Payable display
-            Column {
-                Text(
-                    text = "Total Payable",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                
-                Spacer(modifier = Modifier.height(spacing.xs))
-                
-                Text(
-                    text = displayAmount,
-                    style = MaterialTheme.typography.heroAmountText,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = displayLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(spacing.lg))
-
-            // Payables List - Stacked Card Design
+            // Payables List - Stacked Card Design with fluid placement animation
             if (sortedPayables.isEmpty() && searchQuery.isNotBlank()) {
-                // Empty search results state
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = spacing.xl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spacing.md),
+                item(key = "empty_search_state") {
+                    // Empty search results state
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.xl),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Default.SearchOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        )
-                        Text(
-                            text = "No payables found",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "Try searching with different keywords",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                    }
-                }
-            } else if (sortedPayables.isEmpty() && payables.isEmpty()) {
-                // Empty state when no payables exist
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = spacing.xl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spacing.md),
-                    ) {
-                        Icon(
-                            Icons.Default.Payment,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        )
-                        Text(
-                            text = "No payables yet",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "Add your first payable to get started",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                        Spacer(modifier = Modifier.height(spacing.sm))
-                        AppButton(
-                            onClick = onNavigateToAddPayable,
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier
-                                .padding(top = spacing.sm)
-                                .height(48.dp)
-                                .padding(horizontal = spacing.md),
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.md),
                         ) {
                             Icon(
-                                Icons.Default.Add,
+                                Icons.Default.SearchOff,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
-                            Spacer(modifier = Modifier.width(spacing.sm))
                             Text(
-                                "Add Payable",
-                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                text = "No payables found",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "Try searching with different keywords",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                             )
                         }
                     }
                 }
-            } else {
-                sortedPayables.forEachIndexed { index, payable ->
-                    key(payable.id) {
-                        PayableCard(
-                            title = payable.name,
-                            subtitle = payable.planType,
-                            amountLabel = CurrencyFormatter.formatCurrency(payable.price, payable.currency, platformLocale),
-                            originalCurrency = payable.currency,
-                            originalPrice = payable.price,
-                            convertedAmount = payable.convertedPrice,
-                            convertedCurrency = if (payable.currency != mainCurrency) mainCurrency else null,
-                            badge = payable.dueDate,
-                            icon = payable.icon,
-                            backgroundColor = payable.backgroundColor,
-                            customIconUri = payable.customIconUri,
-                            isFirst = index == 0,
-                            isLast = index == sortedPayables.lastIndex,
-                        ) { onPayableClick(payable) }
+            } else if (sortedPayables.isEmpty() && payables.isEmpty()) {
+                item(key = "empty_payables_state") {
+                    // Empty state when no payables exist
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.xl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.md),
+                        ) {
+                            Icon(
+                                Icons.Default.Payment,
+                                contentDescription = null,
+                                modifier = Modifier.size(64.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
+                            Text(
+                                text = "No payables yet",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "Add your first payable to get started",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            )
+                            Spacer(modifier = Modifier.height(spacing.sm))
+                            AppButton(
+                                onClick = onNavigateToAddPayable,
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier
+                                    .padding(top = spacing.sm)
+                                    .height(48.dp)
+                                    .padding(horizontal = spacing.md),
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(spacing.sm))
+                                Text(
+                                    "Add Payable",
+                                    style = MaterialTheme.typography.labelLargeEmphasized,
+                                )
+                            }
+                        }
                     }
                 }
+            } else {
+                itemsIndexed(
+                    items = sortedPayables,
+                    key = { _, payable -> payable.id },
+                ) { index, payable ->
+                    val isFirst = index == 0
+                    val isLast = index == sortedPayables.lastIndex
+                    val canHoldToMarkPaid = (onMarkAsPaid != null) && !payable.isPaused && !payable.isFinished
+                    val isRelocating = relocatingPayableId == payable.id
+                    val relocationScale by animateFloatAsState(
+                        targetValue = if (isRelocating) 1.025f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        label = "payableRelocationScale",
+                    )
+                    PayableCard(
+                        title = payable.name,
+                        subtitle = payable.planType,
+                        amountLabel = CurrencyFormatter.formatCurrency(payable.price, payable.currency, platformLocale),
+                        originalCurrency = payable.currency,
+                        originalPrice = payable.price,
+                        convertedAmount = payable.convertedPrice,
+                        convertedCurrency = if (payable.currency != mainCurrency) mainCurrency else null,
+                        badge = payable.dueDate,
+                        icon = payable.icon,
+                        backgroundColor = payable.backgroundColor,
+                        customIconUri = payable.customIconUri,
+                        isFirst = isFirst,
+                        isLast = isLast,
+                        modifier = Modifier
+                            .zIndex(if (isRelocating) 2f else 0f)
+                            .animateItem(
+                                fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                placementSpec = spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = 210f,
+                                ),
+                                fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            )
+                            .graphicsLayer {
+                                scaleX = relocationScale
+                                scaleY = relocationScale
+                            },
+                        onLongHoldMarkAsPaid = if (canHoldToMarkPaid) {
+                            { pendingMarkAsPaidPayable = payable }
+                        } else {
+                            null
+                        },
+                    ) { onPayableClick(payable) }
+                }
             }
-
-            // Bottom edge-to-edge clearance
-            Spacer(Modifier.height(appBarScreenBottomPadding()))
         }
     }
     if (showSortSheet) {
@@ -354,6 +438,93 @@ fun PayableScreen(
             paymentMethods = uniquePaymentMethods,
         )
     }
+
+    pendingMarkAsPaidPayable?.let { payableToMark ->
+        MarkAsPaidConfirmationDialog(
+            payable = payableToMark,
+            onDismiss = { pendingMarkAsPaidPayable = null },
+        ) {
+            relocatingPayableId = payableToMark.id
+            pendingMarkAsPaidPayable = null
+            onMarkAsPaid?.invoke(payableToMark)
+        }
+    }
+}
+
+private val markPaidDialogDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
+
+@Composable
+internal fun MarkAsPaidConfirmationDialog(
+    payable: PayableItemData,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val transition = remember(payable) { Payable.previewMarkAsPaid(payable) }
+    val message = if (transition.nextDueDate != null) {
+        val nextDateText = transition.nextDueDate.format(markPaidDialogDateFormatter)
+        "Next due date will be updated to $nextDateText."
+    } else {
+        "This is the final payment and will be marked as finished."
+    }
+
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mark as Paid") },
+        text = { Text(message) },
+        confirmButton = {
+            AppTextButton(
+                onClick = onConfirm,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text("Mark as paid")
+            }
+        },
+        dismissButton = {
+            AppTextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun MarkAsUnpaidConfirmationDialog(
+    payable: PayableItemData,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val preview = remember(payable) { Payable.previewMarkAsUnpaid(payable) } ?: return
+    val revertedDateText = preview.revertedDueDate.format(markPaidDialogDateFormatter)
+    val message = if (preview.reactivatesPayable) {
+        "This will reactivate the payable and restore the due date to $revertedDateText."
+    } else {
+        "Next due date will return to $revertedDateText."
+    }
+
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mark as Unpaid") },
+        text = { Text(message) },
+        confirmButton = {
+            AppTextButton(
+                onClick = onConfirm,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text("Mark as unpaid")
+            }
+        },
+        dismissButton = {
+            AppTextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 private fun paymentMethodOf(payable: PayableItemData): String = payable.paymentMethod
@@ -545,21 +716,37 @@ internal fun PayableCard(
     title: String,
     subtitle: String,
     amountLabel: String,
+    badge: String,
+    backgroundColor: Color,
+    modifier: Modifier = Modifier,
     originalCurrency: String = "",
     originalPrice: String = "",
     convertedAmount: Double? = null,
     convertedCurrency: String? = null,
-    badge: String,
     icon: ImageVector = Icons.Filled.Payment,
-    backgroundColor: Color,
     customIconUri: String? = null,
     isFirst: Boolean = true,
     isLast: Boolean = true,
+    onLongHoldMarkAsPaid: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val (_, _, _, _, _, groupTopCornerRadius, groupBottomCornerRadius, groupInnerCornerRadius) = LocalDashboardTheme.current
     val (spacing, _, iconSizes, cardDimensions) = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
+    val coroutineScope = rememberCoroutineScope()
+    val hapticFeedback = LocalHapticFeedback.current
+    val holdProgress = remember { Animatable(0f) }
+    var isHoldingAmount by remember { mutableStateOf(value = false) }
+    val amountPillScale by animateFloatAsState(
+        targetValue = if (isHoldingAmount) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "amountPillHoldScale",
+    )
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongHoldMarkAsPaid by rememberUpdatedState(onLongHoldMarkAsPaid)
     
     // Calculate text colors based on background brightness
     val (textColor, secondaryTextColor, iconTint) = contrastColorsFor(backgroundColor)
@@ -576,7 +763,7 @@ internal fun PayableCard(
     )
 
     val useFrostedGlass = LocalUseFrostedGlassCards.current
-    val cardModifier = Modifier
+    val cardModifier = modifier
         .fillMaxWidth()
         .padding(bottom = if (isLast) 0.dp else cardDimensions.stackedGap)
         .then(
@@ -605,13 +792,21 @@ internal fun PayableCard(
         CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
     }
     val cardContent: @Composable ColumnScope.() -> Unit = {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(spacing.card),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val p = holdProgress.value
+                        alpha = 1f - (0.45f * p)
+                        val contentScale = 1f - (0.025f * p)
+                        scaleX = contentScale
+                        scaleY = contentScale
+                    }
+                    .padding(spacing.card),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             Row(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(spacing.md),
@@ -683,8 +878,72 @@ internal fun PayableCard(
 
             val platformLocale = LocalLocale.current.platformLocale
 
-            // Amount Label with optional converted amount
+            // Amount Label with optional converted amount (hold to trigger "Mark as paid")
+            val amountHoldModifier = if (onLongHoldMarkAsPaid != null) {
+                Modifier
+                    .graphicsLayer {
+                        scaleX = amountPillScale
+                        scaleY = amountPillScale
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                isHoldingAmount = true
+                                var holdStarted = false
+                                var holdCompleted = false
+                                val holdJob = coroutineScope.launch {
+                                    delay(120.milliseconds)
+                                    holdStarted = true
+                                    holdProgress.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = tween(
+                                            durationMillis = 2500,
+                                            easing = LinearEasing,
+                                        ),
+                                    )
+                                    holdCompleted = true
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                    currentOnLongHoldMarkAsPaid?.invoke()
+                                    holdProgress.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                }
+
+                                val released = try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    isHoldingAmount = false
+                                    if (!holdCompleted) {
+                                        holdJob.cancel()
+                                        if (holdProgress.value > 0f) {
+                                            coroutineScope.launch {
+                                                holdProgress.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                                        stiffness = Spring.StiffnessMedium,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (released && !holdStarted && !holdCompleted) {
+                                    currentOnClick?.invoke()
+                                }
+                            },
+                        )
+                    }
+            } else {
+                Modifier
+            }
             Column(
+                modifier = amountHoldModifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // If conversion available, show main currency in container, otherwise show original
@@ -726,6 +985,115 @@ internal fun PayableCard(
                                 vertical = spacing.sm,
                             ),
                         )
+                    }
+                }
+            }
+        }
+
+            val progress = holdProgress.value
+            if (progress > 0.001f) {
+                val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+                val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
+                val primaryColor = MaterialTheme.colorScheme.primary
+
+                // Fluid radial wave bloom expanding outward from the held amount pill
+                Canvas(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(cardShape),
+                ) {
+                    val origin = Offset(x = size.width * 0.84f, y = size.height * 0.5f)
+                    val maxRadius = hypot(origin.x, size.height) * 1.15f
+                    val currentRadius = (maxRadius * progress).coerceAtLeast(1f)
+
+                    drawRect(color = Color.Black.copy(alpha = 0.18f * progress))
+
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                primaryContainer.copy(alpha = 0.86f * progress),
+                                primaryColor.copy(alpha = 0.52f * progress),
+                                primaryColor.copy(alpha = 0.14f * progress),
+                            ),
+                            center = origin,
+                            radius = currentRadius,
+                        ),
+                        radius = currentRadius,
+                        center = origin,
+                    )
+
+                    val ringAlpha = ((1f - (progress * 0.65f)) * 0.85f).coerceIn(0f, 1f)
+                    drawCircle(
+                        color = onPrimaryContainer.copy(alpha = ringAlpha),
+                        radius = currentRadius,
+                        center = origin,
+                        style = Stroke(width = 2.5.dp.toPx()),
+                    )
+                }
+
+                // Centered "Mark as paid" capsule with live 360° circular progress ring
+                val pillProgress = ((progress - 0.02f) / 0.14f).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier.matchParentSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = primaryContainer.copy(alpha = 0.97f),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = pillProgress
+                            val scale = 0.80f + (0.20f * pillProgress) + (0.04f * progress)
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = (1f - pillProgress) * 28f
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        ) {
+                            Box(
+                                modifier = Modifier.size(22.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val strokeWidth = 2.2.dp.toPx()
+                                    drawArc(
+                                        color = onPrimaryContainer.copy(alpha = 0.24f),
+                                        startAngle = -90f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                                    )
+                                    drawArc(
+                                        color = onPrimaryContainer,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f * progress,
+                                        useCenter = false,
+                                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Mark as paid",
+                                    tint = onPrimaryContainer,
+                                    modifier = Modifier
+                                        .size(13.dp)
+                                        .graphicsLayer {
+                                            val checkScale = 0.72f + (0.36f * progress)
+                                            scaleX = checkScale
+                                            scaleY = checkScale
+                                        },
+                                )
+                            }
+                            Text(
+                                text = "Mark as paid",
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                color = onPrimaryContainer,
+                            )
+                        }
                     }
                 }
             }
@@ -874,6 +1242,7 @@ data class PayableItemData(
     val configuredConvertedPrice: Double? = convertedPrice,
     val configuredMainCurrency: String? = mainCurrency,
     val configuredExchangeRate: Double? = exchangeRate,
+    val paidThroughMillis: Long? = null,
 )
 
 enum class SortOption {

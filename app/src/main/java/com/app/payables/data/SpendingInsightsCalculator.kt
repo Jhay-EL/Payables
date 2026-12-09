@@ -277,14 +277,22 @@ object SpendingInsightsCalculator {
 
         for (payable in allPayables) {
             val startDate = resolveStartDate(payable, today)
+            val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
             val statusCutoff = when {
                 payable.isPaused && (payable.pausedAtMillis != null) ->
                     millisToLocalDate(payable.pausedAtMillis, zoneId)
-                payable.isFinished && (payable.finishedAtMillis != null) ->
-                    millisToLocalDate(payable.finishedAtMillis, zoneId)
-                else -> today
+                payable.isFinished && (payable.finishedAtMillis != null) -> {
+                    val finishedDate = millisToLocalDate(payable.finishedAtMillis, zoneId)
+                    if ((paidThroughDate != null) && paidThroughDate.isAfter(finishedDate)) paidThroughDate else finishedDate
+                }
+                else -> if ((paidThroughDate != null) && paidThroughDate.isAfter(today)) paidThroughDate else today
             }
-            val effectiveCutoff = if (statusCutoff.isAfter(today)) today else statusCutoff
+            val maxAllowed = if (!payable.isPaused && (paidThroughDate != null) && paidThroughDate.isAfter(today)) {
+                paidThroughDate
+            } else {
+                today
+            }
+            val effectiveCutoff = if (statusCutoff.isAfter(maxAllowed)) maxAllowed else statusCutoff
             val plannedEnd = payable.endDateMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
             val cutoffDate = if ((plannedEnd != null) && plannedEnd.isBefore(effectiveCutoff)) plannedEnd else effectiveCutoff
 
