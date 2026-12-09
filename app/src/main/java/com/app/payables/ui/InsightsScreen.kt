@@ -4,6 +4,7 @@ package com.app.payables.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -102,9 +103,14 @@ import com.app.payables.data.RankedCostType
 import com.app.payables.data.RankedPayable
 import com.app.payables.data.SpendingInsightsCalculator
 import com.app.payables.data.SpendingTimeframe
+import com.app.payables.theme.AdaptiveCenteredContainer
+import com.app.payables.theme.AdaptiveTabletopLayout
+import com.app.payables.theme.AdaptiveTwoColumnRow
+import com.app.payables.theme.AdaptiveTwoPaneLayout
 import com.app.payables.theme.AppCollapsingTopBar
 import com.app.payables.theme.AppConnectedButtonGroup
 import com.app.payables.theme.AppHeroTitle
+import com.app.payables.theme.AppHoldMarqueeText
 import com.app.payables.theme.AppIconButton
 import com.app.payables.theme.AppLoadingIndicator
 import com.app.payables.theme.AppOverflowMenu
@@ -114,6 +120,7 @@ import com.app.payables.theme.AppTextButton
 import com.app.payables.theme.AppTheme
 import com.app.payables.theme.AppTopBarScaffold
 import com.app.payables.theme.AppTransitions
+import com.app.payables.theme.LocalAdaptiveLayoutInfo
 import com.app.payables.theme.LocalAppDimensions
 import com.app.payables.theme.LocalDashboardTheme
 import com.app.payables.theme.LocalUseFrostedGlassCards
@@ -175,9 +182,9 @@ fun InsightsScreen(
     val mainCurrency = settingsManager.getDefaultCurrency()
     val coroutineScope = rememberCoroutineScope()
 
-    var spendingTimeframe by remember { mutableStateOf(SpendingTimeframe.Monthly) }
-    var avgCostTimeframe by remember { mutableStateOf(SpendingTimeframe.Monthly) }
-    var breakdownDimension by remember { mutableStateOf(BreakdownDimension.Category) }
+    var spendingTimeframe by rememberSaveable { mutableStateOf(SpendingTimeframe.Monthly) }
+    var avgCostTimeframe by rememberSaveable { mutableStateOf(SpendingTimeframe.Monthly) }
+    var breakdownDimension by rememberSaveable { mutableStateOf(BreakdownDimension.Category) }
     var isRefreshingRates by remember { mutableStateOf(false) }
 
     var selectedPayableId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -267,8 +274,6 @@ fun InsightsScreen(
         val current = selectedPayable
         if (current != null) {
             lastViewedPayable = current
-        } else if (selectedPayableId == null) {
-            lastViewedPayable = null
         }
     }
 
@@ -286,62 +291,70 @@ fun InsightsScreen(
         }
     }
 
-    AnimatedContent(
-        targetState = activeSubScreen,
-        transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
-            isForward = { initial, target -> target.ordinal > initial.ordinal },
-        ),
-        label = "InsightsSubScreenTransition",
-    ) { subScreen ->
-        when (subScreen) {
-            InsightsSubScreen.Overview -> {
-                InsightsScreenContent(
-                    onBack = onBack,
-                    summaryTitle = "Average ${avgCostTimeframe.name} Cost",
-                    avgCost = avgCost,
-                    avgCostTimeframe = avgCostTimeframe,
-                    breakdownMap = breakdownMap,
-                    breakdownDimension = breakdownDimension,
-                    onBreakdownDimensionSelected = { breakdownDimension = it },
-                    categories = categories,
-                    customPaymentMethods = customPaymentMethods,
-                    topFiveMostExpensive = topFiveMostExpensive,
-                    activePayables = activePayables,
-                    historicalSummary = historicalSummary,
-                    recentPriceChanges = recentPriceChanges,
-                    pausedAndExpiring = pausedAndExpiring,
-                    unconvertedCount = unconvertedCount,
-                    isRefreshingRates = isRefreshingRates,
-                    onRefreshRates = {
-                        if (!isRefreshingRates) {
-                            isRefreshingRates = true
-                            coroutineScope.launch {
-                                try {
-                                    currencyExchangeRepository.refreshRates(mainCurrency)
-                                } finally {
-                                    isRefreshingRates = false
-                                }
-                            }
+    val adaptiveInfo = LocalAdaptiveLayoutInfo.current
+    val subScreenSaveableStateHolder = rememberSaveableStateHolder()
+
+    val overviewContent: @Composable (Boolean) -> Unit = { forceSingleColumn ->
+        InsightsScreenContent(
+            onBack = onBack,
+            summaryTitle = "Average ${avgCostTimeframe.name} Cost",
+            avgCost = avgCost,
+            avgCostTimeframe = avgCostTimeframe,
+            breakdownMap = breakdownMap,
+            breakdownDimension = breakdownDimension,
+            onBreakdownDimensionSelected = { breakdownDimension = it },
+            categories = categories,
+            customPaymentMethods = customPaymentMethods,
+            topFiveMostExpensive = topFiveMostExpensive,
+            activePayables = activePayables,
+            historicalSummary = historicalSummary,
+            recentPriceChanges = recentPriceChanges,
+            pausedAndExpiring = pausedAndExpiring,
+            unconvertedCount = unconvertedCount,
+            isRefreshingRates = isRefreshingRates,
+            onRefreshRates = {
+                if (!isRefreshingRates) {
+                    isRefreshingRates = true
+                    coroutineScope.launch {
+                        try {
+                            currencyExchangeRepository.refreshRates(mainCurrency)
+                        } finally {
+                            isRefreshingRates = false
                         }
-                    },
-                    onPayableClick = { payable ->
-                        lastViewedPayable = payable
-                        selectedPayableId = payable.id
-                    },
-                    onTimeframeSelected = { spendingTimeframe = it },
-                    onAvgCostTimeframeSelected = { avgCostTimeframe = it },
-                    spendingTimeframe = spendingTimeframe,
-                    mainCurrency = mainCurrency,
-                )
-            }
+                    }
+                }
+            },
+            onPayableClick = { payable ->
+                lastViewedPayable = payable
+                selectedPayableId = payable.id
+            },
+            onTimeframeSelected = { spendingTimeframe = it },
+            onAvgCostTimeframeSelected = { avgCostTimeframe = it },
+            spendingTimeframe = spendingTimeframe,
+            mainCurrency = mainCurrency,
+            forceSingleColumn = forceSingleColumn,
+        )
+    }
+
+    val detailSubScreenContent: @Composable (InsightsSubScreen) -> Unit = { subScreen ->
+        when (subScreen) {
+            InsightsSubScreen.Overview -> overviewContent(false)
             InsightsSubScreen.ViewPayable -> {
-                val displayPayable = selectedPayable ?: lastViewedPayable?.takeIf { it.id == selectedPayableId }
+                val displayPayable = selectedPayable ?: lastViewedPayable
                 if (displayPayable != null) {
                     ViewPayableScreen(
                         payable = displayPayable,
                         customPaymentMethodRepository = customPaymentMethodRepository,
                         onBack = { selectedPayableId = null },
                         onEdit = { showEditPayable = true },
+                        onDuplicate = {
+                            coroutineScope.launch {
+                                payableRepository.duplicatePayable(displayPayable.id, categoryRepository)?.let { duplicated ->
+                                    lastViewedPayable = duplicated.toEnrichedPayableItemData(mainCurrency, exchangeRatesByCode)
+                                    selectedPayableId = duplicated.id
+                                }
+                            }
+                        },
                         onMarkAsPaid = {
                             coroutineScope.launch {
                                 payableRepository.markAsPaid(displayPayable.id, categoryRepository)?.let { updated ->
@@ -394,7 +407,7 @@ fun InsightsScreen(
                 }
             }
             InsightsSubScreen.EditPayable -> {
-                val editingPayable = selectedPayable ?: lastViewedPayable?.takeIf { it.id == selectedPayableId }
+                val editingPayable = selectedPayable ?: lastViewedPayable
                 AddPayableScreen(
                     onBack = { showEditPayable = false },
                     onSave = { savedPayable ->
@@ -409,6 +422,43 @@ fun InsightsScreen(
                     customPaymentMethodRepository = customPaymentMethodRepository,
                     editingPayable = editingPayable,
                 )
+            }
+        }
+    }
+
+    if (adaptiveInfo.isDualPane && activeSubScreen != InsightsSubScreen.Overview) {
+        AdaptiveTwoPaneLayout(
+            adaptiveInfo = adaptiveInfo,
+            firstPaneWeight = 0.5f,
+            firstPane = { overviewContent(true) },
+            secondPane = {
+                AnimatedContent(
+                    targetState = activeSubScreen,
+                    transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
+                        isForward = { initial, target -> target.ordinal > initial.ordinal },
+                    ),
+                    contentKey = { it },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "InsightsRightPaneTransition",
+                ) { subScreen ->
+                    subScreenSaveableStateHolder.SaveableStateProvider(subScreen) {
+                        detailSubScreenContent(subScreen)
+                    }
+                }
+            },
+        )
+    } else {
+        AnimatedContent(
+            targetState = activeSubScreen,
+            transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
+                isForward = { initial, target -> target.ordinal > initial.ordinal },
+            ),
+            contentKey = { it },
+            modifier = Modifier.fillMaxSize(),
+            label = "InsightsSubScreenTransition",
+        ) { subScreen ->
+            subScreenSaveableStateHolder.SaveableStateProvider(subScreen) {
+                detailSubScreenContent(subScreen)
             }
         }
     }
@@ -438,8 +488,11 @@ fun InsightsScreenContent(
     onAvgCostTimeframeSelected: (SpendingTimeframe) -> Unit,
     spendingTimeframe: SpendingTimeframe,
     mainCurrency: String = "EUR",
+    forceSingleColumn: Boolean = false,
 ) {
     val (spacing) = LocalAppDimensions.current
+    val adaptiveInfo = LocalAdaptiveLayoutInfo.current
+    val useTwoColumnCards = adaptiveInfo.isDualPane && !forceSingleColumn
     val listState = rememberLazyListState()
     val titleTransitionState = rememberTitleTransitionState(lazyListState = listState)
     rememberTitleMagnetEffect(lazyListState = listState)
@@ -457,104 +510,264 @@ fun InsightsScreenContent(
             )
         },
     ) { paddingValues ->
-        LazyColumn(
-            state = listState,
-            flingBehavior = titleFlingBehavior,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding()),
-            contentPadding = PaddingValues(
-                start = spacing.md,
-                end = spacing.md,
-                top = spacing.default,
-                bottom = appBarScreenBottomPadding(),
-            ),
-        ) {
-            item {
-                AppHeroTitle(
-                    text = "Insights",
-                    titleTransitionState = titleTransitionState,
-                )
-            }
-
-            item {
-                SummaryCard(
-                    title = summaryTitle,
-                    amount = avgCost,
-                    mainCurrency = mainCurrency,
-                )
-            }
-
-            item {
-                AppConnectedButtonGroup(
-                    options = SpendingTimeframe.entries,
-                    selectedOption = avgCostTimeframe,
-                    onOptionSelected = onAvgCostTimeframeSelected,
-                    label = { it.name },
-                    showCheckmarkOnSelected = false,
-                    modifier = Modifier.padding(top = spacing.md),
-                )
-            }
-
-            if (unconvertedCount > 0) {
+        if (adaptiveInfo.isTabletop) {
+            AdaptiveTabletopLayout(
+                adaptiveInfo = adaptiveInfo,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding()),
+                topPane = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = spacing.md, vertical = spacing.sm),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        SummaryCard(
+                            title = summaryTitle,
+                            amount = avgCost,
+                            mainCurrency = mainCurrency,
+                        )
+                        AppConnectedButtonGroup(
+                            options = SpendingTimeframe.entries,
+                            selectedOption = avgCostTimeframe,
+                            onOptionSelected = onAvgCostTimeframeSelected,
+                            label = { it.name },
+                            showCheckmarkOnSelected = false,
+                            modifier = Modifier.padding(top = spacing.md),
+                        )
+                    }
+                },
+                bottomPane = {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = spacing.md,
+                            end = spacing.md,
+                            top = spacing.sm,
+                            bottom = appBarScreenBottomPadding(),
+                        ),
+                    ) {
+                        if (unconvertedCount > 0) {
+                            item {
+                                UnconvertedRatesBanner(
+                                    unconvertedCount = unconvertedCount,
+                                    isRefreshingRates = isRefreshingRates,
+                                    onRefreshRates = onRefreshRates,
+                                )
+                            }
+                        }
+                        item {
+                            SpendingBreakdownCard(
+                                breakdownMap = breakdownMap,
+                                breakdownDimension = breakdownDimension,
+                                onBreakdownDimensionSelected = onBreakdownDimensionSelected,
+                                categories = categories,
+                                customPaymentMethods = customPaymentMethods,
+                                activePayables = activePayables.orEmpty(),
+                                onPayableClick = onPayableClick,
+                                onTimeframeSelected = onTimeframeSelected,
+                                spendingTimeframe = spendingTimeframe,
+                                mainCurrency = mainCurrency,
+                            )
+                        }
+                        item {
+                            SpendingForecastCard(
+                                payables = activePayables,
+                                mainCurrency = mainCurrency,
+                            )
+                        }
+                        if (historicalSummary != null) {
+                            item {
+                                SpendingHistoryCard(
+                                    summary = historicalSummary,
+                                    recentPriceChanges = recentPriceChanges,
+                                    mainCurrency = mainCurrency,
+                                    onPayableClick = onPayableClick,
+                                )
+                            }
+                        }
+                        if ((pausedAndExpiring != null) && ((pausedAndExpiring.pausedCount > 0) || pausedAndExpiring.expiringSoon.isNotEmpty())) {
+                            item {
+                                PausedAndExpiringCard(
+                                    summary = pausedAndExpiring,
+                                    mainCurrency = mainCurrency,
+                                    onPayableClick = onPayableClick,
+                                )
+                            }
+                        }
+                        item {
+                            TopFiveCard(
+                                topFivePayables = topFiveMostExpensive,
+                                mainCurrency = mainCurrency,
+                                onPayableClick = onPayableClick,
+                            )
+                        }
+                    }
+                },
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                flingBehavior = titleFlingBehavior,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding()),
+                contentPadding = PaddingValues(
+                    start = spacing.md,
+                    end = spacing.md,
+                    top = spacing.default,
+                    bottom = appBarScreenBottomPadding(),
+                ),
+            ) {
                 item {
-                    UnconvertedRatesBanner(
-                        unconvertedCount = unconvertedCount,
-                        isRefreshingRates = isRefreshingRates,
-                        onRefreshRates = onRefreshRates,
+                    AppHeroTitle(
+                        text = "Insights",
+                        titleTransitionState = titleTransitionState,
                     )
                 }
-            }
 
-            item {
-                SpendingBreakdownCard(
-                    breakdownMap = breakdownMap,
-                    breakdownDimension = breakdownDimension,
-                    onBreakdownDimensionSelected = onBreakdownDimensionSelected,
-                    categories = categories,
-                    customPaymentMethods = customPaymentMethods,
-                    activePayables = activePayables.orEmpty(),
-                    onPayableClick = onPayableClick,
-                    onTimeframeSelected = onTimeframeSelected,
-                    spendingTimeframe = spendingTimeframe,
-                    mainCurrency = mainCurrency,
-                )
-            }
-
-            item {
-                SpendingForecastCard(
-                    payables = activePayables,
-                    mainCurrency = mainCurrency,
-                )
-            }
-
-            if (historicalSummary != null) {
                 item {
-                    SpendingHistoryCard(
-                        summary = historicalSummary,
-                        recentPriceChanges = recentPriceChanges,
-                        mainCurrency = mainCurrency,
-                        onPayableClick = onPayableClick,
-                    )
+                    AdaptiveCenteredContainer(maxWidth = 720.dp) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SummaryCard(
+                                title = summaryTitle,
+                                amount = avgCost,
+                                mainCurrency = mainCurrency,
+                            )
+                            AppConnectedButtonGroup(
+                                options = SpendingTimeframe.entries,
+                                selectedOption = avgCostTimeframe,
+                                onOptionSelected = onAvgCostTimeframeSelected,
+                                label = { it.name },
+                                showCheckmarkOnSelected = false,
+                                modifier = Modifier.padding(top = spacing.md),
+                            )
+                        }
+                    }
                 }
-            }
 
-            if ((pausedAndExpiring != null) && ((pausedAndExpiring.pausedCount > 0) || pausedAndExpiring.expiringSoon.isNotEmpty())) {
-                item {
-                    PausedAndExpiringCard(
-                        summary = pausedAndExpiring,
-                        mainCurrency = mainCurrency,
-                        onPayableClick = onPayableClick,
-                    )
+                if (unconvertedCount > 0) {
+                    item {
+                        UnconvertedRatesBanner(
+                            unconvertedCount = unconvertedCount,
+                            isRefreshingRates = isRefreshingRates,
+                            onRefreshRates = onRefreshRates,
+                        )
+                    }
                 }
-            }
 
-            item {
-                TopFiveCard(
-                    topFivePayables = topFiveMostExpensive,
-                    mainCurrency = mainCurrency,
-                    onPayableClick = onPayableClick,
-                )
+                if (useTwoColumnCards) {
+                    item {
+                        AdaptiveTwoColumnRow(
+                            adaptiveInfo = adaptiveInfo,
+                            first = {
+                                SpendingBreakdownCard(
+                                    breakdownMap = breakdownMap,
+                                    breakdownDimension = breakdownDimension,
+                                    onBreakdownDimensionSelected = onBreakdownDimensionSelected,
+                                    categories = categories,
+                                    customPaymentMethods = customPaymentMethods,
+                                    activePayables = activePayables.orEmpty(),
+                                    onPayableClick = onPayableClick,
+                                    onTimeframeSelected = onTimeframeSelected,
+                                    spendingTimeframe = spendingTimeframe,
+                                    mainCurrency = mainCurrency,
+                                )
+                            },
+                            second = {
+                                SpendingForecastCard(
+                                    payables = activePayables,
+                                    mainCurrency = mainCurrency,
+                                )
+                            },
+                        )
+                    }
+
+                    item {
+                        AdaptiveTwoColumnRow(
+                            adaptiveInfo = adaptiveInfo,
+                            first = {
+                                Column {
+                                    if (historicalSummary != null) {
+                                        SpendingHistoryCard(
+                                            summary = historicalSummary,
+                                            recentPriceChanges = recentPriceChanges,
+                                            mainCurrency = mainCurrency,
+                                            onPayableClick = onPayableClick,
+                                        )
+                                    }
+                                    if ((pausedAndExpiring != null) && ((pausedAndExpiring.pausedCount > 0) || pausedAndExpiring.expiringSoon.isNotEmpty())) {
+                                        PausedAndExpiringCard(
+                                            summary = pausedAndExpiring,
+                                            mainCurrency = mainCurrency,
+                                            onPayableClick = onPayableClick,
+                                        )
+                                    }
+                                }
+                            },
+                            second = {
+                                TopFiveCard(
+                                    topFivePayables = topFiveMostExpensive,
+                                    mainCurrency = mainCurrency,
+                                    onPayableClick = onPayableClick,
+                                )
+                            },
+                        )
+                    }
+                } else {
+                    item {
+                        SpendingBreakdownCard(
+                            breakdownMap = breakdownMap,
+                            breakdownDimension = breakdownDimension,
+                            onBreakdownDimensionSelected = onBreakdownDimensionSelected,
+                            categories = categories,
+                            customPaymentMethods = customPaymentMethods,
+                            activePayables = activePayables.orEmpty(),
+                            onPayableClick = onPayableClick,
+                            onTimeframeSelected = onTimeframeSelected,
+                            spendingTimeframe = spendingTimeframe,
+                            mainCurrency = mainCurrency,
+                        )
+                    }
+
+                    item {
+                        SpendingForecastCard(
+                            payables = activePayables,
+                            mainCurrency = mainCurrency,
+                        )
+                    }
+
+                    if (historicalSummary != null) {
+                        item {
+                            SpendingHistoryCard(
+                                summary = historicalSummary,
+                                recentPriceChanges = recentPriceChanges,
+                                mainCurrency = mainCurrency,
+                                onPayableClick = onPayableClick,
+                            )
+                        }
+                    }
+
+                    if ((pausedAndExpiring != null) && ((pausedAndExpiring.pausedCount > 0) || pausedAndExpiring.expiringSoon.isNotEmpty())) {
+                        item {
+                            PausedAndExpiringCard(
+                                summary = pausedAndExpiring,
+                                mainCurrency = mainCurrency,
+                                onPayableClick = onPayableClick,
+                            )
+                        }
+                    }
+
+                    item {
+                        TopFiveCard(
+                            topFivePayables = topFiveMostExpensive,
+                            mainCurrency = mainCurrency,
+                            onPayableClick = onPayableClick,
+                        )
+                    }
+                }
             }
         }
     }
@@ -871,18 +1084,14 @@ private fun EnhancedTopFiveItem(
 
             val subtitleText = buildTopFiveSubtitle(payable)
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                AppHoldMarqueeText(
                     text = payable.name,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
+                AppHoldMarqueeText(
                     text = subtitleText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 

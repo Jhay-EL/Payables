@@ -100,16 +100,22 @@ fun CustomColorScreen(
             )
         },
     ) { paddingValues ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = spacing.md)
                 .verticalScroll(
                     state = scrollState,
                     flingBehavior = titleFlingBehavior,
                 ),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            AdaptiveCenteredContainer(maxWidth = 680.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.md),
+                ) {
             AppHeroTitle(
                 text = "Custom Color",
                 titleTransitionState = titleTransitionState,
@@ -266,6 +272,8 @@ fun CustomColorScreen(
 
             // Ensure content scrolls cleanly to edge
             Spacer(Modifier.height(appBarScreenBottomPadding()))
+                }
+            }
         }
     }
 }

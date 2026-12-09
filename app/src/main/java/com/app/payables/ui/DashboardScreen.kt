@@ -29,7 +29,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -52,6 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.app.payables.theme.*
 import androidx.activity.compose.BackHandler
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.util.Date
 import java.util.UUID
 import android.content.Context
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -63,8 +68,10 @@ import com.app.payables.PayablesApplication
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.data.SpendingInsightsCalculator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.SettingsManager
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +90,7 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit = {},
     onOpenAddCategory: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
+    onOpenAiAdvisor: () -> Unit = {},
     deepLinkNonce: Int = 0,
 ) {
     // Get repositories from Application
@@ -131,17 +139,45 @@ fun DashboardScreen(
     var hidePausedFinished by remember { mutableStateOf(settingsManager.getDashboardHidePausedFinished()) }
     var hideInsights by remember { mutableStateOf(settingsManager.getDashboardHideInsights()) }
     var hideUpcomingPayments by remember { mutableStateOf(settingsManager.getDashboardHideUpcomingPayments()) }
-    var isEditingCategories by remember { mutableStateOf(value = false) }
-    var editingCategoryIndex by remember { mutableIntStateOf(-1) }
-    var showEditCategoryFullScreen by remember { mutableStateOf(value = false) }
-    var showCustomIconsFullScreen by remember { mutableStateOf(value = false) }
-    var showAddPayableFullScreen by remember { mutableStateOf(value = false) }
-    var showPayablesFullScreen by remember { mutableStateOf(value = false) }
-    var showViewPayableFullScreen by remember { mutableStateOf(value = false) }
+    var isEditingCategories by rememberSaveable { mutableStateOf(value = false) }
+    var editingCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastEditedCategory by remember { mutableStateOf<CategoryData?>(null) }
+    val editScreenStateHolder = rememberSaveableStateHolder()
+    var showEditCategoryFullScreen by rememberSaveable { mutableStateOf(value = false) }
+    var showCustomIconsFullScreen by rememberSaveable { mutableStateOf(value = false) }
+    var showAddPayableFullScreen by rememberSaveable { mutableStateOf(value = false) }
+    var showPayablesFullScreen by rememberSaveable { mutableStateOf(value = false) }
+    var showViewPayableFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var selectedPayableId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingSavedPayables = remember { mutableStateMapOf<String, Payable>() }
     val pendingDeletedPayableIds = remember { mutableStateListOf<String>() }
-    var selectedPayableFilter by remember { mutableStateOf<PayableFilter>(PayableFilter.All) }
+    var selectedPayableFilter: PayableFilter by rememberSaveable(
+        stateSaver = listSaver(
+            save = { filter ->
+                when (filter) {
+                    is PayableFilter.All -> listOf("All")
+                    is PayableFilter.ThisWeek -> listOf("ThisWeek")
+                    is PayableFilter.ThisMonth -> listOf("ThisMonth")
+                    is PayableFilter.Paused -> listOf("Paused")
+                    is PayableFilter.Finished -> listOf("Finished")
+                    is PayableFilter.Category -> listOf("Category", filter.categoryName)
+                }
+            },
+            restore = { saved ->
+                when (saved.firstOrNull()) {
+                    "ThisWeek" -> PayableFilter.ThisWeek
+                    "ThisMonth" -> PayableFilter.ThisMonth
+                    "Paused" -> PayableFilter.Paused
+                    "Finished" -> PayableFilter.Finished
+                    "Category" -> saved.getOrNull(1)?.let { PayableFilter.Category(it) } ?: PayableFilter.All
+                    else -> PayableFilter.All
+                }
+            },
+        ),
+    ) { mutableStateOf(PayableFilter.All) }
+
+    val adaptiveInfo = LocalAdaptiveLayoutInfo.current
+    val isDualPane = adaptiveInfo.isDualPane
     
     // Double-back to exit functionality
     val snackbarHostState = remember { SnackbarHostState() }
@@ -202,7 +238,7 @@ fun DashboardScreen(
     
     // State for delete confirmation dialog
     var showDeleteConfirmDialog by remember { mutableStateOf(value = false) }
-    var categoryToDeleteIndex by remember { mutableIntStateOf(-1) }
+    var categoryToDeleteId by remember { mutableStateOf<String?>(null) }
 
     // Preserve scroll position across navigation
     val lazyListState = rememberSaveable(saver = LazyListState.Saver) {
@@ -210,10 +246,10 @@ fun DashboardScreen(
     }
 
     // Load categories from database
-    val categories by repository.getAllCategories().collectAsState(initial = emptyList())
+    val categories by repository.getAllCategories().collectAsState(initial = repository.cachedCategories)
     
     // Load all payables - SINGLE SOURCE OF TRUTH
-    val allPayablesEntities by payableRepository.getAllPayables().collectAsState(initial = emptyList())
+    val allPayablesEntities by payableRepository.getAllPayables().collectAsState(initial = payableRepository.cachedPayables)
 
     // Evict optimistic in-memory overrides once Room Flow emits the updated/deleted state
     LaunchedEffect(allPayablesEntities) {
@@ -280,13 +316,14 @@ fun DashboardScreen(
         derivedStateOf { allPayablesData.filter(::isActivePayable) }
     }
 
+    @Suppress("UseDestructuring")
     val dashboardInsightsSummary by remember {
         derivedStateOf { SpendingInsightsCalculator.summarizeForDashboard(activePayablesUI) }
     }
     
-    // Derived: Paused Payables
+    // Derived: Paused Payables (strictly mutually exclusive with finished)
     val pausedPayablesUI by remember { 
-        derivedStateOf { allPayablesData.filter(PayableItemData::isPaused) }
+        derivedStateOf { allPayablesData.filter { it.isPaused && !it.isFinished } }
     }
     
     // Derived: Finished Payables
@@ -297,7 +334,7 @@ fun DashboardScreen(
     // Derived: Payables Due This Week
     val payablesDueThisWeek by remember { 
         derivedStateOf {
-            val todayEpoch = java.time.LocalDate.now().toEpochDay()
+            val todayEpoch = LocalDate.now().toEpochDay()
             val endOfWeekEpoch = todayEpoch + 6
             activePayablesUI.filter { payable ->
                 isPayableDueInRange(payable, todayEpoch, endOfWeekEpoch)
@@ -308,7 +345,7 @@ fun DashboardScreen(
     // Derived: Payables Due This Month
     val payablesDueThisMonth by remember { 
         derivedStateOf {
-            val today = java.time.LocalDate.now()
+            val today = LocalDate.now()
             val todayEpoch = today.toEpochDay()
             val endOfMonthEpoch = today.withDayOfMonth(today.lengthOfMonth()).toEpochDay()
             activePayablesUI.filter { payable ->
@@ -351,7 +388,9 @@ fun DashboardScreen(
     }
     
     // Maintain mutable list for live UI reordering without resetting mid-drag on Flow emissions
-    val mutableCategories = remember { mutableStateListOf<CategoryData>() }
+    val mutableCategories = remember {
+        mutableStateListOf<CategoryData>().apply { addAll(categoriesWithCounts) }
+    }
     val reorderableCategoryIds by remember {
         derivedStateOf { mutableCategories.mapTo(HashSet(), CategoryData::id) }
     }
@@ -428,19 +467,18 @@ fun DashboardScreen(
     
     // Clean transition logic - removed complex LaunchedEffect
 
-    // Clean state management with proper sequencing
-    LaunchedEffect(showEditCategoryFullScreen, showCustomIconsFullScreen, showAddPayableFullScreen, showViewPayableFullScreen, showPayablesFullScreen) {
-        // Reset editing index when all screens are closed
-        if (!showCustomIconsFullScreen && !showEditCategoryFullScreen && !showAddPayableFullScreen && !showViewPayableFullScreen && !showPayablesFullScreen) {
-            editingCategoryIndex = -1
-        }
-    }
-
-    // Clear selectedPayableId only after exit transition from ViewPayable/AddPayable completes
-    LaunchedEffect(currentEditScreen) {
+    // Clear transient sub-screen state only after exit transitions complete so exiting screens never flash blank
+    LaunchedEffect(currentEditScreen, showPayablesFullScreen, isDualPane) {
+        delay(350.milliseconds)
         if ((currentEditScreen != EditScreenState.ViewPayable) && (currentEditScreen != EditScreenState.AddPayable)) {
-            delay(350.milliseconds)
             selectedPayableId = null
+        }
+        if ((currentEditScreen != EditScreenState.EditCategory) && (currentEditScreen != EditScreenState.CustomIcons)) {
+            editingCategoryId = null
+            lastEditedCategory = null
+        }
+        if (!isDualPane && !showPayablesFullScreen && (currentEditScreen != EditScreenState.Payables)) {
+            editScreenStateHolder.removeState(EditScreenState.Payables)
         }
     }
 
@@ -455,241 +493,243 @@ fun DashboardScreen(
     )
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    // Complete screen management with smooth page transitions
-    AnimatedContent(
-        targetState = currentEditScreen,
-        transitionSpec = AppTransitions.materialSharedAxisHorizontal(
-            isForward = { initial, target ->
-                routeDepthForEditScreen(target) > routeDepthForEditScreen(initial)
+    fun openFilter(filter: PayableFilter) {
+        selectedPayableFilter = filter
+        showCustomIconsFullScreen = false
+        showEditCategoryFullScreen = false
+        showAddPayableFullScreen = false
+        showViewPayableFullScreen = false
+        showPayablesFullScreen = true
+    }
+
+    val dashboardPaneContent: @Composable (Boolean) -> Unit = { highlightSelection ->
+        val activeFilterForHighlight = if (highlightSelection) selectedPayableFilter else null
+        AppTopBarScaffold(
+            scrollBehavior = topBarScrollBehavior,
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    snackbar = { snackbarData ->
+                        Snackbar(
+                            snackbarData = snackbarData,
+                            containerColor = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                            actionColor = MaterialTheme.colorScheme.inversePrimary,
+                        )
+                    },
+                )
             },
-            clip = false,
-        ),
-        contentKey = { it },
-        modifier = Modifier.fillMaxSize(),
-    ) { screenState ->
-        when (screenState) {
-            EditScreenState.None -> {
-                // Show Dashboard content
-                AppTopBarScaffold(
+            topBar = {
+                DashboardFluidTopBar(
+                    isEditingCategories = isEditingCategories,
+                    titleTransitionState = titleTransitionState,
                     scrollBehavior = topBarScrollBehavior,
-                    snackbarHost = {
-                        SnackbarHost(
-                            hostState = snackbarHostState,
-                            snackbar = { snackbarData ->
-                                Snackbar(
-                                    snackbarData = snackbarData,
-                                    containerColor = MaterialTheme.colorScheme.inverseSurface,
-                                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                                    actionColor = MaterialTheme.colorScheme.inversePrimary,
+                    actions = {
+                        if (isEditingCategories) {
+                            AppTextButton(
+                                onClick = { isEditingCategories = false },
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text("Done")
+                            }
+                        } else if (!isDualPane) {
+                            AppTopBarOverflowMenu(
+                                expanded = showMenu,
+                                onExpandedChange = { showMenu = it },
+                                contentDescription = "More",
+                            ) {
+                                AppOverflowMenuItem(
+                                    text = "Add",
+                                    onClick = {
+                                        showMenu = false
+                                        showAddSheet = true
+                                    },
                                 )
-                            },
-                        )
+                                AppOverflowMenuItem(
+                                    text = "Hide Panel",
+                                    onClick = {
+                                        showMenu = false
+                                        showHideSheet = true
+                                    },
+                                )
+                                AppOverflowMenuItem(
+                                    text = "Settings",
+                                    onClick = {
+                                        showMenu = false
+                                        onOpenSettings()
+                                    },
+                                )
+                            }
+                        }
                     },
-                    topBar = {
-                        DashboardFluidTopBar(
-                            isEditingCategories = isEditingCategories,
+                )
+            },
+        ) { paddingValues ->
+            val bottomClearance = appBarScreenBottomPadding()
+
+            LazyColumn(
+                state = lazyListState, // Preserve scroll position
+                flingBehavior = titleFlingBehavior,
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding()),
+                contentPadding = PaddingValues(
+                    bottom = bottomClearance,
+                ),
+            ) {
+                // Overview Section
+                item(key = "overview_section", contentType = "overview_section") {
+                    DashboardEditFocusSection(dimmed = isEditingCategories) {
+                        OverviewSection(
                             titleTransitionState = titleTransitionState,
-                            scrollBehavior = topBarScrollBehavior,
-                            actions = {
-                                if (isEditingCategories) {
-                                    AppTextButton(
-                                        onClick = { isEditingCategories = false },
-                                        shapes = ButtonDefaults.shapes(),
-                                    ) {
-                                        Text("Done")
-                                    }
-                                } else {
-                                    AppTopBarOverflowMenu(
-                                        expanded = showMenu,
-                                        onExpandedChange = { showMenu = it },
-                                        contentDescription = "More",
-                                    ) {
-                                        AppOverflowMenuItem(
-                                            text = "Add",
-                                            onClick = {
-                                                showMenu = false
-                                                showAddSheet = true
-                                            },
-                                        )
-                                        AppOverflowMenuItem(
-                                            text = "Hide Panel",
-                                            onClick = {
-                                                showMenu = false
-                                                showHideSheet = true
-                                            },
-                                        )
-                                        AppOverflowMenuItem(
-                                            text = "Settings",
-                                            onClick = {
-                                                showMenu = false
-                                                onOpenSettings()
-                                            },
-                                        )
-                                    }
-                                }
+                            onAllClick = { openFilter(PayableFilter.All) },
+                            onThisWeekClick = { openFilter(PayableFilter.ThisWeek) },
+                            onThisMonthClick = { openFilter(PayableFilter.ThisMonth) },
+                            overviewCounts = overviewCounts,
+                            selectedOverviewKey = when (activeFilterForHighlight) {
+                                is PayableFilter.All -> "All"
+                                is PayableFilter.ThisWeek -> "This Week"
+                                is PayableFilter.ThisMonth -> "This Month"
+                                else -> null
                             },
+                            enabled = !isEditingCategories,
                         )
-                    },
-                ) { paddingValues ->
-                    val bottomClearance = appBarScreenBottomPadding()
+                    }
+                }
 
-                    LazyColumn(
-                        state = lazyListState, // Preserve scroll position
-                        flingBehavior = titleFlingBehavior,
-                            modifier = modifier
-                                .fillMaxSize()
-                                .padding(top = paddingValues.calculateTopPadding()),
-                            contentPadding = PaddingValues(
-                                bottom = bottomClearance,
-                            ),
-                        ) {
-                            // Overview Section
-                            item(key = "overview_section", contentType = "overview_section") {
-                                DashboardEditFocusSection(dimmed = isEditingCategories) {
-                                    OverviewSection(
-                                        titleTransitionState = titleTransitionState,
-                                        onAllClick = {
-                                            selectedPayableFilter = PayableFilter.All
-                                            showPayablesFullScreen = true
-                                        },
-                                        onThisWeekClick = {
-                                            selectedPayableFilter = PayableFilter.ThisWeek
-                                            showPayablesFullScreen = true
-                                        },
-                                        onThisMonthClick = {
-                                            selectedPayableFilter = PayableFilter.ThisMonth
-                                            showPayablesFullScreen = true
-                                        },
-                                        overviewCounts = overviewCounts,
-                                        enabled = !isEditingCategories,
-                                    )
-                                }
+                // Upcoming Payments - After overview, before categories
+                if (!hideUpcomingPayments && upcomingPaymentsUI.isNotEmpty()) {
+                    item(key = "upcoming_payments", contentType = "upcoming_payments") {
+                        DashboardEditFocusSection(dimmed = isEditingCategories) {
+                            UpcomingPaymentsCarousel(
+                                upcomingPayments = upcomingPaymentsUI,
+                                mainCurrency = mainCurrency,
+                                enabled = !isEditingCategories,
+                            ) { (payableId) ->
+                                selectedPayableId = payableId
+                                showAddPayableFullScreen = false
+                                showEditCategoryFullScreen = false
+                                showCustomIconsFullScreen = false
+                                showViewPayableFullScreen = true
                             }
+                        }
+                    }
+                }
 
-                            // Upcoming Payments - After overview, before categories
-                            if (!hideUpcomingPayments && upcomingPaymentsUI.isNotEmpty()) {
-                                item(key = "upcoming_payments", contentType = "upcoming_payments") {
-                                    DashboardEditFocusSection(dimmed = isEditingCategories) {
-                                        UpcomingPaymentsCarousel(
-                                            upcomingPayments = upcomingPaymentsUI,
-                                            mainCurrency = mainCurrency,
-                                            enabled = !isEditingCategories,
-                                        ) { (payableId) ->
-                                            selectedPayableId = payableId
-                                            showViewPayableFullScreen = true
-                                        }
-                                    }
-                                }
+                // Categories Section (flattened into LazyColumn for animateItem + hold-and-drag reorder)
+                if (!hideCategories) {
+                    categoriesSection(
+                        categories = mutableCategories,
+                        isEditing = isEditingCategories,
+                        categoriesBeingDeleted = categoriesBeingDeleted,
+                        reorderState = categoryReorderState,
+                        selectedCategoryName = (activeFilterForHighlight as? PayableFilter.Category)?.categoryName,
+                        onEdit = { index ->
+                            if (index in mutableCategories.indices) {
+                                editingCategoryId = mutableCategories[index].id
+                                showEditCategoryFullScreen = true
                             }
-
-                            // Categories Section (flattened into LazyColumn for animateItem + hold-and-drag reorder)
-                            if (!hideCategories) {
-                                categoriesSection(
-                                    categories = mutableCategories,
-                                    isEditing = isEditingCategories,
-                                    categoriesBeingDeleted = categoriesBeingDeleted,
-                                    reorderState = categoryReorderState,
-                                    onEdit = { index ->
-                                        if (index in mutableCategories.indices) {
-                                            editingCategoryIndex = index
-                                            showEditCategoryFullScreen = true
-                                        }
-                                    },
-                                    onDelete = { index ->
-                                        if (index in mutableCategories.indices) {
-                                            categoryToDeleteIndex = index
-                                            showDeleteConfirmDialog = true
-                                        }
-                                    },
-                                    onCategoryClick = { categoryName ->
-                                        selectedPayableFilter = PayableFilter.Category(categoryName)
-                                        showPayablesFullScreen = true
-                                    },
-                                    onEnterEditMode = {
-                                        isEditingCategories = true
-                                    },
-                                ) { fromIdx, toIdx ->
-                                    if (mutableCategories.moveItem(fromIdx, toIdx)) {
-                                        persistCategoryOrder()
-                                    }
-                                }
+                        },
+                        onDelete = { index ->
+                            if (index in mutableCategories.indices) {
+                                categoryToDeleteId = mutableCategories[index].id
+                                showDeleteConfirmDialog = true
                             }
+                        },
+                        onCategoryClick = { categoryName ->
+                            openFilter(PayableFilter.Category(categoryName))
+                        },
+                        onEnterEditMode = {
+                            isEditingCategories = true
+                        },
+                    ) { fromIdx, toIdx ->
+                        if (mutableCategories.moveItem(fromIdx, toIdx)) {
+                            persistCategoryOrder()
+                        }
+                    }
+                }
 
-                            // Insights Preview Card
-                            if (!hideInsights) {
-                                item(key = "insights_preview", contentType = "insights_preview") {
-                                    DashboardEditFocusSection(dimmed = isEditingCategories) {
-                                        InsightsPreviewCard(
-                                            onClick = onOpenInsights,
-                                            monthlyTotal = dashboardInsightsSummary.monthlyTotal,
-                                            mainCurrency = mainCurrency,
-                                            topCategoryName = dashboardInsightsSummary.topCategoryName,
-                                            activeCount = dashboardInsightsSummary.activeRecurringCount,
-                                            enabled = !isEditingCategories,
-                                        )
+                // Insights Preview Card + AI Savings Advisor Card
+                if (!hideInsights) {
+                    item(key = "insights_preview", contentType = "insights_preview") {
+                        DashboardEditFocusSection(dimmed = isEditingCategories) {
+                            InsightsPreviewCard(
+                                onClick = onOpenInsights,
+                                onOpenAiAdvisor = onOpenAiAdvisor,
+                                monthlyTotal = dashboardInsightsSummary.monthlyTotal,
+                                mainCurrency = mainCurrency,
+                                topCategoryName = dashboardInsightsSummary.topCategoryName,
+                                activeCount = dashboardInsightsSummary.activeRecurringCount,
+                                enabled = !isEditingCategories,
+                            )
+                        }
+                    }
+                }
+
+                // Paused/Finished Section
+                if (!hidePausedFinished) {
+                    item(key = "paused_finished", contentType = "paused_finished") {
+                        DashboardEditFocusSection(dimmed = isEditingCategories) {
+                            PausedFinishedSection(
+                                pausedPayables = pausedPayablesUI,
+                                finishedPayables = finishedPayablesUI,
+                                selectedStatusKey = when (activeFilterForHighlight) {
+                                    is PayableFilter.Paused -> "Paused"
+                                    is PayableFilter.Finished -> "Finished"
+                                    else -> null
+                                },
+                                enabled = !isEditingCategories,
+                                onPausedClick = {
+                                    if (pausedPayablesUI.isNotEmpty()) {
+                                        openFilter(PayableFilter.Paused)
                                     }
-                                }
-                            }
-
-
-                            // Paused/Finished Section
-                            if (!hidePausedFinished) {
-                                item(key = "paused_finished", contentType = "paused_finished") {
-                                    DashboardEditFocusSection(dimmed = isEditingCategories) {
-                                        PausedFinishedSection(
-                                            pausedPayables = pausedPayablesUI,
-                                            finishedPayables = finishedPayablesUI,
-                                            enabled = !isEditingCategories,
-                                            onPausedClick = {
-                                                if (pausedPayablesUI.isNotEmpty()) {
-                                                    selectedPayableFilter = PayableFilter.Paused
-                                                    showPayablesFullScreen = true
-                                                }
-                                            },
-                                        ) {
-                                            if (finishedPayablesUI.isNotEmpty()) {
-                                                selectedPayableFilter = PayableFilter.Finished
-                                                showPayablesFullScreen = true
-                                            }
-                                        }
-                                    }
+                                },
+                            ) {
+                                if (finishedPayablesUI.isNotEmpty()) {
+                                    openFilter(PayableFilter.Finished)
                                 }
                             }
                         }
+                    }
                 }
             }
+        }
+    }
+
+    val subScreenContent: @Composable (EditScreenState, Boolean) -> Unit = { screenState, embeddedInRightPane ->
+        when (screenState) {
+            EditScreenState.None -> {
+                dashboardPaneContent(false)
+            }
             EditScreenState.EditCategory -> {
-                if ((editingCategoryIndex in mutableCategories.indices) && mutableCategories.isNotEmpty()) {
-                    val editingCategory = mutableCategories[editingCategoryIndex]
+                val liveCategory = editingCategoryId?.let { id ->
+                    mutableCategories.find { it.id == id }
+                }
+                liveCategory?.let {
+                    lastEditedCategory = it
+                }
+                val editingCategory = liveCategory ?: lastEditedCategory
+                if (editingCategory != null) {
                     AddCategoryScreen(
-                        onBack = { 
-                            showEditCategoryFullScreen = false 
-                            editingCategoryIndex = -1
+                        onBack = {
+                            showEditCategoryFullScreen = false
                         },
                         onSave = { updated ->
-                            coroutineScope.launch {
+                            app.applicationScope.launch {
                                 repository.updateCategory(updated)
-                                if (editingCategory.name != updated.name) {
-                                    payableRepository.renameCategory(editingCategory.name, updated.name)
-                                }
                             }
                             showEditCategoryFullScreen = false
-                            editingCategoryIndex = -1
                         },
                         onOpenCustomIcons = { showCustomIconsFullScreen = true },
                         initialCategory = editingCategory,
                         titleText = "Edit Category",
                     )
                 } else {
-                    // Handle case where categories are still loading or index is invalid
-                    LaunchedEffect(mutableCategories.size) {
-                        // If categories loaded but index is invalid, go back to dashboard
-                        if (mutableCategories.isNotEmpty() && (editingCategoryIndex !in mutableCategories.indices)) {
+                    LaunchedEffect(mutableCategories.size, editingCategoryId) {
+                        if (mutableCategories.isNotEmpty()) {
                             showEditCategoryFullScreen = false
-                            editingCategoryIndex = -1
                         }
                     }
-                    // Show loading or empty state while waiting for data
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -697,7 +737,6 @@ fun DashboardScreen(
                         if (mutableCategories.isEmpty()) {
                             AppLoadingIndicator()
                         } else {
-                            // Invalid index, will trigger LaunchedEffect to go back
                             Box(modifier = Modifier.fillMaxSize())
                         }
                     }
@@ -705,8 +744,7 @@ fun DashboardScreen(
             }
             EditScreenState.CustomIcons -> {
                 CustomIconsScreen(
-                    onBack = { 
-                        // Return to EditCategory
+                    onBack = {
                         showCustomIconsFullScreen = false
                     },
                 )
@@ -733,11 +771,10 @@ fun DashboardScreen(
                     payableRepository = payableRepository,
                     categoryRepository = repository,
                     customPaymentMethodRepository = customPaymentMethodRepository,
-                    editingPayable = selectedPayable, // Pass the selected payable for editing
+                    editingPayable = selectedPayable,
                 )
             }
             EditScreenState.Payables -> {
-                // Choose data source based on filter
                 val sourcePayables = when (selectedPayableFilter) {
                     is PayableFilter.Paused -> pausedPayablesUI
                     is PayableFilter.Finished -> finishedPayablesUI
@@ -745,12 +782,10 @@ fun DashboardScreen(
                     is PayableFilter.ThisMonth -> payablesDueThisMonth
                     else -> activePayablesUI
                 }
-                
-                // Filter payables based on selected filter
+
                 val filteredPayables = remember(sourcePayables, selectedPayableFilter) {
                     when (val currentFilter = selectedPayableFilter) {
                         is PayableFilter.Category -> {
-                            // Filter payables by their actual stored category
                             sourcePayables.filter { payable ->
                                 matchesCategory(payable, currentFilter.categoryName)
                             }
@@ -758,7 +793,7 @@ fun DashboardScreen(
                         else -> sourcePayables
                     }
                 }
-                
+
                 val totalAmountLabel = when (selectedPayableFilter) {
                     is PayableFilter.All -> "Monthly expenses"
                     is PayableFilter.ThisMonth -> "Remaining this month"
@@ -769,7 +804,7 @@ fun DashboardScreen(
                 }
 
                 PayableScreen(
-                    onBack = { 
+                    onBack = {
                         showPayablesFullScreen = false
                     },
                     onNavigateToAddPayable = {
@@ -795,6 +830,24 @@ fun DashboardScreen(
                     screenTitle = selectedPayableFilter.displayTitle,
                     totalAmountLabel = totalAmountLabel,
                     mainCurrency = mainCurrency,
+                    isPausedList = selectedPayableFilter is PayableFilter.Paused,
+                    isFinishedList = selectedPayableFilter is PayableFilter.Finished,
+                    showBackButton = !embeddedInRightPane,
+                    onOpenAddSheet = if (embeddedInRightPane) {
+                        { showAddSheet = true }
+                    } else {
+                        null
+                    },
+                    onOpenHidePanel = if (embeddedInRightPane) {
+                        { showHideSheet = true }
+                    } else {
+                        null
+                    },
+                    onOpenSettings = if (embeddedInRightPane) {
+                        onOpenSettings
+                    } else {
+                        null
+                    },
                 )
             }
             EditScreenState.ViewPayable -> {
@@ -805,12 +858,17 @@ fun DashboardScreen(
                         customPaymentMethodRepository = customPaymentMethodRepository,
                         onBack = {
                             showViewPayableFullScreen = false
-                            showPayablesFullScreen = true
                         },
                         onEdit = {
-                            // Navigate to AddPayableScreen in edit mode
-                            // Keep selectedPayableId so AddPayableScreen receives editingPayable
                             showAddPayableFullScreen = true
+                        },
+                        onDuplicate = {
+                            showViewPayableFullScreen = false
+                            coroutineScope.launch {
+                                payableRepository.duplicatePayable(payable.id, repository)?.let { duplicated ->
+                                    pendingSavedPayables[duplicated.id] = duplicated
+                                }
+                            }
                         },
                         onMarkAsPaid = {
                             coroutineScope.launch {
@@ -862,19 +920,65 @@ fun DashboardScreen(
                         val idToDelete = payable.id
                         pendingDeletedPayableIds.add(idToDelete)
                         pendingSavedPayables.remove(idToDelete)
-                        // Use same transition as onBack: return to Payables screen
                         showViewPayableFullScreen = false
-                        showPayablesFullScreen = true
                         coroutineScope.launch {
                             payableRepository.deletePayable(idToDelete, repository)
                         }
                     }
                 } ?: run {
-                    // Handle case where selectedPayable is null (shouldn't happen)
                     LaunchedEffect(Unit) {
                         showViewPayableFullScreen = false
                     }
                 }
+            }
+        }
+    }
+
+    // Complete screen management: hinge-aware dual-pane when unfolded, single-pane on compact screens
+    if (isDualPane) {
+        val rightPaneState = if (currentEditScreen == EditScreenState.None) {
+            EditScreenState.Payables
+        } else {
+            currentEditScreen
+        }
+        AdaptiveTwoPaneLayout(
+            adaptiveInfo = adaptiveInfo,
+            firstPaneWeight = 0.5f,
+            firstPane = {
+                dashboardPaneContent(true)
+            },
+            secondPane = {
+                AnimatedContent(
+                    targetState = rightPaneState,
+                    transitionSpec = AppTransitions.materialSharedAxisHorizontal(
+                        isForward = { initial, target ->
+                            routeDepthForEditScreen(target) > routeDepthForEditScreen(initial)
+                        },
+                        clip = true,
+                    ),
+                    contentKey = { it },
+                    modifier = Modifier.fillMaxSize(),
+                ) { screenState ->
+                    editScreenStateHolder.SaveableStateProvider(screenState) {
+                        subScreenContent(screenState, true)
+                    }
+                }
+            },
+        )
+    } else {
+        AnimatedContent(
+            targetState = currentEditScreen,
+            transitionSpec = AppTransitions.materialSharedAxisHorizontal(
+                isForward = { initial, target ->
+                    routeDepthForEditScreen(target) > routeDepthForEditScreen(initial)
+                },
+                clip = false,
+            ),
+            contentKey = { it },
+            modifier = Modifier.fillMaxSize(),
+        ) { screenState ->
+            editScreenStateHolder.SaveableStateProvider(screenState) {
+                subScreenContent(screenState, false)
             }
         }
     }
@@ -934,8 +1038,13 @@ fun DashboardScreen(
 
     // Combined back handler: sub-screens first, then edit mode, then double-back exit
     BackHandler(enabled = true) {
+        val hasPoppableSubScreen = when {
+            currentEditScreen == EditScreenState.None -> false
+            isDualPane && currentEditScreen == EditScreenState.Payables -> false
+            else -> true
+        }
         when {
-            currentEditScreen != EditScreenState.None -> {
+            hasPoppableSubScreen -> {
                 android.util.Log.d("DashboardBackHandler", "Handling navigation: $currentEditScreen")
                 when (currentEditScreen) {
                     EditScreenState.CustomIcons -> {
@@ -945,7 +1054,6 @@ fun DashboardScreen(
                     EditScreenState.EditCategory -> {
                         // Return to Dashboard by disabling EditCategory
                         showEditCategoryFullScreen = false
-                        editingCategoryIndex = -1
                     }
                     EditScreenState.AddPayable -> {
                         showAddPayableFullScreen = false
@@ -956,10 +1064,8 @@ fun DashboardScreen(
                         }
                     }
                     EditScreenState.ViewPayable -> {
-                        // Single state change to prevent animation conflicts
+                        // Return to whichever screen opened ViewPayable (Payables or Dashboard)
                         showViewPayableFullScreen = false
-                        // Return to Payables screen when backing out of ViewPayable
-                        showPayablesFullScreen = true
                     }
                     EditScreenState.Payables -> {
                         showPayablesFullScreen = false
@@ -992,14 +1098,19 @@ fun DashboardScreen(
     }
 
     // Delete confirmation dialog
-    if (showDeleteConfirmDialog && (categoryToDeleteIndex in mutableCategories.indices)) {
-        val categoryToDelete = mutableCategories[categoryToDeleteIndex]
+    val categoryToDelete = if (showDeleteConfirmDialog) {
+        @Suppress("UseDestructuring")
+        categoryToDeleteId?.let { id -> mutableCategories.find { it.id == id } }
+    } else {
+        null
+    }
+    if (categoryToDelete != null) {
         val deleteCategoryName = categoryToDelete.name
         val deleteCategoryId = categoryToDelete.id
         
         fun closeDialog() {
             showDeleteConfirmDialog = false
-            categoryToDeleteIndex = -1
+            categoryToDeleteId = null
         }
         
         AppAlertDialog(
@@ -1010,10 +1121,12 @@ fun DashboardScreen(
                 AppTextButton(
                     onClick = {
                         categoriesBeingDeleted.add(deleteCategoryId)
-                        coroutineScope.launch {
+                        app.applicationScope.launch {
                             delay(300.milliseconds)
                             repository.deleteCategory(deleteCategoryId)
-                            categoriesBeingDeleted.remove(deleteCategoryId)
+                            withContext(Dispatchers.Main) {
+                                categoriesBeingDeleted.remove(deleteCategoryId)
+                            }
                         }
                         closeDialog()
                     },
@@ -1119,6 +1232,7 @@ fun OverviewSection(
     onThisWeekClick: () -> Unit = {},
     onThisMonthClick: () -> Unit = {},
     overviewCounts: Map<String, Int> = emptyMap(),
+    selectedOverviewKey: String? = null,
     enabled: Boolean = true,
 ) {
     val (spacing, _, _, _, titleDimensions) = LocalAppDimensions.current
@@ -1155,6 +1269,7 @@ fun OverviewSection(
             icon = Icons.Filled.Dashboard,
             isFirst = true,
             isLast = false,
+            selected = selectedOverviewKey == "All",
             enabled = enabled,
             onClick = onAllClick,
         )
@@ -1166,6 +1281,7 @@ fun OverviewSection(
             icon = Icons.Filled.DateRange,
             isFirst = false,
             isLast = false,
+            selected = selectedOverviewKey == "This Week",
             enabled = enabled,
             onClick = onThisWeekClick,
         )
@@ -1177,6 +1293,7 @@ fun OverviewSection(
             icon = Icons.Filled.CalendarToday,
             isFirst = false,
             isLast = true,
+            selected = selectedOverviewKey == "This Month",
             enabled = enabled,
             onClick = onThisMonthClick,
         )
@@ -1191,6 +1308,7 @@ fun OverviewCard(
     icon: ImageVector,
     isFirst: Boolean,
     isLast: Boolean,
+    selected: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit = {},
 ) {
@@ -1201,6 +1319,7 @@ fun OverviewCard(
         onClick = onClick,
         isFirst = isFirst,
         isLast = isLast,
+        selected = selected,
         enabled = enabled,
         interactionSource = interactionSource,
     ) {
@@ -1472,6 +1591,7 @@ fun LazyListScope.categoriesSection(
     isEditing: Boolean,
     categoriesBeingDeleted: List<String>,
     reorderState: LazyListReorderState? = null,
+    selectedCategoryName: String? = null,
     onEdit: (Int) -> Unit,
     onDelete: (Int) -> Unit,
     onCategoryClick: (String) -> Unit = {},
@@ -1564,17 +1684,19 @@ fun LazyListScope.categoriesSection(
             .fillMaxWidth()
             .padding(horizontal = spacing.md)
             .zIndex(if (isDraggedOrSettling) 1f else 0f)
-            .animateItem(
-                fadeInSpec = null,
-                fadeOutSpec = null,
-                placementSpec = if (isDraggedOrSettling) {
-                    null
-                } else {
-                    spring(
-                        dampingRatio = 0.92f,
-                        stiffness = Spring.StiffnessMedium,
-                        visibilityThreshold = IntOffset.VisibilityThreshold,
+            .then(
+                if (isEditing && !isDraggedOrSettling) {
+                    Modifier.animateItem(
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
+                        placementSpec = spring(
+                            dampingRatio = 0.92f,
+                            stiffness = Spring.StiffnessMedium,
+                            visibilityThreshold = IntOffset.VisibilityThreshold,
+                        ),
                     )
+                } else {
+                    Modifier
                 },
             )
             .graphicsLayer {
@@ -1628,6 +1750,7 @@ fun LazyListScope.categoriesSection(
                     isLast = index == categories.lastIndex,
                     isEditing = isEditing,
                     isDragging = isDragging,
+                    selected = !isEditing && (selectedCategoryName == category.name),
                     onEdit = {
                         val currentIdx = categories.indexOfFirst { (_, _, _, _, id) -> id == category.id }
                         if (currentIdx >= 0) onEdit(currentIdx)
@@ -1651,6 +1774,7 @@ fun CategoryCard(
     isLast: Boolean,
     isEditing: Boolean,
     isDragging: Boolean = false,
+    selected: Boolean = false,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onEnterEditMode: () -> Unit = {},
@@ -1673,6 +1797,7 @@ fun CategoryCard(
         },
         isFirst = isFirst,
         isLast = isLast,
+        selected = selected,
         enabled = !isEditing, // Disable card navigation click in edit mode; hold-and-drag takes over
         isDragging = isDragging,
         // Keep vertical spacing uniform across every category card in edit mode so bottom-slot swaps never twitch height
@@ -1699,12 +1824,10 @@ fun CategoryCard(
             }
 
             // Category Name
-            Text(
+            AppHoldMarqueeText(
                 text = category.name,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 16.dp),
@@ -1792,6 +1915,7 @@ fun CategoryCard(
 fun PausedFinishedSection(
     pausedPayables: List<PayableItemData> = emptyList(),
     finishedPayables: List<PayableItemData> = emptyList(),
+    selectedStatusKey: String? = null,
     enabled: Boolean = true,
     onPausedClick: () -> Unit = {},
     onFinishedClick: () -> Unit = {},
@@ -1814,6 +1938,7 @@ fun PausedFinishedSection(
             color = MaterialTheme.colorScheme.tertiary,
             isFirst = true,
             isLast = false,
+            selected = selectedStatusKey == "Paused",
             enabled = enabled,
             onClick = onPausedClick,
         )
@@ -1827,6 +1952,7 @@ fun PausedFinishedSection(
             color = MaterialTheme.colorScheme.secondary,
             isFirst = false,
             isLast = true,
+            selected = selectedStatusKey == "Finished",
             enabled = enabled,
             onClick = onFinishedClick,
         )
@@ -1842,6 +1968,7 @@ fun StatusCard(
     color: Color,
     isFirst: Boolean,
     isLast: Boolean,
+    selected: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit = {},
 ) {
@@ -1852,6 +1979,7 @@ fun StatusCard(
         onClick = onClick,
         isFirst = isFirst,
         isLast = isLast,
+        selected = selected,
         enabled = enabled,
         interactionSource = interactionSource,
     ) {
@@ -1882,13 +2010,11 @@ fun StatusCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
+                AppHoldMarqueeText(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -1941,12 +2067,12 @@ private fun payableEffectiveAmount(
     mainCurrency: String,
     locale: Locale,
 ): Double {
-    return if (payable.currency == mainCurrency) {
+    return if (payable.currency.trim().equals(mainCurrency.trim(), ignoreCase = true)) {
         // Same currency as main, use original price
         CurrencyFormatter.parseAmount(payable.price, locale) ?: 0.0
     } else {
-        // Different currency, use converted price if available
-        payable.convertedPrice ?: (CurrencyFormatter.parseAmount(payable.price, locale) ?: 0.0)
+        // Exclude unconverted foreign payables from main-currency totals until rates are available
+        payable.convertedPrice ?: 0.0
     }
 }
 
@@ -2067,6 +2193,7 @@ private fun DashboardScreenContent() {
 @Composable
 fun InsightsPreviewCard(
     onClick: () -> Unit,
+    onOpenAiAdvisor: () -> Unit = {},
     monthlyTotal: Double? = null,
     mainCurrency: String = "EUR",
     topCategoryName: String? = null,
@@ -2075,6 +2202,7 @@ fun InsightsPreviewCard(
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
+    val advisorInteractionSource = remember { MutableInteractionSource() }
     val platformLocale = LocalLocale.current.platformLocale
 
     Column(
@@ -2091,7 +2219,7 @@ fun InsightsPreviewCard(
         AppGroupedCard(
             onClick = onClick,
             isFirst = true,
-            isLast = true,
+            isLast = false,
             enabled = enabled,
             interactionSource = interactionSource,
         ) {
@@ -2144,12 +2272,10 @@ fun InsightsPreviewCard(
                         } else {
                             "Tap to view a breakdown of your spending"
                         }
-                        Text(
+                        AppHoldMarqueeText(
                             text = subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2157,6 +2283,63 @@ fun InsightsPreviewCard(
                 Icon(
                     Icons.Default.ChevronRight,
                     contentDescription = "View Insights",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        AppGroupedCard(
+            onClick = onOpenAiAdvisor,
+            isFirst = false,
+            isLast = true,
+            enabled = enabled,
+            interactionSource = advisorInteractionSource,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = spacing.card,
+                        vertical = spacing.lg,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    AppIconBadge(
+                        backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(iconSizes.sm),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "AI Savings Advisor",
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                        )
+                        AppHoldMarqueeText(
+                            text = if (activeCount > 0) {
+                                "Spot overlaps, saving tips & cancellation simulator"
+                            } else {
+                                "Add subscriptions to unlock AI savings insights"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(spacing.sm))
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = "Open AI Savings Advisor",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -2472,10 +2655,10 @@ private fun UpcomingDateBadge(
 ) {
     if (dateMillis == 0L) return
     
-    val date = java.util.Date(dateMillis)
+    val date = Date(dateMillis)
     val platformLocale = LocalLocale.current.platformLocale
-    val dayFormat = java.text.SimpleDateFormat("dd", platformLocale)
-    val monthFormat = java.text.SimpleDateFormat("MMM", platformLocale)
+    val dayFormat = SimpleDateFormat("dd", platformLocale)
+    val monthFormat = SimpleDateFormat("MMM", platformLocale)
     
     // Use shared WCAG relative luminance contrast colors
     val textColor = contrastColorsFor(accentColor).primary

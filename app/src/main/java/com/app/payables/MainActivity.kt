@@ -17,6 +17,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,19 +29,27 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateListOf
+import com.app.payables.theme.AdaptiveTwoPaneLayout
 import com.app.payables.theme.AppAlertDialog
 import com.app.payables.theme.AppBackdropSurface
 import com.app.payables.theme.AppColorPaletteMode
 import com.app.payables.theme.AppGradientPreset
 import com.app.payables.theme.AppTextButton
 import com.app.payables.theme.AppTheme
+import com.app.payables.theme.LocalAdaptiveLayoutInfo
 import com.app.payables.theme.LocalFrostedGlassConfig
+import com.app.payables.theme.LocalSuppressTopBarBackButton
 import com.app.payables.theme.LocalUseFrostedGlassCards
 import com.app.payables.theme.brandPrimary
+import com.app.payables.theme.rememberAdaptiveLayoutInfo
+import com.app.payables.ui.AiAdvisorScreen
 import com.app.payables.ui.DashboardScreen
 import com.app.payables.ui.AddCategoryScreen
 import com.app.payables.ui.SettingsScreen
 import com.app.payables.ui.settings.AboutScreen
+import com.app.payables.ui.settings.AgentApiSettingsScreen
+import com.app.payables.ui.settings.AiEngineSettingsScreen
+import com.app.payables.ui.settings.AppApiSettingsScreen
 import com.app.payables.ui.settings.NotificationScreen
 import com.app.payables.ui.settings.AppearanceScreen
 import com.app.payables.ui.settings.AppThemeChoice
@@ -56,6 +65,7 @@ import com.app.payables.ui.CustomColorScreen
 import com.app.payables.ui.CustomIconsScreen
 import androidx.compose.animation.AnimatedContent
 import com.app.payables.theme.AppTransitions
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
@@ -163,6 +173,8 @@ class MainActivity : ComponentActivity() {
                 AppThemeChoice.System -> isSystemInDarkTheme()
             }
 
+            val adaptiveInfo = rememberAdaptiveLayoutInfo(activity)
+
             AppTheme(
                 darkTheme = useDarkTheme,
                 colorPaletteMode = colorPaletteMode,
@@ -170,6 +182,7 @@ class MainActivity : ComponentActivity() {
                 paletteRefreshKey = paletteRefreshNonce,
             ) {
                 CompositionLocalProvider(
+                    LocalAdaptiveLayoutInfo provides adaptiveInfo,
                     LocalUseFrostedGlassCards provides frostedGlassConfig.cardsEffective,
                     LocalFrostedGlassConfig provides frostedGlassConfig,
                 ) {
@@ -178,7 +191,22 @@ class MainActivity : ComponentActivity() {
                         useGradient = useGradientBackground,
                         gradientPreset = gradientPreset,
                     ) {
-                    val backStack = remember { mutableStateListOf(AppRoute.Dashboard) }
+                    val backStack = rememberSaveable(
+                        saver = listSaver(
+                            save = { list -> list.map(AppRoute::name) },
+                            restore = { saved ->
+                                mutableStateListOf<AppRoute>().apply {
+                                    saved.mapNotNullTo(this) { name ->
+                                        AppRoute.entries.firstOrNull { it.name == name }
+                                    }
+                                    if (isEmpty()) add(AppRoute.Dashboard)
+                                }
+                            },
+                        ),
+                    ) {
+                        mutableStateListOf(AppRoute.Dashboard)
+                    }
+                    var isNavigatingForward by remember { mutableStateOf(true) }
 
                     // Ensure deep links from notifications/widgets return to Dashboard even if user was on another route
                     LaunchedEffect(deepLinkNonce) {
@@ -189,6 +217,7 @@ class MainActivity : ComponentActivity() {
                                 (currentIntent?.getStringExtra("widget_payable_id") != null) ||
                                 (currentIntent?.getBooleanExtra("widget_show_all_payables", false) == true)
                             if (hasDeepLink && (backStack.size > 1)) {
+                                isNavigatingForward = false
                                 backStack.clear()
                                 backStack.add(AppRoute.Dashboard)
                             }
@@ -204,9 +233,67 @@ class MainActivity : ComponentActivity() {
                     var widgetBackgroundColorArgb by rememberSaveable { mutableStateOf<Long?>(null) }
                     var widgetTextColorArgb by rememberSaveable { mutableStateOf<Long?>(null) }
 
-                    fun navigateTo(route: AppRoute) {
-                        if (backStack.last() != route) backStack.add(route)
+                    val currentRoute = backStack.last()
+                    val isInSettingsTwoPane = adaptiveInfo.isDualPane &&
+                        (AppRoute.Settings in backStack) &&
+                        (
+                            currentRoute == AppRoute.Settings ||
+                                currentRoute.isSettingsTopLevel() ||
+                                currentRoute.isSettingsNested()
+                            )
+                    val activeSettingsDetailRoute = if (currentRoute == AppRoute.Settings) {
+                        AppRoute.Notifications
+                    } else {
+                        currentRoute
                     }
+                    val activeSettingsHighlightRoute = backStack.lastOrNull(AppRoute::isSettingsTopLevel)
+                        ?: AppRoute.Notifications
+
+                    fun navigateTo(route: AppRoute) {
+                        if (backStack.last() != route) {
+                            isNavigatingForward = true
+                            backStack.add(route)
+                        }
+                    }
+
+                    fun selectSettingsDestination(route: AppRoute) {
+                        if (route == AppRoute.Widget) {
+                            widgetBackgroundColorArgb = null
+                            widgetTextColorArgb = null
+                            customColorInitialArgb = null
+                            customColorTargetName = null
+                        }
+                        if (isInSettingsTwoPane) {
+                            val settingsIdx = backStack.indexOf(AppRoute.Settings)
+                            if (settingsIdx >= 0) {
+                                isNavigatingForward = true
+                                while (backStack.size > settingsIdx + 1) {
+                                    backStack.removeAt(backStack.lastIndex)
+                                }
+                                backStack.add(route)
+                            } else {
+                                navigateTo(route)
+                            }
+                        } else {
+                            navigateTo(route)
+                        }
+                    }
+
+                    fun exitSettingsGraph() {
+                        val settingsIdx = backStack.indexOf(AppRoute.Settings)
+                        if (settingsIdx > 0) {
+                            isNavigatingForward = false
+                            while (backStack.size > settingsIdx) {
+                                backStack.removeAt(backStack.lastIndex)
+                            }
+                        } else if (backStack.size > 1) {
+                            isNavigatingForward = false
+                            backStack.removeAt(backStack.lastIndex)
+                        } else {
+                            activity.finish()
+                        }
+                    }
+
                     fun back() {
                         if ((backStack.lastOrNull() == AppRoute.CustomColor) &&
                             (customColorTargetName == CustomColorTarget.AppPalette.name)
@@ -215,10 +302,20 @@ class MainActivity : ComponentActivity() {
                             settingsManager.setColorPaletteMode(AppColorPaletteMode.Custom)
                             WidgetUtils.notifyAllWidgetsUpdated(activity)
                         }
-                        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else activity.finish()
+                        if (isInSettingsTwoPane) {
+                            if (currentRoute.isSettingsNested() && backStack.size > 1) {
+                                isNavigatingForward = false
+                                backStack.removeAt(backStack.lastIndex)
+                            } else {
+                                exitSettingsGraph()
+                            }
+                        } else if (backStack.size > 1) {
+                            isNavigatingForward = false
+                            backStack.removeAt(backStack.lastIndex)
+                        } else {
+                            activity.finish()
+                        }
                     }
-
-                    val currentRoute = backStack.last()
 
                     val saveableStateHolder = rememberSaveableStateHolder()
 
@@ -226,50 +323,56 @@ class MainActivity : ComponentActivity() {
                         back()
                     }
 
-                    AnimatedContent(
-                        targetState = currentRoute,
-                        transitionSpec = AppTransitions.materialSharedAxisHorizontal(
-                            isForward = { initial, target -> routeDepth(target) > routeDepth(initial) },
-                        ),
-                        contentKey = { it.ordinal },
-                        modifier = Modifier.fillMaxSize(),
-                    ) { route ->
-                        saveableStateHolder.SaveableStateProvider(route) {
-                            when (route) {
+                    val renderRoute: @Composable (AppRoute) -> Unit = { route ->
+                        when (route) {
                             AppRoute.Dashboard ->
                                 DashboardScreen(
                                     onBack = { back() },
                                     onOpenSettings = { navigateTo(AppRoute.Settings) },
                                     onOpenAddCategory = {
-                                        backStack.add(AppRoute.AddCategory)
+                                        navigateTo(AppRoute.AddCategory)
                                     },
                                     onOpenInsights = { navigateTo(AppRoute.Insights) },
+                                    onOpenAiAdvisor = { navigateTo(AppRoute.AiAdvisor) },
                                     deepLinkNonce = deepLinkNonce,
                                 )
                             AppRoute.Settings ->
                                 SettingsScreen(
                                     onBack = { back() },
-                                    onOpenNotifications = { navigateTo(AppRoute.Notifications) },
-                                    onOpenAppearance = { navigateTo(AppRoute.Appearance) },
-                                    onOpenCurrency = { navigateTo(AppRoute.Currency) },
-                                    onOpenWidget = {
-                                        widgetBackgroundColorArgb = null
-                                        widgetTextColorArgb = null
-                                        customColorInitialArgb = null
-                                        customColorTargetName = null
-                                        navigateTo(AppRoute.Widget)
-                                    },
-                                    onOpenEmailScanner = { navigateTo(AppRoute.EmailScanner) },
-                                    onOpenBackup = { navigateTo(AppRoute.Backup) },
-                                    onOpenRestore = { navigateTo(AppRoute.Restore) },
-                                    onOpenAbout = { navigateTo(AppRoute.About) },
-                                    onOpenEraseData = { navigateTo(AppRoute.EraseData) },
+                                    selectedItemKey = if (isInSettingsTwoPane) activeSettingsHighlightRoute.name else null,
+                                    onOpenNotifications = { selectSettingsDestination(AppRoute.Notifications) },
+                                    onOpenAppearance = { selectSettingsDestination(AppRoute.Appearance) },
+                                    onOpenCurrency = { selectSettingsDestination(AppRoute.Currency) },
+                                    onOpenWidget = { selectSettingsDestination(AppRoute.Widget) },
+                                    onOpenAiEngine = { selectSettingsDestination(AppRoute.AiEngine) },
+                                    onOpenEmailScanner = { selectSettingsDestination(AppRoute.EmailScanner) },
+                                    onOpenAgentApi = { selectSettingsDestination(AppRoute.AgentApi) },
+                                    onOpenAppApi = { selectSettingsDestination(AppRoute.AppApi) },
+                                    onOpenBackup = { selectSettingsDestination(AppRoute.Backup) },
+                                    onOpenRestore = { selectSettingsDestination(AppRoute.Restore) },
+                                    onOpenAbout = { selectSettingsDestination(AppRoute.About) },
+                                )
+                            AppRoute.AiEngine ->
+                                AiEngineSettingsScreen(
+                                    onBack = { back() },
+                                    onOpenEmailScanner = { selectSettingsDestination(AppRoute.EmailScanner) },
+                                    onOpenAiAdvisor = { navigateTo(AppRoute.AiAdvisor) },
+                                    onOpenAppApi = { selectSettingsDestination(AppRoute.AppApi) },
                                 )
                             AppRoute.EmailScanner ->
                                 EmailScannerSettingsScreen(
                                     onBack = { back() },
+                                    onOpenAiEngine = { selectSettingsDestination(AppRoute.AiEngine) },
                                     onOpenConnectAccount = { navigateTo(AppRoute.ConnectEmailAccount) },
                                     onStartScan = { navigateTo(AppRoute.EmailScanReview) },
+                                )
+                            AppRoute.AgentApi ->
+                                AgentApiSettingsScreen(
+                                    onBack = { back() },
+                                )
+                            AppRoute.AppApi ->
+                                AppApiSettingsScreen(
+                                    onBack = { back() },
                                 )
                             AppRoute.ConnectEmailAccount ->
                                 ConnectEmailAccountScreen(
@@ -281,6 +384,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { back() },
                                     onImportComplete = {
                                         // Return to Dashboard after importing so user sees new payables immediately
+                                        isNavigatingForward = false
                                         backStack.clear()
                                         backStack.add(AppRoute.Dashboard)
                                     },
@@ -296,6 +400,7 @@ class MainActivity : ComponentActivity() {
                             AppRoute.About ->
                                 AboutScreen(
                                     onBack = { back() },
+                                    onOpenEraseData = { navigateTo(AppRoute.EraseData) },
                                 )
                             AppRoute.EraseData ->
                                 EraseDataScreen(
@@ -304,6 +409,7 @@ class MainActivity : ComponentActivity() {
                             AppRoute.Notifications ->
                                 NotificationScreen(
                                     onBack = { back() },
+                                    onOpenAiEngine = { selectSettingsDestination(AppRoute.AiEngine) },
                                 )
                             AppRoute.Appearance ->
                                 AppearanceScreen(
@@ -412,6 +518,53 @@ class MainActivity : ComponentActivity() {
                                 InsightsScreen(
                                     onBack = { back() },
                                 )
+                            AppRoute.AiAdvisor ->
+                                AiAdvisorScreen(
+                                    onBack = { back() },
+                                    onOpenAiEngineSettings = { navigateTo(AppRoute.AiEngine) },
+                                )
+                        }
+                    }
+
+                    val rootTargetRoute = if (isInSettingsTwoPane) AppRoute.Settings else currentRoute
+
+                    AnimatedContent(
+                        targetState = rootTargetRoute,
+                        transitionSpec = AppTransitions.materialSharedAxisHorizontal(
+                            isForward = { _, _ -> isNavigatingForward },
+                        ),
+                        contentKey = { it.ordinal },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { route ->
+                        saveableStateHolder.SaveableStateProvider(route) {
+                            if (route == AppRoute.Settings && isInSettingsTwoPane) {
+                                AdaptiveTwoPaneLayout(
+                                    adaptiveInfo = adaptiveInfo,
+                                    firstPaneWeight = 0.5f,
+                                    firstPane = {
+                                        renderRoute(AppRoute.Settings)
+                                    },
+                                    secondPane = {
+                                        AnimatedContent(
+                                            targetState = activeSettingsDetailRoute,
+                                            transitionSpec = AppTransitions.materialSharedAxisHorizontal(
+                                                isForward = { _, _ -> isNavigatingForward },
+                                            ),
+                                            contentKey = { it.ordinal },
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) { detailRoute ->
+                                            saveableStateHolder.SaveableStateProvider(detailRoute) {
+                                                CompositionLocalProvider(
+                                                    LocalSuppressTopBarBackButton provides !detailRoute.isSettingsNested(),
+                                                ) {
+                                                    renderRoute(detailRoute)
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            } else {
+                                renderRoute(route)
                             }
                         }
                     }
@@ -479,6 +632,10 @@ class MainActivity : ComponentActivity() {
         if (WidgetUtils.hasAnyActiveWidgets(this)) {
             WidgetRefreshWorker.syncSchedulingWithActiveWidgets(this)
             WidgetRefreshWorker.enqueueImmediate(this)
+            val app = applicationContext as? PayablesApplication
+            app?.applicationScope?.launch {
+                runCatching { WidgetUtils.updateAllWidgetProviders(app) }
+            }
         }
     }
 
@@ -531,26 +688,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun routeDepth(route: AppRoute): Int = when (route) {
-    AppRoute.Dashboard -> 0
-    AppRoute.Settings -> 1
-    AppRoute.Notifications -> 2
-    AppRoute.Appearance -> 2
-    AppRoute.Currency -> 2
-    AppRoute.Widget -> 2
-    AppRoute.CustomColor -> 3
-    AppRoute.AddCategory -> 3
-    AppRoute.CustomIcons -> 4
-    AppRoute.EmailScanner -> 2
-    AppRoute.ConnectEmailAccount -> 3
-    AppRoute.EmailScanReview -> 3
-    AppRoute.Backup -> 2
-    AppRoute.Restore -> 2
-    AppRoute.About -> 2
-    AppRoute.EraseData -> 2
-    AppRoute.Insights -> 1
+private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Widget, AiEngine, EmailScanner, AgentApi, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor }
+
+private fun AppRoute.isSettingsTopLevel(): Boolean = when (this) {
+    AppRoute.Notifications,
+    AppRoute.Appearance,
+    AppRoute.Currency,
+    AppRoute.Widget,
+    AppRoute.AiEngine,
+    AppRoute.EmailScanner,
+    AppRoute.AgentApi,
+    AppRoute.AppApi,
+    AppRoute.Backup,
+    AppRoute.Restore,
+    AppRoute.About,
+    -> true
+    else -> false
 }
 
-private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Widget, EmailScanner, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights }
+private fun AppRoute.isSettingsNested(): Boolean = when (this) {
+    AppRoute.CustomColor,
+    AppRoute.ConnectEmailAccount,
+    AppRoute.EmailScanReview,
+    AppRoute.EraseData,
+    -> true
+    else -> false
+}
 
 private enum class CustomColorTarget { Background, Text, AppPalette }

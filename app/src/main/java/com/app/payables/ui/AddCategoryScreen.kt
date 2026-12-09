@@ -2,8 +2,7 @@
 
 package com.app.payables.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,10 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.app.payables.PayablesApplication
 import com.app.payables.theme.*
+import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,6 +38,13 @@ fun AddCategoryScreen(
     titleText: String = if (initialCategory == null) "Add Category" else "Edit Category",
 ) {
     val (spacing, radii, iconSizes) = LocalAppDimensions.current
+    val context = LocalContext.current
+    val categoryRepository = remember(context) {
+        (context.applicationContext as? PayablesApplication)?.categoryRepository
+    }
+    val existingCategories by remember(categoryRepository) {
+        categoryRepository?.getAllCategories() ?: flowOf(emptyList())
+    }.collectAsState(initial = categoryRepository?.cachedCategories ?: emptyList())
 
     var name by remember(initialCategory) { mutableStateOf(TextFieldValue(initialCategory?.name ?: "")) }
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -44,6 +53,18 @@ fun AddCategoryScreen(
     var showCustomColor by remember { mutableStateOf(value = false) }
     var showDefaultIcons by remember { mutableStateOf(value = false) }
     var showSaveWarning by remember { mutableStateOf(value = false) }
+
+    val trimmedName = name.text.trim()
+    val isReservedName = trimmedName.equals("Not set", ignoreCase = true)
+    val isDuplicateName = trimmedName.isNotEmpty() && existingCategories.any { existing ->
+        existing.id != initialCategory?.id && existing.name.trim().equals(trimmedName, ignoreCase = true)
+    }
+    val nameError: String? = when {
+        isReservedName -> "\"Not set\" is a reserved name"
+        isDuplicateName -> "A category with this name already exists"
+        else -> null
+    }
+    val canSave = trimmedName.isNotEmpty() && nameError == null
 
     // Change detection logic
     val hasChanges by remember {
@@ -74,10 +95,10 @@ fun AddCategoryScreen(
 
     // Save Action Helper
     val performSave = {
-        if (name.text.isNotBlank()) {
+        if (canSave) {
             onSave(
                 CategoryData(
-                    name = name.text.trim(),
+                    name = trimmedName,
                     count = if (initialCategory == null) "0" else initialCategory.count,
                     color = selectedColor,
                     icon = selectedIcon,
@@ -87,14 +108,17 @@ fun AddCategoryScreen(
         }
     }
 
-    // Use Crossfade to eliminate transition glitches
-    Crossfade(
+    val scrollState = rememberScrollState()
+
+    AnimatedContent(
         targetState = showCustomColor,
-        animationSpec = tween(durationMillis = 250),
+        transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
+            isForward = { initial, target -> !initial && target },
+        ),
+        contentKey = { it },
         modifier = Modifier.fillMaxSize(),
     ) { show ->
         if (!show) {
-            val scrollState = rememberScrollState()
             val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
             rememberTitleMagnetEffect(scrollState = scrollState)
             val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
@@ -114,7 +138,6 @@ fun AddCategoryScreen(
                             }
                         },
                         actions = {
-                            val canSave = name.text.isNotBlank()
                             AppTextButton(
                                 enabled = canSave,
                                 onClick = { performSave() },
@@ -124,16 +147,22 @@ fun AddCategoryScreen(
                     )
                 },
             ) { paddingValues ->
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = paddingValues.calculateTopPadding())
-                        .padding(horizontal = spacing.md)
                         .verticalScroll(
                             state = scrollState,
                             flingBehavior = titleFlingBehavior,
                         ),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
+                    AdaptiveCenteredContainer(maxWidth = 680.dp) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.md),
+                        ) {
                     AppHeroTitle(
                         text = titleText,
                         titleTransitionState = titleTransitionState,
@@ -158,6 +187,8 @@ fun AddCategoryScreen(
                         onValueChange = { name = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        isError = nameError != null,
+                        supportingText = nameError?.let { msg -> { Text(msg) } },
                         shape = MaterialTheme.shapes.large,
                         placeholder = { Text("e.g. Entertainment") },
                     )
@@ -234,6 +265,8 @@ fun AddCategoryScreen(
                     }
 
                     Spacer(Modifier.height(appBarScreenBottomPadding()))
+                        }
+                    }
                 }
             }
 
@@ -342,9 +375,10 @@ fun AddCategoryScreen(
         AppAlertDialog(
             onDismissRequest = { showSaveWarning = false },
             title = { Text("Unsaved changes") },
-            text = { Text("Do you want to save this changes?") },
+            text = { Text("Do you want to save these changes?") },
             confirmButton = {
                 AppTextButton(
+                    enabled = canSave,
                     onClick = {
                         showSaveWarning = false
                         performSave()

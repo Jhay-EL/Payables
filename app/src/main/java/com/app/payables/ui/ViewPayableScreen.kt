@@ -7,9 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,6 +45,7 @@ fun ViewPayableScreen(
     customPaymentMethodRepository: CustomPaymentMethodRepository? = null,
     onBack: () -> Unit = {},
     onEdit: () -> Unit = {},
+    onDuplicate: () -> Unit = {},
     onMarkAsPaid: () -> Unit = {},
     onMarkAsUnpaid: () -> Unit = {},
     onPause: () -> Unit = {},
@@ -51,6 +55,7 @@ fun ViewPayableScreen(
     onDelete: () -> Unit = {},
 ) {
     val (spacing, radii, iconSizes, cardDimensions) = LocalAppDimensions.current
+    val adaptiveInfo = LocalAdaptiveLayoutInfo.current
     val platformLocale = LocalLocale.current.platformLocale
     
     // Dialog and top bar overflow menu state
@@ -99,14 +104,42 @@ fun ViewPayableScreen(
                         onExpandedChange = { showTopBarMenu = it },
                         contentDescription = "More options",
                     ) {
-                        AppOverflowMenuItem(
-                            text = "Edit",
-                            onClick = {
-                                showTopBarMenu = false
-                                onEdit()
-                            },
-                        )
-                        if (!payable.isPaused && !payable.isFinished) {
+                        val isActive = !payable.isPaused && !payable.isFinished
+                        if (payable.isPaused && !payable.isFinished) {
+                            AppOverflowMenuItem(
+                                text = "Resume",
+                                onClick = {
+                                    showTopBarMenu = false
+                                    onUnpause()
+                                },
+                            )
+                        }
+                        if (payable.isFinished) {
+                            AppOverflowMenuItem(
+                                text = "Reactivate",
+                                onClick = {
+                                    showTopBarMenu = false
+                                    onUnfinish()
+                                },
+                            )
+                        }
+                        if (!payable.isFinished) {
+                            AppOverflowMenuItem(
+                                text = "Edit",
+                                onClick = {
+                                    showTopBarMenu = false
+                                    onEdit()
+                                },
+                            )
+                        }
+                        if (isActive) {
+                            AppOverflowMenuItem(
+                                text = "Duplicate",
+                                onClick = {
+                                    showTopBarMenu = false
+                                    onDuplicate()
+                                },
+                            )
                             AppOverflowMenuItem(
                                 text = "Mark as paid",
                                 onClick = {
@@ -124,21 +157,21 @@ fun ViewPayableScreen(
                                 },
                             )
                         }
-                        if (!payable.isFinished) {
+                        if (isActive) {
                             AppOverflowMenuItem(
-                                text = if (payable.isPaused) "Unpause" else "Pause",
+                                text = "Pause",
                                 onClick = {
                                     showTopBarMenu = false
-                                    if (payable.isPaused) onUnpause() else onPause()
+                                    onPause()
                                 },
                             )
                         }
-                        if (!payable.isPaused) {
+                        if (!payable.isFinished) {
                             AppOverflowMenuItem(
-                                text = if (payable.isFinished) "Unfinish" else "Finish",
+                                text = "Finish",
                                 onClick = {
                                     showTopBarMenu = false
-                                    if (payable.isFinished) onUnfinish() else onFinish()
+                                    onFinish()
                                 },
                             )
                         }
@@ -154,131 +187,162 @@ fun ViewPayableScreen(
             )
         },
     ) { paddingValues ->
-        @Suppress("COMPOSABLE_INVOCATION_KIND_NOT_INFERRED")
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding()),
-        ) {
-            val viewportHeight = this.maxHeight
-
+        val heroHeaderContent: @Composable (Boolean) -> Unit = { applyScrollMotion ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(
-                        state = scrollState,
-                        flingBehavior = titleFlingBehavior,
-                    ),
+                modifier = Modifier.padding(horizontal = spacing.md),
             ) {
-                // Icon and Title Section sitting cleanly beneath TopAppBar
-                Column(
-                    modifier = Modifier.padding(horizontal = spacing.md),
-                ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(spacing.md))
+                Column {
+                    Spacer(modifier = Modifier.height(spacing.md))
 
-                        // Icon and Title Section
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(if (hideHeroSemantics) Modifier.clearAndSetSemantics {} else Modifier)
-                                .dashboardHeroTitleMotion(
-                                    transitionState = titleTransitionState,
-                                    pivotX = 0.5f,
-                                ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            // Service Icon (no container)
-                            if (payable.customIconUri != null) {
-                                var imageModel by remember(payable.customIconUri) { mutableStateOf<Any?>(payable.customIconUri.toUri()) }
-                                // Custom icon from URI - maintains natural aspect ratio, no square constraint
-                                AsyncImage(
-                                    model = imageModel,
-                                    contentDescription = "${payable.name} logo",
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                    onError = { (_) ->
-                                        val currentModel = imageModel.toString()
-                                        if (currentModel.contains("/symbol")) {
-                                            imageModel = currentModel.replace("/symbol", "/icon")
-                                        } else if (currentModel.contains("/icon")) {
-                                            imageModel = currentModel.replace("/icon", "/logo")
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .height(iconSizes.heroBadgeContainer)
-                                        .widthIn(min = 40.dp, max = 120.dp)
-                                        .wrapContentWidth(),
-                                )
-                            } else {
-                                // Default Material Icon
-                                Icon(
-                                    imageVector = payable.icon,
-                                    contentDescription = "${payable.name} icon",
-                                    modifier = Modifier.size(iconSizes.detailHeroIcon),
-                                    tint = payable.backgroundColor,
-                                )
-                            }
-                            
-                            Spacer(modifier = Modifier.height(spacing.md))
-                            
-                            // Title
-                            Text(
-                                text = payable.name,
-                                style = MaterialTheme.typography.headlineLargeEmphasized,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
-                            )
-                            
-                            // Subtitle (Plan Type)
-                            Text(
-                                text = payable.planType,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = spacing.xs),
-                            )
-                        }
-                        
-                        Spacer(modifier = Modifier.height(spacing.lg))
-                    }
-                }
-                
-                // Extended Card with fixed content
-                val useFrostedGlass = LocalUseFrostedGlassCards.current
-                val sheetShape = topSheetShape(radii.sheetTop)
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = viewportHeight)
-                        .then(
-                            if (useFrostedGlass) {
-                                Modifier.frostedGlassCard(
-                                    shape = sheetShape,
-                                    emphasized = true,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    shape = sheetShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (useFrostedGlass) {
-                            Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    ),
-                    elevation = if (useFrostedGlass) {
-                        zeroCardElevation()
-                    } else {
-                        CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
-                    },
-                ) {
+                    // Icon and Title Section
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(spacing.lg),
+                            .then(if (applyScrollMotion && hideHeroSemantics) Modifier.clearAndSetSemantics {} else Modifier)
+                            .then(
+                                if (applyScrollMotion) {
+                                    Modifier.dashboardHeroTitleMotion(
+                                        transitionState = titleTransitionState,
+                                        pivotX = 0.5f,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        // Service Icon (no container)
+                        if (payable.customIconUri != null) {
+                            var imageModel by remember(payable.customIconUri) { mutableStateOf<Any?>(payable.customIconUri.toUri()) }
+                            AsyncImage(
+                                model = imageModel,
+                                contentDescription = "${payable.name} logo",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                onError = { (_) ->
+                                    val currentModel = imageModel.toString()
+                                    if (currentModel.contains("/symbol")) {
+                                        imageModel = currentModel.replace("/symbol", "/icon")
+                                    } else if (currentModel.contains("/icon")) {
+                                        imageModel = currentModel.replace("/icon", "/logo")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .height(iconSizes.heroBadgeContainer)
+                                    .widthIn(min = 40.dp, max = 120.dp)
+                                    .wrapContentWidth(),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = payable.icon,
+                                contentDescription = "${payable.name} icon",
+                                modifier = Modifier.size(iconSizes.detailHeroIcon),
+                                tint = payable.backgroundColor,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(spacing.md))
+
+                        // Title
+                        Text(
+                            text = payable.name,
+                            style = MaterialTheme.typography.headlineLargeEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+
+                        // Subtitle (Plan Type)
+                        Text(
+                            text = payable.planType,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = spacing.xs),
+                        )
+
+                        if (payable.isFinished || payable.isPaused) {
+                            Spacer(modifier = Modifier.height(spacing.sm))
+                            val pillContainer = if (payable.isFinished) {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
+                            val pillContent = if (payable.isFinished) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .background(
+                                        color = pillContainer,
+                                        shape = RoundedCornerShape(999.dp),
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (payable.isFinished) {
+                                        Icons.Default.CheckCircleOutline
+                                    } else {
+                                        Icons.Default.PauseCircleOutline
+                                    },
+                                    contentDescription = null,
+                                    tint = pillContent,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = if (payable.isFinished) "Finished" else "Paused",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = pillContent,
+                                )
+                            }
+                        }
+                    }
+
+                    if (applyScrollMotion) {
+                        Spacer(modifier = Modifier.height(spacing.lg))
+                    }
+                }
+            }
+        }
+
+        val detailsCardContent: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { minHeight ->
+            val useFrostedGlass = LocalUseFrostedGlassCards.current
+            val sheetShape = topSheetShape(radii.sheetTop)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = minHeight)
+                    .then(
+                        if (useFrostedGlass) {
+                            Modifier.frostedGlassCard(
+                                shape = sheetShape,
+                                emphasized = true,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+                shape = sheetShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (useFrostedGlass) {
+                        Color.Transparent
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ),
+                elevation = if (useFrostedGlass) {
+                    zeroCardElevation()
+                } else {
+                    CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+                },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(spacing.lg),
+                ) {
                         // === TOP SECTION: Payment Details ===
                         
                         // Amount (currently active cycle)
@@ -295,7 +359,9 @@ fun ViewPayableScreen(
                                 (effectiveDateMillis > todayMillis) && ((endMillis == null) || (effectiveDateMillis <= endMillis))
                             }
                         }
-                        if ((nextScheduledPrice != null) &&
+                        if (!payable.isPaused &&
+                            !payable.isFinished &&
+                            (nextScheduledPrice != null) &&
                             ((nextScheduledPrice.amount != payable.price) || (nextScheduledPrice.currency != payable.currency))
                         ) {
                             Spacer(modifier = Modifier.height(spacing.sm))
@@ -339,11 +405,35 @@ fun ViewPayableScreen(
                         // Group separator space
                         Spacer(modifier = Modifier.height(spacing.lg))
                         
-                        // Next billing date
-                        PayableDetailRow(
-                            label = "Next billing date:",
-                            value = formatNextBillingDate(payable),
-                        )
+                        // Next billing date (or status date when Paused / Finished)
+                        when {
+                            payable.isFinished -> {
+                                val finishedDateText = payable.finishedAtMillis?.let {
+                                    millisToLocalDate(it, ZoneId.systemDefault()).format(viewPayableDateFormatter)
+                                }
+                                PayableDetailRow(
+                                    label = if (finishedDateText != null) "Finished on:" else "Status:",
+                                    value = finishedDateText ?: "Finished",
+                                    valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            payable.isPaused -> {
+                                val pausedDateText = payable.pausedAtMillis?.let {
+                                    millisToLocalDate(it, ZoneId.systemDefault()).format(viewPayableDateFormatter)
+                                }
+                                PayableDetailRow(
+                                    label = if (pausedDateText != null) "Paused on:" else "Status:",
+                                    value = pausedDateText ?: "Paused",
+                                    valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            else -> {
+                                PayableDetailRow(
+                                    label = "Next billing date:",
+                                    value = formatNextBillingDate(payable),
+                                )
+                            }
+                        }
                         
                         Spacer(modifier = Modifier.height(spacing.md))
                         
@@ -502,27 +592,100 @@ fun ViewPayableScreen(
                         // Show/hide payment dates based on expanded state
                         if (isPaymentDatesExpanded) {
                             Spacer(modifier = Modifier.height(spacing.md))
-                            
-                            // Show historical payment dates
-                            paymentDates.forEachIndexed { index, (date, status, isUpcoming, formattedAmount) ->
-                                val statusDisplay = if (formattedAmount.isNotBlank()) {
-                                    "$formattedAmount · $status"
-                                } else {
-                                    status
-                                }
-                                PayableDetailRow(
-                                    label = date,
-                                    value = statusDisplay,
-                                    valueColor = if (isUpcoming) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+
+                            if (payable.isFinished || payable.isPaused) {
+                                Text(
+                                    text = if (payable.isFinished) {
+                                        "Finished — no further payments"
+                                    } else {
+                                        "Paused — no upcoming payments"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 )
-                                if (index < paymentDates.lastIndex) {
-                                    Spacer(modifier = Modifier.height(spacing.sm))
+                                Spacer(modifier = Modifier.height(spacing.sm))
+                            }
+
+                            if (paymentDates.isEmpty()) {
+                                Text(
+                                    text = "No payments recorded",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                )
+                            } else {
+                                // Show historical payment dates
+                                paymentDates.forEachIndexed { index, (date, status, isUpcoming, formattedAmount) ->
+                                    val statusDisplay = if (formattedAmount.isNotBlank()) {
+                                        "$formattedAmount · $status"
+                                    } else {
+                                        status
+                                    }
+                                    PayableDetailRow(
+                                        label = date,
+                                        value = statusDisplay,
+                                        valueColor = if (isUpcoming) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                    )
+                                    if (index < paymentDates.lastIndex) {
+                                        Spacer(modifier = Modifier.height(spacing.sm))
+                                    }
                                 }
                             }
                         }
 
                         // Bottom edge-to-edge clearance
                         Spacer(Modifier.height(appBarScreenBottomPadding()))
+                    }
+                }
+            }
+
+        if (adaptiveInfo.isTabletop) {
+            AdaptiveTabletopLayout(
+                adaptiveInfo = adaptiveInfo,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding()),
+                topPane = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        heroHeaderContent(false)
+                    }
+                },
+                bottomPane = {
+                    AdaptiveCenteredContainer(
+                        maxWidth = 720.dp,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState),
+                    ) {
+                        detailsCardContent(0.dp)
+                    }
+                },
+            )
+        } else {
+            @Suppress("COMPOSABLE_INVOCATION_KIND_NOT_INFERRED")
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding()),
+            ) {
+                val viewportHeight = this.maxHeight
+
+                AdaptiveCenteredContainer(
+                    maxWidth = 720.dp,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(
+                                state = scrollState,
+                                flingBehavior = titleFlingBehavior,
+                            ),
+                    ) {
+                        heroHeaderContent(true)
+                        detailsCardContent(viewportHeight)
                     }
                 }
             }
@@ -782,11 +945,12 @@ internal fun calculatePaymentDates(
         val plannedEndDate = parseDisplayDate(payable.endDate)
         val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
 
+        val isInactive = payable.isPaused || payable.isFinished
         val eventCutoff = when {
-            payable.isPaused && (payable.pausedAtMillis != null) ->
-                millisToLocalDate(payable.pausedAtMillis, zoneId)
-            payable.isFinished && (payable.finishedAtMillis != null) ->
-                millisToLocalDate(payable.finishedAtMillis, zoneId)
+            payable.isFinished ->
+                payable.finishedAtMillis?.let { millisToLocalDate(it, zoneId) } ?: today
+            payable.isPaused ->
+                payable.pausedAtMillis?.let { millisToLocalDate(it, zoneId) } ?: today
             else -> null
         }
 
@@ -808,7 +972,7 @@ internal fun calculatePaymentDates(
             if ((eventCutoff != null) && subscriptionStart.isAfter(eventCutoff) && !isPaid) {
                 return emptyList()
             }
-            val isUpcoming = !isPaid && subscriptionStart.isAfter(today)
+            val isUpcoming = !isInactive && !isPaid && subscriptionStart.isAfter(today)
             return listOf(
                 PaymentHistoryItem(
                     date = subscriptionStart.format(viewPayableDateFormatter),
@@ -825,7 +989,7 @@ internal fun calculatePaymentDates(
             plannedEndDate != null -> plannedEndDate
             else -> today
         }
-        val endDate = if ((paidThroughDate != null) && paidThroughDate.isAfter(baseEndDate)) {
+        val endDate = if (!payable.isPaused && (paidThroughDate != null) && paidThroughDate.isAfter(baseEndDate)) {
             if ((plannedEndDate != null) && paidThroughDate.isAfter(plannedEndDate)) plannedEndDate else paidThroughDate
         } else {
             baseEndDate
@@ -836,7 +1000,7 @@ internal fun calculatePaymentDates(
 
         while (!currentDate.isAfter(endDate)) {
             val isPaid = (paidThroughDate != null) && !currentDate.isAfter(paidThroughDate)
-            val isUpcoming = !isPaid && currentDate.isAfter(today)
+            val isUpcoming = !isInactive && !isPaid && currentDate.isAfter(today)
             paymentItems.add(
                 PaymentHistoryItem(
                     date = currentDate.format(viewPayableDateFormatter),

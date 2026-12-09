@@ -39,6 +39,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -95,20 +96,22 @@ fun AddPayableScreen(
     // Form state
     val dateFormatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
     
-    // Pre-populate form fields if editing an existing payable
-    var title by remember(editKey) { mutableStateOf(TextFieldValue(editingPayable?.name ?: "")) }
-    var amount by remember(editKey) {
+    // Pre-populate form fields if editing an existing payable (saveable across fold/unfold)
+    var title by rememberSaveable(editKey, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(editingPayable?.name ?: ""))
+    }
+    var amount by rememberSaveable(editKey, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(
             TextFieldValue(
                 editingPayable?.configuredPrice?.let { CurrencyFormatter.formatForInput(it, platformLocale) } ?: "",
             ),
         )
     }
-    var description by remember(editKey) {
+    var description by rememberSaveable(editKey, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(editingPayable?.rawDescription ?: editingPayable?.planType ?: ""))
     }
-    var isRecurring by remember(editKey) { mutableStateOf(editingPayable?.isRecurring ?: true) }
-    var billingDate by remember(editKey) {
+    var isRecurring by rememberSaveable(editKey) { mutableStateOf(editingPayable?.isRecurring ?: true) }
+    var billingDate by rememberSaveable(editKey) {
         mutableStateOf(
             editingPayable?.billingDateMillis?.takeIf { it > 0L }?.let { millis ->
                 LocalDate.ofEpochDay(millis / Payable.MILLIS_PER_DAY)
@@ -117,7 +120,7 @@ fun AddPayableScreen(
             } ?: LocalDate.now(),
         )
     }
-    var endDate by remember(editKey) {
+    var endDate by rememberSaveable(editKey) {
         mutableStateOf(
             editingPayable?.endDateMillis?.let { millis ->
                 LocalDate.ofEpochDay(millis / Payable.MILLIS_PER_DAY)
@@ -130,27 +133,31 @@ fun AddPayableScreen(
     var showEndDatePicker by remember(editKey) { mutableStateOf(value = false) }
     var showEffectiveDatePicker by remember(editKey) { mutableStateOf(value = false) }
     val today = remember(editKey) { LocalDate.now() }
-    var customEffectiveDate by remember(editKey) {
+    var customEffectiveDate by rememberSaveable(editKey) {
         mutableStateOf(clampEffectiveDate(today, billingDate, endDate))
     }
     val cycles = listOf("Monthly", "Weekly", "Quarterly", "Yearly")
     var cycleExpanded by remember(editKey) { mutableStateOf(value = false) }
-    var selectedCycle by remember(editKey) { mutableStateOf(editingPayable?.billingCycle ?: cycles.first()) }
+    var selectedCycle by rememberSaveable(editKey) { mutableStateOf(editingPayable?.billingCycle ?: cycles.first()) }
     val currencies = CurrencyList.all
     var currencyExpanded by remember(editKey) { mutableStateOf(value = false) }
-    var selectedCurrency by remember(editKey) {
+    var selectedCurrency by rememberSaveable(editKey) {
         mutableStateOf(editingPayable?.configuredCurrency ?: settingsManager.getDefaultCurrency())
     }
-    var selectedCategory by remember(editKey) { mutableStateOf(editingPayable?.category ?: "Not set") }
+    var selectedCategory by rememberSaveable(editKey) { mutableStateOf(editingPayable?.category ?: "Not set") }
     var categoryExpanded by remember(editKey) { mutableStateOf(value = false) }
-    var paymentMethod by remember(editKey) { mutableStateOf(editingPayable?.paymentMethod ?: "Not set") }
+    var paymentMethod by rememberSaveable(editKey) { mutableStateOf(editingPayable?.paymentMethod ?: "Not set") }
     var paymentExpanded by remember(editKey) { mutableStateOf(value = false) }
-    var website by remember(editKey) { mutableStateOf(TextFieldValue(editingPayable?.website ?: "")) }
-    var notes by remember(editKey) { mutableStateOf(TextFieldValue(editingPayable?.notes ?: "")) }
+    var website by rememberSaveable(editKey, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(editingPayable?.website ?: ""))
+    }
+    var notes by rememberSaveable(editKey, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(editingPayable?.notes ?: ""))
+    }
     var selectedIcon by remember(editKey) { mutableStateOf(editingPayable?.customIconUri?.toUri()) }
     var selectedColor by remember(editKey) { mutableStateOf(editingPayable?.backgroundColor ?: defaultHeaderColor) }
     var tempColor by remember(editKey) { mutableStateOf(editingPayable?.backgroundColor ?: defaultHeaderColor) }
-    var screenState by remember(editKey) { mutableStateOf(AddPayableScreenState.Main) }
+    var screenState by rememberSaveable(editKey) { mutableStateOf(AddPayableScreenState.Main) }
     var editingPaymentMethod by remember(editKey) { mutableStateOf<CustomPaymentMethod?>(null) }
     var brandColors: List<Color> by remember(editKey) { 
         mutableStateOf(
@@ -168,6 +175,47 @@ fun AddPayableScreen(
     val canSave = title.text.isNotBlank() && !isSaving
     val saveableStateHolder = rememberSaveableStateHolder()
     val coroutineScope = rememberCoroutineScope()
+
+    // Capture initial form state to detect unsaved input or edits accurately
+    val initialTitle = remember(editKey) { title.text }
+    val initialAmount = remember(editKey) { amount.text }
+    val initialDescription = remember(editKey) { description.text }
+    val initialIsRecurring = remember(editKey) { isRecurring }
+    val initialBillingDate = remember(editKey) { billingDate }
+    val initialEndDate = remember(editKey) { endDate }
+    val initialCycle = remember(editKey) { selectedCycle }
+    val initialCurrency = remember(editKey) { selectedCurrency }
+    val initialCategory = remember(editKey) { selectedCategory }
+    val initialPaymentMethod = remember(editKey) { paymentMethod }
+    val initialWebsite = remember(editKey) { website.text }
+    val initialNotes = remember(editKey) { notes.text }
+    val initialIcon = remember(editKey) { selectedIcon }
+    val initialColor = remember(editKey) { selectedColor }
+
+    val hasUnsavedChanges = (title.text != initialTitle) ||
+        (amount.text != initialAmount) ||
+        (description.text != initialDescription) ||
+        (isRecurring != initialIsRecurring) ||
+        (billingDate != initialBillingDate) ||
+        (endDate != initialEndDate) ||
+        (selectedCycle != initialCycle) ||
+        (selectedCurrency != initialCurrency) ||
+        (selectedCategory != initialCategory) ||
+        (paymentMethod != initialPaymentMethod) ||
+        (website.text != initialWebsite) ||
+        (notes.text != initialNotes) ||
+        (selectedIcon != initialIcon) ||
+        (selectedColor != initialColor)
+
+    var showUnsavedChangesDialog by remember(editKey) { mutableStateOf(false) }
+
+    fun handleBackRequest() {
+        if (hasUnsavedChanges && !isSaving) {
+            showUnsavedChangesDialog = true
+        } else {
+            onBack()
+        }
+    }
     
     // Load categories from database
     val categories by categoryRepository?.getAllCategories()?.collectAsState(initial = emptyList())
@@ -423,6 +471,14 @@ fun AddPayableScreen(
                         }
                     } else null
 
+                    if (!customIconUri.isNullOrBlank() && !brandColorsStr.isNullOrBlank()) {
+                        com.app.payables.data.ImportedIconsStore.setBrandColors(
+                            context = context,
+                            uriString = customIconUri,
+                            brandColorHexes = brandColorsStr.split(","),
+                        )
+                    }
+
                     val persistedPayable = withContext(NonCancellable) {
                         if (editingPayable != null) {
                             val updatedPriceHistory: List<PriceHistoryEntry> = Payable.resolveUpdatedPriceHistoryOnSave(
@@ -474,6 +530,7 @@ fun AddPayableScreen(
                                 brandColors = brandColorsStr,
                                 priceHistory = updatedPriceHistory,
                                 paidThroughMillis = preservedPaidThroughDate?.toEpochDay()?.times(Payable.MILLIS_PER_DAY),
+                                duplicateSourceSignature = editingPayable.duplicateSourceSignature,
                             )
                             payableRepository.updatePayable(updatedPayable, categoryRepository)
                         } else {
@@ -575,8 +632,12 @@ fun AddPayableScreen(
         }
     }
 
-    // BackHandler removed - DashboardScreen now handles all back navigation
-    // Internal screen state changes are handled by onBack callbacks
+    // Intercept system back on Main form when there are unsaved changes
+    BackHandler(
+        enabled = (screenState == AddPayableScreenState.Main) && hasUnsavedChanges && !showUnsavedChangesDialog,
+    ) {
+        showUnsavedChangesDialog = true
+    }
 
     AnimatedContent(
         targetState = screenState,
@@ -598,7 +659,7 @@ fun AddPayableScreen(
                     dims = dims,
                     scrollState = mainScrollState,
                     snackbarHostState = snackbarHostState,
-                    onBack = onBack,
+                    onBack = ::handleBackRequest,
                     onSave = ::savePayableToDatabase,
                     canSave = canSave,
                     isSaving = isSaving,
@@ -715,6 +776,8 @@ fun AddPayableScreen(
                         // Auto-select first color as selected color
                         selectedColor = colors.first()
                         tempColor = colors.first()
+                    } else {
+                        brandColors = emptyList()
                     }
                     screenState = AddPayableScreenState.Main
                 }
@@ -848,6 +911,47 @@ fun AddPayableScreen(
                 userSelectedPriceChangeMode = PriceChangeEffectiveMode.CustomDate
             }
         }
+    }
+
+    if (showUnsavedChangesDialog) {
+        AppAlertDialog(
+            onDismissRequest = { showUnsavedChangesDialog = false },
+            title = { Text("Unsaved changes") },
+            text = {
+                Text(
+                    if (editingPayable != null) {
+                        "Save your changes before leaving, or discard them?"
+                    } else {
+                        "Save this payable before leaving, or discard it?"
+                    },
+                )
+            },
+            confirmButton = {
+                AppTextButton(
+                    onClick = {
+                        showUnsavedChangesDialog = false
+                        savePayableToDatabase()
+                    },
+                    enabled = !isSaving,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                AppTextButton(
+                    onClick = {
+                        showUnsavedChangesDialog = false
+                        onBack()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    tintColor = MaterialTheme.colorScheme.errorContainer,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text("Discard")
+                }
+            },
+        )
     }
 }
 
@@ -998,16 +1102,23 @@ private fun MainAddPayableContent(
             )
         },
     ) { paddingValues ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
+                .imePadding()
                 .verticalScroll(
                     state = scrollState,
                     flingBehavior = titleFlingBehavior,
                 ),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            AdaptiveCenteredContainer(maxWidth = 680.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dims.spacing.md),
+                ) {
             AppHeroTitle(
                 text = barTitle,
                 titleTransitionState = titleTransitionState,
@@ -1317,6 +1428,8 @@ private fun MainAddPayableContent(
             )
 
             Spacer(Modifier.height(appBarScreenBottomPadding()))
+                }
+            }
         }
     }
 }

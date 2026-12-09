@@ -124,13 +124,13 @@ fun CustomIconsScreen(
                     brandErrorMessage = "No logos found for \"${outcome.domain}\". Try entering the brand's domain (e.g., example.com)."
                 }
                 is BrandSearchOutcome.MissingApiKey -> {
-                    brandErrorMessage = "No Brandfetch API key configured. Add one in Settings → About → App API."
+                    brandErrorMessage = "No Brandfetch API key configured. Add one in Settings → App API."
                 }
                 is BrandSearchOutcome.InvalidApiKey -> {
-                    brandErrorMessage = "Brandfetch API key was rejected (401/403). Update your key in Settings → About → App API."
+                    brandErrorMessage = "Brandfetch API key was rejected (401/403). Update your key in Settings → App API."
                 }
                 is BrandSearchOutcome.RateLimitExceeded -> {
-                    brandErrorMessage = "Brandfetch rate limit reached (429). Try again later or add your own key in Settings → About → App API."
+                    brandErrorMessage = "Brandfetch rate limit reached (429). Try again later or add your own key in Settings → App API."
                 }
                 is BrandSearchOutcome.NetworkError -> {
                     brandErrorMessage = "Network error while searching logos. Check your internet connection."
@@ -388,7 +388,35 @@ fun CustomIconsScreen(
                             isSelectionMode = true
                             selectedIcons = setOf(iconUriString)
                         },
-                    ) { uri -> onPick(uri, emptyList()) }
+                    ) { uri ->
+                        val uriStr = uri.toString()
+                        val storedHexes = ImportedIconsStore.getBrandColors(context, uriStr)
+                        if (storedHexes.isNotEmpty()) {
+                            val parsedColors = storedHexes.mapNotNull { hex ->
+                                runCatching { Color(hex.toColorInt()) }.getOrNull()
+                            }
+                            onPick(uri, parsedColors)
+                        } else {
+                            // Backfill from existing payables in Room if this Brandfetch icon was saved before color persistence
+                            coroutineScope.launch {
+                                val app = context.applicationContext as? com.app.payables.PayablesApplication
+                                val matchedCsv = runCatching {
+                                    app?.payableRepository
+                                        ?.getAllPayablesList()
+                                        ?.firstOrNull { it.customIconUri == uriStr && !it.brandColors.isNullOrBlank() }
+                                        ?.brandColors
+                                }.getOrNull()
+                                val hexes = matchedCsv?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                                if (hexes.isNotEmpty()) {
+                                    ImportedIconsStore.setBrandColors(context, uriStr, hexes)
+                                }
+                                val parsedColors = hexes.mapNotNull { hex ->
+                                    runCatching { Color(hex.toColorInt()) }.getOrNull()
+                                }
+                                onPick(uri, parsedColors)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -595,7 +623,12 @@ private fun BrandSearchTab(
                                             onDownloadingChange(false)
                                             if (filePath != null) {
                                                 val fileUri = File(filePath).toUri()
-                                                ImportedIconsStore.addIcon(context, fileUri.toString())
+                                                // Persist both the downloaded icon URI and its Brandfetch hex colors
+                                                ImportedIconsStore.addIcon(
+                                                    context = context,
+                                                    uriString = fileUri.toString(),
+                                                    brandColorHexes = brandColorsList.map { it.hex },
+                                                )
                                                 onLogoSaved()
 
                                                 val brandColors = buildList {

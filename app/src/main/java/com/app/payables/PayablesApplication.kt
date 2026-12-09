@@ -11,11 +11,14 @@ import androidx.work.WorkManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
+import com.app.payables.api.PayablesQueryService
+import com.app.payables.data.AiSubscriptionAdvisorService
 import com.app.payables.data.AppDatabase
 import com.app.payables.data.CategoryRepository
 import com.app.payables.data.CurrencyApiService
 import com.app.payables.data.CurrencyExchangeRepository
 import com.app.payables.data.CustomPaymentMethodRepository
+import com.app.payables.data.GeminiNanoSubscriptionService
 import com.app.payables.data.GeminiSubscriptionService
 import com.app.payables.data.GmailOAuthScannerClient
 import com.app.payables.data.ImapEmailScannerClient
@@ -23,6 +26,7 @@ import com.app.payables.data.OutlookOAuthScannerClient
 import com.app.payables.data.PayableRepository
 import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.SettingsManager
+import com.app.payables.work.AiSummaryNotificationWorker
 import com.app.payables.work.CloudBackupSyncWorker
 import com.app.payables.work.ExchangeRateSyncWorker
 import com.app.payables.work.PayableStatusWorker
@@ -40,16 +44,30 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     // API Services
     val currencyApiService by lazy { CurrencyApiService() }
     val geminiSubscriptionService by lazy { GeminiSubscriptionService() }
+    val geminiNanoSubscriptionService by lazy { GeminiNanoSubscriptionService() }
+    val aiSubscriptionAdvisorService by lazy {
+        AiSubscriptionAdvisorService(geminiSubscriptionService, geminiNanoSubscriptionService)
+    }
     val imapEmailScannerClient by lazy { ImapEmailScannerClient() }
     val gmailOAuthScannerClient by lazy { GmailOAuthScannerClient(this) }
     val outlookOAuthScannerClient by lazy { OutlookOAuthScannerClient() }
+    val payablesQueryService by lazy {
+        PayablesQueryService(payableRepository, categoryRepository, currencyExchangeRepository, settingsManager)
+    }
     
     // Repository instances
-    val categoryRepository by lazy { CategoryRepository(database.categoryDao(), this, database.payableDao()) }
+    val categoryRepository by lazy { CategoryRepository(database.categoryDao(), this, database.payableDao(), database) }
     val payableRepository by lazy { PayableRepository(database.payableDao(), this) }
     val customPaymentMethodRepository by lazy { CustomPaymentMethodRepository(database.customPaymentMethodDao(), this, database.payableDao()) }
-    val currencyExchangeRepository by lazy { 
-        CurrencyExchangeRepository(database.exchangeRateDao(), currencyApiService, settingsManager) 
+    val currencyExchangeRepository by lazy {
+        CurrencyExchangeRepository(
+            exchangeRateDao = database.exchangeRateDao(),
+            apiService = currencyApiService,
+            settingsManager = settingsManager,
+            hasForeignPayablesProvider = { mainCurrency ->
+                database.payableDao().hasForeignCurrencyPayables(mainCurrency)
+            },
+        )
     }
     
     // Utility managers
@@ -76,21 +94,21 @@ class PayablesApplication : Application(), ImageLoaderFactory {
             payableStatusRequest,
         )
         
-        // Exchange rate sync worker - runs every 24 hours, requires network
+        // Exchange rate sync worker - runs every 48 hours, requires network, skips when fresh or single-currency
         val exchangeRateConstraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
             
         val exchangeRateSyncRequest = PeriodicWorkRequestBuilder<ExchangeRateSyncWorker>(
-            24, TimeUnit.HOURS,
+            48, TimeUnit.HOURS,
         )
             .setConstraints(exchangeRateConstraints)
-            .setInitialDelay(1, TimeUnit.MINUTES) // Small delay on first run
+            .setInitialDelay(12, TimeUnit.HOURS)
             .build()
             
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             ExchangeRateSyncWorker.WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             exchangeRateSyncRequest,
         )
         
@@ -114,6 +132,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
         )
 
         WidgetRefreshWorker.syncSchedulingWithActiveWidgets(this)
+        AiSummaryNotificationWorker.syncScheduling(this)
     }
 
     override fun newImageLoader(): ImageLoader {
