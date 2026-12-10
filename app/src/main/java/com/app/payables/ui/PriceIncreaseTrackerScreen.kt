@@ -5,18 +5,17 @@ package com.app.payables.ui
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,12 +65,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +86,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import com.app.payables.PayablesApplication
 import com.app.payables.R
 import com.app.payables.data.ExchangeRate
@@ -98,10 +103,14 @@ import com.app.payables.theme.AdaptiveTwoPaneLayout
 import com.app.payables.theme.AppAlertDialog
 import com.app.payables.theme.AppButton
 import com.app.payables.theme.AppCollapsingTopBar
+import com.app.payables.theme.AppFilledTonalIconButton
 import com.app.payables.theme.AppGroupedCard
+import com.app.payables.theme.AppGroupedStaticCard
 import com.app.payables.theme.AppHeroTitle
+import com.app.payables.theme.AppHoldMarqueeText
 import com.app.payables.theme.AppIconBadge
 import com.app.payables.theme.AppIconButton
+import com.app.payables.theme.AppLoadingIndicator
 import com.app.payables.theme.AppSectionHeader
 import com.app.payables.theme.AppTextButton
 import com.app.payables.theme.AppTopBarScaffold
@@ -110,6 +119,7 @@ import com.app.payables.theme.LocalAppDimensions
 import com.app.payables.theme.LocalDashboardTheme
 import com.app.payables.theme.LocalUseFrostedGlassCards
 import com.app.payables.theme.appBarScreenBottomPadding
+import com.app.payables.theme.contrastColorsFor
 import com.app.payables.theme.frostedGlassCard
 import com.app.payables.theme.rememberPinnedTopBarScrollBehavior
 import com.app.payables.theme.rememberTitleFlingBehavior
@@ -343,9 +353,7 @@ fun PriceIncreaseTrackerScreen(
             // 1. Scanner Status & Trigger Card
             AppSectionHeader(text = stringResource(R.string.price_tracker_section_scanner))
             if (activeRecurringEntities.isEmpty()) {
-                AppGroupedCard(
-                    onClick = {},
-                    enabled = false,
+                AppGroupedStaticCard(
                     isFirst = true,
                     isLast = true,
                 ) {
@@ -357,17 +365,15 @@ fun PriceIncreaseTrackerScreen(
                     )
                 }
             } else {
-                AppGroupedCard(
-                    onClick = {},
-                    enabled = false,
+                AppGroupedStaticCard(
                     isFirst = true,
                     isLast = true,
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                            .padding(spacing.card),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         val modeLabel = when (activeAnalysisMode) {
                             PriceIncreaseAnalysisMode.ON_DEVICE_NANO -> stringResource(R.string.price_tracker_mode_nano)
@@ -386,62 +392,50 @@ fun PriceIncreaseTrackerScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.md),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        MaterialTheme.colorScheme.primaryContainer,
-                                        RoundedCornerShape(radii.badge),
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            AppIconBadge(
+                                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Newspaper,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(iconSizes.sm),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
                                     text = modeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                AppHoldMarqueeText(
+                                    text = if (lastScannedText != null) {
+                                        stringResource(R.string.price_tracker_last_scanned, lastScannedText)
+                                    } else {
+                                        stringResource(R.string.price_tracker_never_scanned)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Text(
-                                text = if (lastScannedText != null) {
-                                    stringResource(R.string.price_tracker_last_scanned, lastScannedText)
-                                } else {
-                                    stringResource(R.string.price_tracker_never_scanned)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
 
                         if (isScanning) {
-                            val pulseTransition = rememberInfiniteTransition(label = "scanPulse")
-                            val pulseScale by pulseTransition.animateFloat(
-                                initialValue = 0.92f,
-                                targetValue = 1.12f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(750, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Reverse,
-                                ),
-                                label = "scanIconScale",
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Newspaper,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .graphicsLayer {
-                                                scaleX = pulseScale
-                                                scaleY = pulseScale
-                                            },
-                                    )
+                                    AppLoadingIndicator(modifier = Modifier.size(28.dp))
                                     Text(
                                         text = stringResource(
                                             R.string.price_tracker_scanning_progress,
@@ -449,6 +443,7 @@ fun PriceIncreaseTrackerScreen(
                                             scanProgressTotal.coerceAtLeast(1),
                                         ),
                                         style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                                 if (scanProgressTotal > 0) {
@@ -458,20 +453,27 @@ fun PriceIncreaseTrackerScreen(
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .height(6.dp)
                                             .clip(CircleShape),
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     )
                                 } else {
                                     LinearProgressIndicator(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .height(6.dp)
                                             .clip(CircleShape),
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     )
                                 }
                             }
                         } else {
                             AppButton(
                                 onClick = { runScan() },
-                                modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Newspaper,
@@ -485,16 +487,26 @@ fun PriceIncreaseTrackerScreen(
                                     } else {
                                         stringResource(R.string.price_tracker_scan_now)
                                     },
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
 
                         if (!statusMessage.isNullOrBlank()) {
-                            Text(
-                                text = statusMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                            ) {
+                                Text(
+                                    text = statusMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -504,16 +516,14 @@ fun PriceIncreaseTrackerScreen(
             Spacer(modifier = Modifier.height(spacing.section + 4.dp))
             AppSectionHeader(text = stringResource(R.string.price_tracker_section_alerts))
             if (activeAlerts.isEmpty()) {
-                AppGroupedCard(
-                    onClick = {},
-                    enabled = false,
+                AppGroupedStaticCard(
                     isFirst = true,
                     isLast = true,
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
+                            .padding(spacing.card),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -543,8 +553,13 @@ fun PriceIncreaseTrackerScreen(
                 }
             } else {
                 activeAlerts.forEachIndexed { index, alert ->
+                    val matchedPayable = remember(allPayablesUi, alert.payableId, alert.payableName) {
+                        findPayableUiById(allPayablesUi, alert.payableId)
+                            ?: allPayablesUi.firstOrNull { p -> p.name.equals(alert.payableName, ignoreCase = true) }
+                    }
                     PriceIncreaseAlertCard(
                         alert = alert,
+                        matchedPayable = matchedPayable,
                         isFirst = index == 0,
                         isLast = index == activeAlerts.lastIndex,
                         radiiBadge = radii.badge,
@@ -755,6 +770,7 @@ fun PriceIncreaseTrackerScreen(
 @Composable
 private fun PriceIncreaseAlertCard(
     alert: PriceIncreaseAlert,
+    matchedPayable: PayableItemData?,
     isFirst: Boolean,
     isLast: Boolean,
     radiiBadge: androidx.compose.ui.unit.Dp,
@@ -762,6 +778,7 @@ private fun PriceIncreaseAlertCard(
     onApplyPrice: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val (spacing, _, iconSizes) = LocalAppDimensions.current
     val platformLocale = LocalLocale.current.platformLocale
     val publishedLabel = remember(alert.publishedAtMillis, platformLocale) {
         Instant.ofEpochMilli(alert.publishedAtMillis)
@@ -777,28 +794,34 @@ private fun PriceIncreaseAlertCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(spacing.card),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
+                PayableAlertIconBadge(
+                    matchedPayable = matchedPayable,
+                    alertName = alert.payableName,
+                    iconSize = iconSizes.sm,
+                )
+
+                Column(
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
-                    )
                     Text(
                         text = alert.payableName,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${alert.sourceName} · $publishedLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -816,7 +839,7 @@ private fun PriceIncreaseAlertCard(
                             MaterialTheme.colorScheme.errorContainer,
                             RoundedCornerShape(radiiBadge),
                         )
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Text(
                         text = if (alert.detectedNewPrice != null) {
@@ -832,41 +855,43 @@ private fun PriceIncreaseAlertCard(
                         style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
 
-            Text(
-                text = alert.headline,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            if (alert.summary.isNotBlank() && !alert.summary.equals(alert.headline, ignoreCase = true)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = alert.summary,
-                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = alert.headline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+
+                if (alert.summary.isNotBlank() && !alert.summary.equals(alert.headline, ignoreCase = true)) {
+                    Text(
+                        text = alert.summary,
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-
-            Text(
-                text = "${alert.sourceName} · $publishedLabel",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-            )
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppTextButton(
+                AppButton(
                     onClick = onApplyPrice,
                     shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    elevation = null,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Edit,
@@ -874,36 +899,118 @@ private fun PriceIncreaseAlertCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.price_tracker_action_apply))
+                    Text(
+                        text = stringResource(R.string.price_tracker_action_apply),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AppTextButton(
-                        onClick = onOpenArticle,
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.price_tracker_action_read))
-                    }
-                    AppTextButton(
-                        onClick = onDismiss,
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.price_tracker_action_dismiss))
-                    }
+                AppButton(
+                    onClick = onOpenArticle,
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                    elevation = null,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.price_tracker_action_read),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                AppFilledTonalIconButton(
+                    onClick = onDismiss,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.price_tracker_cd_dismiss),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PayableAlertIconBadge(
+    matchedPayable: PayableItemData?,
+    alertName: String,
+    iconSize: androidx.compose.ui.unit.Dp,
+) {
+    val customIconUri = matchedPayable?.customIconUri?.takeIf { it.isNotBlank() }
+    var imageLoadFailed by remember(customIconUri) { mutableStateOf(false) }
+
+    if ((matchedPayable != null) && (customIconUri != null) && !imageLoadFailed) {
+        var imageModel by remember(customIconUri) { mutableStateOf<Any>(customIconUri.toUri()) }
+        AppIconBadge(
+            backgroundColor = matchedPayable.backgroundColor,
+        ) {
+            AsyncImage(
+                model = imageModel,
+                contentDescription = alertName,
+                contentScale = ContentScale.Fit,
+                onError = { _ ->
+                    val currentModel = imageModel.toString()
+                    when {
+                        currentModel.contains("/symbol") -> {
+                            imageModel = currentModel.replace("/symbol", "/icon")
+                        }
+                        currentModel.contains("/icon") -> {
+                            imageModel = currentModel.replace("/icon", "/logo")
+                        }
+                        else -> {
+                            imageLoadFailed = true
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp),
+            )
+        }
+    } else if (matchedPayable != null) {
+        val iconTint = contrastColorsFor(matchedPayable.backgroundColor).iconTint
+        AppIconBadge(
+            backgroundColor = matchedPayable.backgroundColor,
+        ) {
+            Icon(
+                imageVector = matchedPayable.icon,
+                contentDescription = alertName,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    } else {
+        AppIconBadge(
+            backgroundColor = MaterialTheme.colorScheme.errorContainer,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(iconSize),
+            )
         }
     }
 }
@@ -915,7 +1022,7 @@ private fun PriceHikeGraphCard(
     mainCurrency: String,
     cardElevation: androidx.compose.ui.unit.Dp,
 ) {
-    val (spacing) = LocalAppDimensions.current
+    val (spacing, radii) = LocalAppDimensions.current
     val platformLocale = LocalLocale.current.platformLocale
     val useFrostedGlass = LocalUseFrostedGlassCards.current
     val shape = MaterialTheme.shapes.largeIncreased
@@ -972,8 +1079,9 @@ private fun PriceHikeGraphCard(
                     }
                 }
 
-                val beforeColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                val beforeColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
                 val afterColor = MaterialTheme.colorScheme.error
+                val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
                 val animProgress = remember { Animatable(0f) }
 
                 LaunchedEffect(displayItems) {
@@ -1000,59 +1108,67 @@ private fun PriceHikeGraphCard(
                     )
                 }
 
-                // Grouped Vertical Canvas Bar Chart
+                // Expressive horizontal Before-vs-After pill tracks (scales cleanly for 1..6 items)
                 val maxCost = displayItems.maxOfOrNull { (triple) -> maxOf(triple.second, triple.third) }?.coerceAtLeast(1.0) ?: 1.0
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(148.dp),
-                ) {
-                    val slotWidth = size.width / displayItems.size.coerceAtLeast(1)
-                    val pairWidth = (slotWidth * 0.62f).coerceAtMost(56.dp.toPx())
-                    val singleBarWidth = (pairWidth - 4.dp.toPx()) / 2f
-                    val progress = animProgress.value
+                val progress = animProgress.value
+                val cycleShortMonthly = LocalizedLabelMapper.billingCycleShortLabel("Monthly")
 
-                    displayItems.forEachIndexed { idx, (triple) ->
-                        val beforeH = ((triple.second / maxCost).toFloat().coerceIn(0.04f, 1f)) * size.height * progress
-                        val afterH = ((triple.third / maxCost).toFloat().coerceIn(0.04f, 1f)) * size.height * progress
-                        val startX = (idx * slotWidth) + ((slotWidth - pairWidth) / 2f)
-
-                        drawRoundRect(
-                            color = beforeColor,
-                            topLeft = Offset(startX, size.height - beforeH),
-                            size = Size(singleBarWidth, beforeH),
-                            cornerRadius = CornerRadius(10f, 10f),
-                        )
-                        drawRoundRect(
-                            color = afterColor,
-                            topLeft = Offset(startX + singleBarWidth + 4.dp.toPx(), size.height - afterH),
-                            size = Size(singleBarWidth, afterH),
-                            cornerRadius = CornerRadius(10f, 10f),
-                        )
-                    }
-                }
-
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
                     displayItems.forEach { (triple, pct) ->
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = triple.first,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
+                        val (name, beforeMonthly, afterMonthly) = triple
+                        val beforeFraction = ((beforeMonthly / maxCost).toFloat().coerceIn(0.06f, 1f)) * progress
+                        val afterFraction = ((afterMonthly / maxCost).toFloat().coerceIn(0.06f, 1f)) * progress
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            MaterialTheme.colorScheme.errorContainer,
+                                            RoundedCornerShape(radii.badge),
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = String.format(Locale.US, "+%.0f%%", pct),
+                                        style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+
+                            HikeComparisonPillRow(
+                                fraction = beforeFraction,
+                                amountText = "${CurrencyFormatter.formatCurrency(beforeMonthly, mainCurrency, platformLocale)}/$cycleShortMonthly",
+                                trackColor = trackColor,
+                                barBrush = Brush.horizontalGradient(
+                                    colors = listOf(beforeColor.copy(alpha = 0.7f), beforeColor),
+                                ),
+                                amountColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                text = String.format(Locale.US, "+%.0f%%", pct),
-                                style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold,
+
+                            HikeComparisonPillRow(
+                                fraction = afterFraction,
+                                amountText = "${CurrencyFormatter.formatCurrency(afterMonthly, mainCurrency, platformLocale)}/$cycleShortMonthly",
+                                trackColor = trackColor,
+                                barBrush = Brush.horizontalGradient(
+                                    colors = listOf(afterColor.copy(alpha = 0.75f), afterColor),
+                                ),
+                                amountColor = afterColor,
                             )
                         }
                     }
@@ -1100,6 +1216,45 @@ private fun PriceHikeGraphCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HikeComparisonPillRow(
+    fraction: Float,
+    amountText: String,
+    trackColor: Color,
+    barBrush: Brush,
+    amountColor: Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(16.dp)
+                .background(trackColor, MaterialTheme.shapes.medium),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .background(brush = barBrush, shape = MaterialTheme.shapes.medium),
+            )
+        }
+        Text(
+            text = amountText,
+            style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
+            color = amountColor,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(84.dp),
+        )
     }
 }
 
@@ -1193,24 +1348,19 @@ private fun YtdComparisonCard(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.price_tracker_run_rate_baseline),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val currMo = CurrencyFormatter.formatCurrency(summary.currentMonthlyRunRate, mainCurrency, platformLocale)
-                        val baseMo = CurrencyFormatter.formatCurrency(summary.originalMonthlyBaseline, mainCurrency, platformLocale)
-                        Text(
-                            text = "$baseMo -> $currMo/mo",
-                            style = MaterialTheme.typography.labelMedium.withTabularNumbers(),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.price_tracker_run_rate_baseline),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val currMo = CurrencyFormatter.formatCurrency(summary.currentMonthlyRunRate, mainCurrency, platformLocale)
+                    val baseMo = CurrencyFormatter.formatCurrency(summary.originalMonthlyBaseline, mainCurrency, platformLocale)
+                    Text(
+                        text = "$baseMo -> $currMo/${LocalizedLabelMapper.billingCycleShortLabel("Monthly")}",
+                        style = MaterialTheme.typography.titleSmall.withTabularNumbers(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                     Text(
                         text = if (summary.annualizedHikeImpact > 0.5) {
                             stringResource(
@@ -1232,20 +1382,11 @@ private fun YtdComparisonCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            Text(
-                text = stringResource(
-                    R.string.price_tracker_ytd_monthly_chart_title,
-                    summary.currentYear,
-                    summary.previousYear,
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-            )
-
             YtdMonthlyDualBarChart(
                 points = summary.monthlyComparison,
                 currentYear = summary.currentYear,
                 previousYear = summary.previousYear,
+                mainCurrency = mainCurrency,
             )
         }
     }
@@ -1256,13 +1397,19 @@ private fun YtdMonthlyDualBarChart(
     points: List<YtdMonthComparisonPoint>,
     currentYear: Int,
     previousYear: Int,
+    mainCurrency: String,
 ) {
     val platformLocale = LocalLocale.current.platformLocale
+    val density = LocalDensity.current
     val currentColor = MaterialTheme.colorScheme.primary
     val previousColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     val maxVal = points.maxOfOrNull { (_, currentYearAmount, previousYearAmount) ->
         maxOf(currentYearAmount, previousYearAmount)
     }?.coerceAtLeast(1.0) ?: 1.0
+    val peakPoint = remember(points) {
+        points.maxByOrNull { (_, currentYearAmount, _) -> currentYearAmount }
+    }
     val animProgress = remember { Animatable(0f) }
 
     LaunchedEffect(points) {
@@ -1270,7 +1417,53 @@ private fun YtdMonthlyDualBarChart(
         animProgress.animateTo(1f, tween(durationMillis = 750, easing = FastOutSlowInEasing))
     }
 
+    val yAxisLabels = remember(maxVal, mainCurrency, platformLocale) {
+        val count = 4
+        val showDecimals = maxVal < 10.0
+        List(count) { idx ->
+            val value = maxVal * (idx.toFloat() / (count - 1))
+            CurrencyFormatter.formatCurrency(
+                amount = value,
+                currencyCode = mainCurrency,
+                locale = platformLocale,
+                showDecimals = showDecimals,
+            )
+        }
+    }
+    var yAxisWidthPx by remember { mutableIntStateOf(0) }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.price_tracker_ytd_monthly_chart_title,
+                    currentYear,
+                    previousYear,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            if ((peakPoint != null) && (peakPoint.currentYearAmount > 0.0)) {
+                val peakMonth = remember(peakPoint.monthNumber, platformLocale) {
+                    Month.of(peakPoint.monthNumber).getDisplayName(JavaTextStyle.SHORT, platformLocale)
+                }
+                Text(
+                    text = stringResource(
+                        R.string.price_tracker_ytd_peak,
+                        peakMonth,
+                        CurrencyFormatter.formatCurrency(peakPoint.currentYearAmount, mainCurrency, platformLocale),
+                    ),
+                    style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
         Row(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1279,49 +1472,75 @@ private fun YtdMonthlyDualBarChart(
             LegendDot(color = previousColor, label = previousYear.toString())
         }
 
-        Canvas(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(110.dp),
+                .height(126.dp),
         ) {
-            val slotWidth = size.width / points.size.coerceAtLeast(1)
-            val pairWidth = (slotWidth * 0.72f).coerceAtMost(24.dp.toPx())
-            val barWidth = (pairWidth - 2.dp.toPx()) / 2f
-            val progress = animProgress.value
+            YtdChartYAxis(
+                labels = yAxisLabels,
+                modifier = Modifier
+                    .onSizeChanged { yAxisWidthPx = it.width }
+                    .padding(end = 8.dp),
+            )
 
-            points.forEachIndexed { idx, (_, currentYearAmount, previousYearAmount) ->
-                val prevH = if (previousYearAmount > 0.0) {
-                    (previousYearAmount / maxVal).toFloat().coerceIn(0.04f, 1f) * size.height * progress
-                } else {
-                    0f
-                }
-                val currH = if (currentYearAmount > 0.0) {
-                    (currentYearAmount / maxVal).toFloat().coerceIn(0.04f, 1f) * size.height * progress
-                } else {
-                    0f
-                }
-                val startX = (idx * slotWidth) + ((slotWidth - pairWidth) / 2f)
-
-                if (prevH > 0f) {
-                    drawRoundRect(
-                        color = previousColor,
-                        topLeft = Offset(startX, size.height - prevH),
-                        size = Size(barWidth, prevH),
-                        cornerRadius = CornerRadius(6f, 6f),
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                val gridLines = 3
+                for (i in 0..gridLines) {
+                    val y = size.height * (i.toFloat() / gridLines)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = if (i < gridLines) dashEffect else null,
                     )
                 }
-                if (currH > 0f) {
-                    drawRoundRect(
-                        color = currentColor,
-                        topLeft = Offset(startX + barWidth + 2.dp.toPx(), size.height - currH),
-                        size = Size(barWidth, currH),
-                        cornerRadius = CornerRadius(6f, 6f),
-                    )
+
+                val slotWidth = size.width / points.size.coerceAtLeast(1)
+                val pairWidth = (slotWidth * 0.72f).coerceAtMost(24.dp.toPx())
+                val barWidth = (pairWidth - 2.dp.toPx()) / 2f
+                val progress = animProgress.value
+
+                points.forEachIndexed { idx, (_, currentYearAmount, previousYearAmount) ->
+                    val prevH = if (previousYearAmount > 0.0) {
+                        (previousYearAmount / maxVal).toFloat().coerceIn(0.04f, 1f) * size.height * progress
+                    } else {
+                        0f
+                    }
+                    val currH = if (currentYearAmount > 0.0) {
+                        (currentYearAmount / maxVal).toFloat().coerceIn(0.04f, 1f) * size.height * progress
+                    } else {
+                        0f
+                    }
+                    val startX = (idx * slotWidth) + ((slotWidth - pairWidth) / 2f)
+
+                    if (prevH > 0f) {
+                        drawRoundRect(
+                            color = previousColor,
+                            topLeft = Offset(startX, size.height - prevH),
+                            size = Size(barWidth, prevH),
+                            cornerRadius = CornerRadius(6f, 6f),
+                        )
+                    }
+                    if (currH > 0f) {
+                        drawRoundRect(
+                            color = currentColor,
+                            topLeft = Offset(startX + barWidth + 2.dp.toPx(), size.height - currH),
+                            size = Size(barWidth, currH),
+                            cornerRadius = CornerRadius(6f, 6f),
+                        )
+                    }
                 }
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = with(density) { yAxisWidthPx.toDp() }),
+        ) {
             points.forEach { (monthNumber) ->
                 val monthLabel = remember(monthNumber, platformLocale) {
                     Month.of(monthNumber).getDisplayName(JavaTextStyle.NARROW, platformLocale)
@@ -1334,6 +1553,27 @@ private fun YtdMonthlyDualBarChart(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun YtdChartYAxis(
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+) {
+    Column(
+        modifier = modifier.fillMaxHeight(),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.End,
+    ) {
+        labels.reversed().forEach { label ->
+            Text(
+                text = label,
+                style = style.withTabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

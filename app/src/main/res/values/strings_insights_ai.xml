@@ -130,6 +130,8 @@
     <string name="price_tracker_action_apply">Update Price</string>
     <string name="price_tracker_action_read">Read Article</string>
     <string name="price_tracker_action_dismiss">Dismiss</string>
+    <string name="price_tracker_cd_dismiss">Dismiss alert</string>
+    <string name="price_tracker_ytd_peak">Peak: %1$s (%2$s)</string>
     <string name="price_tracker_section_hike_graph">Price Hike Graph</string>
     <string name="price_tracker_hike_graph_subtitle">Monthly cost before vs. after price hikes</string>
     <string name="price_tracker_hike_graph_empty">No recorded price hikes yet. Apply a news alert or update a subscription\'s price with effective history to plot its hike impact here.</string>
