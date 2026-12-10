@@ -138,7 +138,7 @@
     <string name="price_tracker_scan_complete_found">Found %1$d new alert(s) across %2$d services.</string>
     <string name="price_tracker_section_alerts">Detected Price Increase News</string>
     <string name="price_tracker_no_alerts_title">No active price hike alerts</string>
-    <string name="price_tracker_no_alerts_subtitle">Tap Scan News above to check Google News RSS for recent price increases on your subscriptions.</string>
+    <string name="price_tracker_no_alerts_subtitle">Tap Scan News above to check Google News RSS for recent price increases matching each subscription\'s currency region.</string>
     <string name="price_tracker_current_price">Current: %1$s/%2$s</string>
     <string name="price_tracker_action_apply">Update Price</string>
     <string name="price_tracker_action_read">Read Article</string>

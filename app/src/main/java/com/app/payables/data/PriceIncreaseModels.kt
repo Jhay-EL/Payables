@@ -35,6 +35,7 @@ data class PriceIncreaseAlert(
     val detectedNewPrice: String? = null,
     val detectedCurrency: String? = null,
     val effectiveDateText: String? = null,
+    val regionName: String? = null,
     val analysisMode: PriceIncreaseAnalysisMode = PriceIncreaseAnalysisMode.LOCAL_HEURISTIC,
     val detectedAtMillis: Long = System.currentTimeMillis(),
     val isRead: Boolean = false,

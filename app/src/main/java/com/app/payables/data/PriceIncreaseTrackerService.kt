@@ -48,8 +48,8 @@ class PriceIncreaseTrackerService(
             isLenient = true
         }
 
-        private val MONEY_REGEX = Regex(
-            """([€$£₱¥])\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}(?:[.,]\d{1,2})?)\s*(USD|EUR|GBP|CAD|AUD|PHP|JPY)\b""",
+        private val TARGETED_MONEY_REGEX = Regex(
+            """(US\$|CA\$|AU\$|SG\$|HK\$|NZ\$|MX\$|R\$|[€$£₱₹₩₺₽₪฿¥])\s*(\d{1,6}(?:[.,]\d{1,2})?)|(\d{1,6}(?:[.,]\d{1,2})?)\s*(USD|EUR|GBP|CAD|AUD|PHP|JPY|INR|SGD|MYR|CHF|CNY|HKD|NZD|SEK|NOK|DKK|KRW|MXN|RUB|ZAR|TRY|BRL|PLN|THB|IDR|HUF|CZK|ILS|RON|BGN|HRK|ISK|RM|KR)\b""",
             RegexOption.IGNORE_CASE,
         )
 
@@ -58,68 +58,141 @@ class PriceIncreaseTrackerService(
             return "${payableId}_${normalizedKey.hashCode().toUInt()}"
         }
 
-        internal fun extractAmountAndCurrency(
-            text: String,
-            fallbackCurrency: String,
-        ): Pair<String?, String?> {
-            val match = MONEY_REGEX.find(text) ?: return null to null
-            val symbol = match.groupValues[1]
-            val symbolAmount = match.groupValues[2]
-            val codeAmount = match.groupValues[3]
-            val codeCurrency = match.groupValues[4]
+        private fun resolveMatchedCurrency(
+            prefixSymbol: String,
+            suffixCode: String,
+            targetCurrency: String,
+            haystackLower: String,
+        ): String? {
+            if (suffixCode.isNotBlank()) {
+                return when (val upper = suffixCode.trim().uppercase(Locale.ROOT)) {
+                    "RM" -> "MYR"
+                    "KR" -> if (targetCurrency in setOf("SEK", "NOK", "DKK", "ISK")) targetCurrency else "SEK"
+                    else -> upper
+                }
+            }
+            return when (val sym = prefixSymbol.trim().uppercase(Locale.ROOT)) {
+                "€" -> "EUR"
+                "£" -> "GBP"
+                "₱" -> "PHP"
+                "₹" -> "INR"
+                "₩" -> "KRW"
+                "₺" -> "TRY"
+                "₽" -> "RUB"
+                "₪" -> "ILS"
+                "฿" -> "THB"
+                "R$" -> "BRL"
+                "US$" -> "USD"
+                "CA$" -> "CAD"
+                "AU$" -> "AUD"
+                "SG$" -> "SGD"
+                "HK$" -> "HKD"
+                "NZ$" -> "NZD"
+                "MX$" -> "MXN"
+                "¥" -> if (targetCurrency == "CNY" && (haystackLower.contains("china") || haystackLower.contains("cny") || haystackLower.contains("rmb"))) {
+                    "CNY"
+                } else {
+                    "JPY"
+                }
+                "$" -> {
+                    val isRegionalDollar = targetCurrency in setOf("CAD", "AUD", "SGD", "HKD", "NZD", "MXN")
+                    val mentionsUs = haystackLower.contains("united states") || haystackLower.contains("u.s.") || haystackLower.contains("usd")
+                    if (isRegionalDollar && !mentionsUs) targetCurrency else "USD"
+                }
+                else -> null
+            }
+        }
 
-            val rawAmount = symbolAmount.ifBlank { codeAmount }
-            val rawCurrency = symbol.ifBlank { codeCurrency }
-            val normalizedAmount = GeminiSubscriptionService.normalizeAmount(rawAmount) ?: return null to null
-            val normalizedCurrency = GeminiSubscriptionService.normalizeCurrency(rawCurrency, fallbackCurrency)
-            return normalizedAmount to normalizedCurrency
+        internal fun extractAmountInTargetCurrency(
+            text: String,
+            targetCurrency: String,
+        ): Pair<String?, String?> {
+            val normalizedTarget = targetCurrency.trim().uppercase(Locale.ROOT)
+            val haystackLower = text.lowercase(Locale.ROOT)
+            val matchingAmounts = mutableListOf<String>()
+
+            for (match in TARGETED_MONEY_REGEX.findAll(text)) {
+                val symbol = match.groupValues[1]
+                val symbolAmount = match.groupValues[2]
+                val codeAmount = match.groupValues[3]
+                val codeCurrency = match.groupValues[4]
+
+                val matchedCurrency = resolveMatchedCurrency(
+                    prefixSymbol = symbol,
+                    suffixCode = codeCurrency,
+                    targetCurrency = normalizedTarget,
+                    haystackLower = haystackLower,
+                ) ?: continue
+
+                if (matchedCurrency != normalizedTarget) continue
+
+                val rawAmount = symbolAmount.ifBlank { codeAmount }
+                val normalizedAmount = GeminiSubscriptionService.normalizeAmount(rawAmount) ?: continue
+                matchingAmounts.add(normalizedAmount)
+            }
+
+            val bestAmount = matchingAmounts.maxByOrNull { it.toDoubleOrNull() ?: 0.0 } ?: return null to null
+            return bestAmount to normalizedTarget
         }
 
         internal fun analyzeLocally(
             payable: Payable,
             articles: List<RssNewsArticle>,
+            regionProfile: CurrencyRegionProfile = PriceIncreaseNewsClient.resolveRegionProfile(payable.currency),
         ): PriceIncreaseAlert? {
-            val top = articles.firstOrNull() ?: return null
-            val combined = "${top.title}. ${top.snippet}"
-            val (detectedPrice, detectedCurrency) = extractAmountAndCurrency(
-                text = combined,
-                fallbackCurrency = payable.currency,
-            )
-
-            // Guard against picking an unrelated or lower promotional price as a "hike"
+            val targetCurrency = payable.currency.trim().uppercase(Locale.ROOT)
             val currentNum = payable.amount.toDoubleOrNull()
-            val detectedNum = detectedPrice?.toDoubleOrNull()
-            val validNewPrice = if ((currentNum != null) && (detectedNum != null) &&
-                (detectedCurrency == payable.currency) && (detectedNum <= currentNum)
-            ) {
-                null
-            } else {
-                detectedPrice
+
+            for (candidate in articles) {
+                val combined = "${candidate.title}. ${candidate.snippet}"
+                val combinedLower = combined.lowercase(Locale.ROOT)
+                if (PriceIncreaseNewsClient.hasForeignRegionOrCurrencyConflict(combinedLower, regionProfile)) {
+                    continue
+                }
+
+                val (detectedPrice, detectedCurrency) = extractAmountInTargetCurrency(
+                    text = combined,
+                    targetCurrency = targetCurrency,
+                )
+
+                val mentionsRegion = regionProfile.localMarkers.any { marker -> combinedLower.contains(marker) }
+                if (!mentionsRegion && (detectedPrice == null)) {
+                    continue
+                }
+
+                val detectedNum = detectedPrice?.toDoubleOrNull()
+                val validNewPrice = if ((currentNum != null) && (detectedNum != null) && (detectedNum <= currentNum)) {
+                    null
+                } else {
+                    detectedPrice
+                }
+                val validCurrency = if (validNewPrice != null) detectedCurrency else null
+
+                val cleanSummary = candidate.snippet
+                    .takeIf { it.isNotBlank() && !it.equals(candidate.title, ignoreCase = true) }
+                    ?.take(180)
+                    ?: candidate.title.substringBeforeLast(" - ").trim()
+
+                return PriceIncreaseAlert(
+                    id = stableAlertId(payable.id, candidate),
+                    payableId = payable.id,
+                    payableName = payable.title,
+                    currentPrice = payable.amount,
+                    currentCurrency = targetCurrency,
+                    billingCycle = payable.billingCycle,
+                    headline = candidate.title.substringBeforeLast(" - ").trim(),
+                    summary = cleanSummary,
+                    sourceName = candidate.sourceName,
+                    sourceUrl = candidate.link,
+                    publishedAtMillis = candidate.publishedAtMillis,
+                    detectedNewPrice = validNewPrice,
+                    detectedCurrency = validCurrency,
+                    effectiveDateText = null,
+                    regionName = regionProfile.regionName,
+                    analysisMode = PriceIncreaseAnalysisMode.LOCAL_HEURISTIC,
+                )
             }
-            val validCurrency = if (validNewPrice != null) detectedCurrency else null
-
-            val cleanSummary = top.snippet
-                .takeIf { it.isNotBlank() && !it.equals(top.title, ignoreCase = true) }
-                ?.take(180)
-                ?: top.title.substringBeforeLast(" - ").trim()
-
-            return PriceIncreaseAlert(
-                id = stableAlertId(payable.id, top),
-                payableId = payable.id,
-                payableName = payable.title,
-                currentPrice = payable.amount,
-                currentCurrency = payable.currency,
-                billingCycle = payable.billingCycle,
-                headline = top.title.substringBeforeLast(" - ").trim(),
-                summary = cleanSummary,
-                sourceName = top.sourceName,
-                sourceUrl = top.link,
-                publishedAtMillis = top.publishedAtMillis,
-                detectedNewPrice = validNewPrice,
-                detectedCurrency = validCurrency,
-                effectiveDateText = null,
-                analysisMode = PriceIncreaseAnalysisMode.LOCAL_HEURISTIC,
-            )
+            return null
         }
     }
 
@@ -174,23 +247,28 @@ class PriceIncreaseTrackerService(
                 delay(REQUEST_SPACING_MS.milliseconds)
             }
 
-            val candidates = newsClient.fetchPriceIncreaseCandidates(payable.title, locale)
+            val (regionProfile, candidates) = newsClient.fetchPriceIncreaseCandidates(
+                serviceName = payable.title,
+                currencyCode = payable.currency,
+                locale = locale,
+            )
             if (candidates.isEmpty()) return@forEachIndexed
 
             val alert = when (mode) {
                 PriceIncreaseAnalysisMode.ON_DEVICE_NANO ->
-                    analyzeWithOnDeviceText(payable, candidates, languageName, mode) { prompt ->
+                    analyzeWithOnDeviceText(payable, candidates, regionProfile, languageName, mode) { prompt ->
                         nanoService.generateText(prompt)
-                    } ?: analyzeLocally(payable, candidates)
+                    } ?: analyzeLocally(payable, candidates, regionProfile)
                 PriceIncreaseAnalysisMode.ON_DEVICE_LOCAL_MODEL ->
-                    analyzeWithOnDeviceText(payable, candidates, languageName, mode) { prompt ->
+                    analyzeWithOnDeviceText(payable, candidates, regionProfile, languageName, mode) { prompt ->
                         localLlmService?.generateText(prompt, settingsManager, temperature = 0.1)
                             ?: GeminiResult.NetworkError("Local model unavailable.")
-                    } ?: analyzeLocally(payable, candidates)
+                    } ?: analyzeLocally(payable, candidates, regionProfile)
                 PriceIncreaseAnalysisMode.CLOUD_GEMINI ->
-                    analyzeWithCloudGemini(payable, candidates, settingsManager, languageName) ?: analyzeLocally(payable, candidates)
+                    analyzeWithCloudGemini(payable, candidates, regionProfile, settingsManager, languageName)
+                        ?: analyzeLocally(payable, candidates, regionProfile)
                 PriceIncreaseAnalysisMode.LOCAL_HEURISTIC ->
-                    analyzeLocally(payable, candidates)
+                    analyzeLocally(payable, candidates, regionProfile)
             }
 
             alert?.let(discovered::add)
@@ -215,17 +293,18 @@ class PriceIncreaseTrackerService(
     private suspend fun analyzeWithOnDeviceText(
         payable: Payable,
         articles: List<RssNewsArticle>,
+        regionProfile: CurrencyRegionProfile,
         languageName: String,
         mode: PriceIncreaseAnalysisMode,
         generate: suspend (String) -> GeminiResult<String>,
     ): PriceIncreaseAlert? {
         return try {
-            val prompt = buildAnalysisPrompt(payable, articles, languageName)
+            val prompt = buildAnalysisPrompt(payable, articles, regionProfile, languageName)
             when (val res = generate(prompt)) {
                 is GeminiResult.Success -> {
                     val cleaned = GeminiNanoSubscriptionService.extractFirstJsonObject(res.value)
                     val dto = json.decodeFromString<AiPriceAlertDto>(cleaned)
-                    dtoToAlert(payable, articles, dto, mode)
+                    dtoToAlert(payable, articles, dto, mode, regionProfile)
                 }
                 else -> null
             }
@@ -239,11 +318,12 @@ class PriceIncreaseTrackerService(
     private suspend fun analyzeWithCloudGemini(
         payable: Payable,
         articles: List<RssNewsArticle>,
+        regionProfile: CurrencyRegionProfile,
         settingsManager: SettingsManager,
         languageName: String,
     ): PriceIncreaseAlert? {
         return try {
-            val prompt = buildAnalysisPrompt(payable, articles, languageName)
+            val prompt = buildAnalysisPrompt(payable, articles, regionProfile, languageName)
             val schema = buildJsonObject {
                 put("type", "OBJECT")
                 putJsonObject("properties") {
@@ -284,7 +364,7 @@ class PriceIncreaseTrackerService(
                 is GeminiResult.Success -> {
                     val cleaned = GeminiSubscriptionService.stripMarkdownCodeFences(res.value)
                     val dto = json.decodeFromString<AiPriceAlertDto>(cleaned)
-                    dtoToAlert(payable, articles, dto, PriceIncreaseAnalysisMode.CLOUD_GEMINI)
+                    dtoToAlert(payable, articles, dto, PriceIncreaseAnalysisMode.CLOUD_GEMINI, regionProfile)
                 }
                 else -> null
             }
@@ -300,15 +380,35 @@ class PriceIncreaseTrackerService(
         articles: List<RssNewsArticle>,
         dto: AiPriceAlertDto,
         mode: PriceIncreaseAnalysisMode,
+        regionProfile: CurrencyRegionProfile,
     ): PriceIncreaseAlert? {
         if (!dto.hasPriceIncrease) return null
         val article = articles.getOrNull(dto.articleIndex) ?: articles.firstOrNull() ?: return null
-        val normalizedPrice = dto.newPrice?.let { GeminiSubscriptionService.normalizeAmount(it) }
-        val normalizedCurrency = if (normalizedPrice != null) {
-            GeminiSubscriptionService.normalizeCurrency(dto.currency, payable.currency)
-        } else {
-            null
+        val articleLower = "${article.title} ${article.snippet}".lowercase(Locale.ROOT)
+        if (PriceIncreaseNewsClient.hasForeignRegionOrCurrencyConflict(articleLower, regionProfile)) {
+            return null
         }
+
+        val targetCurrency = payable.currency.trim().uppercase(Locale.ROOT)
+        val rawDtoCurrency = dto.currency?.trim()?.takeIf { it.isNotBlank() }
+        if (rawDtoCurrency != null) {
+            val normalizedDtoCurrency = GeminiSubscriptionService.normalizeCurrency(rawDtoCurrency, targetCurrency)
+            if (!normalizedDtoCurrency.equals(targetCurrency, ignoreCase = true)) {
+                // Reject international price hikes reported in a different country's currency
+                return null
+            }
+        }
+
+        val normalizedPrice = dto.newPrice?.let { GeminiSubscriptionService.normalizeAmount(it) }
+        val currentNum = payable.amount.toDoubleOrNull()
+        val newNum = normalizedPrice?.toDoubleOrNull()
+        val validPrice = if ((currentNum != null) && (newNum != null) && (newNum <= currentNum)) {
+            null
+        } else {
+            normalizedPrice
+        }
+        val normalizedCurrency = if (validPrice != null) targetCurrency else null
+
         val cleanSummary = dto.summary.trim().ifBlank {
             article.snippet.ifBlank { article.title.substringBeforeLast(" - ").trim() }
         }.take(220)
@@ -318,16 +418,17 @@ class PriceIncreaseTrackerService(
             payableId = payable.id,
             payableName = payable.title,
             currentPrice = payable.amount,
-            currentCurrency = payable.currency,
+            currentCurrency = targetCurrency,
             billingCycle = payable.billingCycle,
             headline = article.title.substringBeforeLast(" - ").trim(),
             summary = cleanSummary,
             sourceName = article.sourceName,
             sourceUrl = article.link,
             publishedAtMillis = article.publishedAtMillis,
-            detectedNewPrice = normalizedPrice,
+            detectedNewPrice = validPrice,
             detectedCurrency = normalizedCurrency,
             effectiveDateText = dto.effectiveDate?.trim()?.takeIf { it.isNotBlank() },
+            regionName = regionProfile.regionName,
             analysisMode = mode,
         )
     }
@@ -335,12 +436,18 @@ class PriceIncreaseTrackerService(
     private fun buildAnalysisPrompt(
         payable: Payable,
         articles: List<RssNewsArticle>,
+        regionProfile: CurrencyRegionProfile,
         languageName: String,
     ): String = buildString {
-        appendLine("You verify subscription price-increase news for a user's subscription.")
-        appendLine("Subscription: ${payable.title} (currently ${payable.amount} ${payable.currency} / ${payable.billingCycle})")
-        appendLine("Return ONLY valid JSON: {\"hasPriceIncrease\":boolean,\"articleIndex\":0,\"summary\":\"1-2 concise sentences in $languageName\",\"newPrice\":null or \"17.99\",\"currency\":null or \"USD\",\"effectiveDate\":null or \"MMM yyyy\"}")
-        appendLine("Set hasPriceIncrease=true ONLY if an article clearly reports a real price increase or fee hike for ${payable.title}.")
+        val targetCurrency = payable.currency.trim().uppercase(Locale.ROOT)
+        appendLine("You verify regional subscription price-increase news for a user's subscription.")
+        appendLine("Subscription: ${payable.title} (currently ${payable.amount} $targetCurrency / ${payable.billingCycle})")
+        appendLine("Target region & currency: ${regionProfile.regionName} ($targetCurrency).")
+        appendLine("Return ONLY valid JSON: {\"hasPriceIncrease\":boolean,\"articleIndex\":0,\"summary\":\"1-2 concise sentences in $languageName\",\"newPrice\":null or \"17.99\",\"currency\":null or \"$targetCurrency\",\"effectiveDate\":null or \"MMM yyyy\"}")
+        appendLine("CRITICAL RULES:")
+        appendLine("1. Set hasPriceIncrease=true ONLY if an article reports a price increase that specifically applies to ${regionProfile.regionName} or bills in $targetCurrency.")
+        appendLine("2. REJECT international price hikes from other countries/currencies (for example, do NOT report US/USD price increases for a $targetCurrency subscription, and do NOT report unlocalized global rumors unless ${regionProfile.regionName} is confirmed).")
+        appendLine("3. Only set newPrice and currency when the reported price is in $targetCurrency; otherwise set both to null.")
         appendLine("Articles:")
         articles.forEachIndexed { idx, (title, _, _, _, sourceName, snippet) ->
             appendLine("[$idx] $title ($sourceName) - ${snippet.take(220)}")
@@ -415,7 +522,7 @@ class PriceIncreaseTrackerService(
         PriceIncreaseNewsClient.isTrackableServiceName(payable.title)
 
     private fun normalizedServiceKey(payable: Payable): String =
-        PriceIncreaseNewsClient.normalizeServiceQueryName(payable.title).lowercase(Locale.ROOT)
+        "${PriceIncreaseNewsClient.normalizeServiceQueryName(payable.title).lowercase(Locale.ROOT)}|${payable.currency.trim().uppercase(Locale.ROOT)}"
 
     private fun isActiveAlert(alert: PriceIncreaseAlert): Boolean = !alert.isDismissed
 }

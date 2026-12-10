@@ -819,8 +819,13 @@ private fun PriceIncreaseAlertCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val metaLine = listOfNotNull(
+                        alert.regionName?.takeIf { it.isNotBlank() },
+                        alert.sourceName.takeIf { it.isNotBlank() },
+                        publishedLabel,
+                    ).joinToString(" · ")
                     Text(
-                        text = "${alert.sourceName} · $publishedLabel",
+                        text = metaLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1647,6 +1652,9 @@ private fun buildProjectedNewsHikeBar(
     if (currentMonthly <= 0.0) return null
 
     val targetCurrency = (alert.detectedCurrency ?: payable.currency).trim().uppercase()
+    if (!targetCurrency.equals(payable.currency.trim(), ignoreCase = true)) {
+        return null
+    }
     val convertedNew = if (targetCurrency == mainCurrency.trim().uppercase()) {
         newAmount
     } else {

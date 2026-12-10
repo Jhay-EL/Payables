@@ -51,9 +51,9 @@ class PriceIncreaseAlertStore(
                 }
             }
 
-            // Retain prior non-dismissed/dismissed history up to cap so dismissals stay remembered
+            // Retain dismissed alert IDs so dismissed items stay hidden across future scans
             for (old in _alerts.value) {
-                if (old.id !in mergedMap) {
+                if ((old.id !in mergedMap) && old.isDismissed && (old.regionName != null)) {
                     mergedMap[old.id] = old
                 }
             }
@@ -95,6 +95,11 @@ class PriceIncreaseAlertStore(
         if (raw.isBlank()) return emptyList()
         return runCatching {
             json.decodeFromString<List<PriceIncreaseAlert>>(raw)
+                .filter { alert ->
+                    val currencyMatches = (alert.detectedCurrency == null) ||
+                        alert.detectedCurrency.equals(alert.currentCurrency, ignoreCase = true)
+                    currencyMatches && (alert.regionName != null)
+                }
         }.getOrDefault(emptyList())
     }
 
