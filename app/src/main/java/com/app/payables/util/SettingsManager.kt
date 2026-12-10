@@ -335,6 +335,14 @@ class SettingsManager(context: Context) {
         const val KEY_HIDE_PAUSED_FINISHED = "dashboard_hide_paused_finished"
         const val KEY_HIDE_INSIGHTS = "dashboard_hide_insights"
         const val KEY_HIDE_UPCOMING_PAYMENTS = "dashboard_hide_upcoming_payments"
+
+        // App Security & Lock Settings
+        const val KEY_SECURITY_LOCK_METHOD = "security_lock_method"
+        const val KEY_SECURITY_BIOMETRIC_QUICK_UNLOCK = "security_biometric_quick_unlock"
+        const val KEY_SECURITY_LOCK_TIMEOUT = "security_lock_timeout"
+        const val KEY_SECURITY_HIDE_IN_RECENTS = "security_hide_in_recents"
+        const val KEY_SECURITY_CREDENTIAL_HASH = "security_credential_hash"
+        const val KEY_SECURITY_CREDENTIAL_SALT = "security_credential_salt"
     }
 
     fun setAppTheme(themeName: String) {
@@ -1102,6 +1110,66 @@ class SettingsManager(context: Context) {
             remove(KEY_PRICE_INCREASE_ALERTS_JSON)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MODE)
+        }
+    }
+
+    // App Security & Lock Settings
+    fun getAppLockMethod(): AppLockMethod =
+        AppLockMethod.fromStorageKey(prefs.getString(KEY_SECURITY_LOCK_METHOD, null))
+
+    fun setAppLockMethod(method: AppLockMethod) {
+        prefs.edit { putString(KEY_SECURITY_LOCK_METHOD, method.storageKey) }
+    }
+
+    fun isAppLockEnabled(): Boolean = getAppLockMethod() != AppLockMethod.None
+
+    fun saveSecurityCredential(method: AppLockMethod, rawCredential: String) {
+        require(method.isCustomCredential) { "Only custom credential methods store a credential hash." }
+        val (hash, salt) = SecurityCredentialHasher.hashCredential(rawCredential)
+        prefs.edit {
+            putString(KEY_SECURITY_LOCK_METHOD, method.storageKey)
+            putString(KEY_SECURITY_CREDENTIAL_HASH, hash)
+            putString(KEY_SECURITY_CREDENTIAL_SALT, salt)
+        }
+    }
+
+    fun verifySecurityCredential(rawCredential: String): Boolean {
+        val hash = prefs.getString(KEY_SECURITY_CREDENTIAL_HASH, "") ?: ""
+        val salt = prefs.getString(KEY_SECURITY_CREDENTIAL_SALT, "") ?: ""
+        return SecurityCredentialHasher.verifyCredential(rawCredential, hash, salt)
+    }
+
+    fun hasStoredSecurityCredential(): Boolean =
+        !prefs.getString(KEY_SECURITY_CREDENTIAL_HASH, null).isNullOrBlank() &&
+            !prefs.getString(KEY_SECURITY_CREDENTIAL_SALT, null).isNullOrBlank()
+
+    fun isBiometricQuickUnlockEnabled(): Boolean =
+        prefs.getBoolean(KEY_SECURITY_BIOMETRIC_QUICK_UNLOCK, false)
+
+    fun setBiometricQuickUnlockEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_SECURITY_BIOMETRIC_QUICK_UNLOCK, enabled) }
+    }
+
+    fun getAppLockTimeout(): AppLockTimeout =
+        AppLockTimeout.fromStorageKey(prefs.getString(KEY_SECURITY_LOCK_TIMEOUT, null))
+
+    fun setAppLockTimeout(timeout: AppLockTimeout) {
+        prefs.edit { putString(KEY_SECURITY_LOCK_TIMEOUT, timeout.storageKey) }
+    }
+
+    fun isHideInRecentsEnabled(): Boolean =
+        prefs.getBoolean(KEY_SECURITY_HIDE_IN_RECENTS, false)
+
+    fun setHideInRecentsEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_SECURITY_HIDE_IN_RECENTS, enabled) }
+    }
+
+    fun clearSecurityLock() {
+        prefs.edit {
+            putString(KEY_SECURITY_LOCK_METHOD, AppLockMethod.None.storageKey)
+            putBoolean(KEY_SECURITY_BIOMETRIC_QUICK_UNLOCK, false)
+            remove(KEY_SECURITY_CREDENTIAL_HASH)
+            remove(KEY_SECURITY_CREDENTIAL_SALT)
         }
     }
 }

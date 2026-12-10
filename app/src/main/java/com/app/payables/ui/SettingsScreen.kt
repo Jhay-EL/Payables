@@ -9,21 +9,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.app.payables.PayablesApplication
 import com.app.payables.R
 import com.app.payables.theme.*
 import com.app.payables.util.AppLanguageManager
+import com.app.payables.util.AppLockMethod
+import com.app.payables.util.SettingsManager
 
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit = {},
     selectedItemKey: String? = null,
+    securityRefreshNonce: Int = 0,
     onOpenNotifications: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
+    onOpenSecurity: () -> Unit = {},
     onOpenCurrency: () -> Unit = {},
     onOpenLanguage: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
@@ -37,7 +44,38 @@ fun SettingsScreen(
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
+    val isPreview = LocalInspectionMode.current
     val currentLanguageLabel = AppLanguageManager.getDisplayLabelForCurrentSelection(context)
+    val securitySubtitle = remember(context, isPreview, securityRefreshNonce) {
+        if (isPreview) {
+            null
+        } else {
+            val sm = (context.applicationContext as? PayablesApplication)?.settingsManager
+                ?: SettingsManager(context)
+            val method = sm.getAppLockMethod()
+            val quickBiometrics = method.isCustomCredential && sm.isBiometricQuickUnlockEnabled()
+            Triple(method, quickBiometrics, Unit)
+        }
+    }
+    val resolvedSecuritySubtitle = when (securitySubtitle?.first) {
+        null, AppLockMethod.None -> stringResource(R.string.settings_security_subtitle)
+        AppLockMethod.Biometrics -> stringResource(R.string.settings_security_subtitle_biometrics)
+        AppLockMethod.Pin -> if (securitySubtitle.second) {
+            stringResource(R.string.settings_security_subtitle_pin_biometrics)
+        } else {
+            stringResource(R.string.settings_security_subtitle_pin)
+        }
+        AppLockMethod.Password -> if (securitySubtitle.second) {
+            stringResource(R.string.settings_security_subtitle_password_biometrics)
+        } else {
+            stringResource(R.string.settings_security_subtitle_password)
+        }
+        AppLockMethod.Pattern -> if (securitySubtitle.second) {
+            stringResource(R.string.settings_security_subtitle_pattern_biometrics)
+        } else {
+            stringResource(R.string.settings_security_subtitle_pattern)
+        }
+    }
     val listState = rememberLazyListState()
     val titleTransitionState = rememberTitleTransitionState(lazyListState = listState)
     rememberTitleMagnetEffect(lazyListState = listState)
@@ -99,6 +137,16 @@ fun SettingsScreen(
                         onClick = onOpenAppearance,
                     )
                     SettingsCard(
+                        title = stringResource(R.string.settings_security_title),
+                        subtitle = resolvedSecuritySubtitle,
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Lock) },
+                        trailing = {},
+                        isFirst = false,
+                        isLast = false,
+                        selected = selectedItemKey == "Security",
+                        onClick = onOpenSecurity,
+                    )
+                    SettingsCard(
                         title = stringResource(R.string.settings_currency_title),
                         subtitle = stringResource(R.string.settings_currency_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.AttachMoney) },
@@ -127,6 +175,35 @@ fun SettingsScreen(
                         isLast = true,
                         selected = selectedItemKey == "Widget",
                         onClick = onOpenWidget,
+                    )
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(spacing.section)) }
+
+            // Data Management section
+            item {
+                SectionHeader(text = stringResource(R.string.settings_section_data_management))
+                SettingsItemStack {
+                    SettingsCard(
+                        title = stringResource(R.string.settings_backup_title),
+                        subtitle = stringResource(R.string.settings_backup_subtitle),
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.CloudUpload) },
+                        trailing = {},
+                        isFirst = true,
+                        isLast = false,
+                        selected = selectedItemKey == "Backup",
+                        onClick = onOpenBackup,
+                    )
+                    SettingsCard(
+                        title = stringResource(R.string.settings_restore_title),
+                        subtitle = stringResource(R.string.settings_restore_subtitle),
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Restore) },
+                        trailing = {},
+                        isFirst = false,
+                        isLast = true,
+                        selected = selectedItemKey == "Restore",
+                        onClick = onOpenRestore,
                     )
                 }
             }
@@ -176,35 +253,6 @@ fun SettingsScreen(
                         isLast = true,
                         selected = selectedItemKey == "AppApi",
                         onClick = onOpenAppApi,
-                    )
-                }
-            }
-
-            item { Spacer(modifier = Modifier.height(spacing.section)) }
-
-            // Data Management section
-            item {
-                SectionHeader(text = stringResource(R.string.settings_section_data_management))
-                SettingsItemStack {
-                    SettingsCard(
-                        title = stringResource(R.string.settings_backup_title),
-                        subtitle = stringResource(R.string.settings_backup_subtitle),
-                        leading = { SettingsLeadingBadge(icon = Icons.Filled.CloudUpload) },
-                        trailing = {},
-                        isFirst = true,
-                        isLast = false,
-                        selected = selectedItemKey == "Backup",
-                        onClick = onOpenBackup,
-                    )
-                    SettingsCard(
-                        title = stringResource(R.string.settings_restore_title),
-                        subtitle = stringResource(R.string.settings_restore_subtitle),
-                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Restore) },
-                        trailing = {},
-                        isFirst = false,
-                        isLast = true,
-                        selected = selectedItemKey == "Restore",
-                        onClick = onOpenRestore,
                     )
                 }
             }

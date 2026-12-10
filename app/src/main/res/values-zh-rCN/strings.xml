@@ -59,6 +59,15 @@
     <string name="settings_notifications_subtitle">开启或关闭应用通知</string>
     <string name="settings_appearance_title">外观</string>
     <string name="settings_appearance_subtitle">更改应用配色与视觉风格</string>
+    <string name="settings_security_title">安全</string>
+    <string name="settings_security_subtitle">使用生物识别、PIN 码、密码或图案保护应用</string>
+    <string name="settings_security_subtitle_biometrics">已保护 · 设备生物识别</string>
+    <string name="settings_security_subtitle_pin">已保护 · PIN 码</string>
+    <string name="settings_security_subtitle_pin_biometrics">已保护 · PIN 码与生物识别</string>
+    <string name="settings_security_subtitle_password">已保护 · 密码</string>
+    <string name="settings_security_subtitle_password_biometrics">已保护 · 密码与生物识别</string>
+    <string name="settings_security_subtitle_pattern">已保护 · 图案</string>
+    <string name="settings_security_subtitle_pattern_biometrics">已保护 · 图案与生物识别</string>
     <string name="settings_currency_title">货币</string>
     <string name="settings_currency_subtitle">更改默认应用货币</string>
     <string name="settings_widget_title">小组件</string>

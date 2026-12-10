@@ -59,6 +59,15 @@
     <string name="settings_notifications_subtitle">アプリ通知の有効化・無効化</string>
     <string name="settings_appearance_title">外観</string>
     <string name="settings_appearance_subtitle">アプリのカラーやテーマを変更</string>
+    <string name="settings_security_title">セキュリティ</string>
+    <string name="settings_security_subtitle">生体認証、PIN、パスワード、またはパターンで保護</string>
+    <string name="settings_security_subtitle_biometrics">保護中 · 端末の生体認証</string>
+    <string name="settings_security_subtitle_pin">保護中 · PIN</string>
+    <string name="settings_security_subtitle_pin_biometrics">保護中 · PIN と生体認証</string>
+    <string name="settings_security_subtitle_password">保護中 · パスワード</string>
+    <string name="settings_security_subtitle_password_biometrics">保護中 · パスワードと生体認証</string>
+    <string name="settings_security_subtitle_pattern">保護中 · パターン</string>
+    <string name="settings_security_subtitle_pattern_biometrics">保護中 · パターンと生体認証</string>
     <string name="settings_currency_title">通貨</string>
     <string name="settings_currency_subtitle">アプリのデフォルト通貨を変更</string>
     <string name="settings_widget_title">ウィジェット</string>

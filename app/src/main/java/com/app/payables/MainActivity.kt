@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -19,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -53,7 +56,9 @@ import com.app.payables.ui.settings.AiEngineSettingsScreen
 import com.app.payables.ui.settings.AppApiSettingsScreen
 import com.app.payables.ui.settings.NotificationScreen
 import com.app.payables.ui.settings.AppearanceScreen
+import com.app.payables.ui.settings.SecurityScreen
 import com.app.payables.ui.settings.AppThemeChoice
+import com.app.payables.ui.security.AppLockGateOverlay
 import com.app.payables.ui.settings.CurrencyScreen
 import com.app.payables.ui.settings.LanguageScreen
 import com.app.payables.ui.settings.WidgetScreen
@@ -114,6 +119,11 @@ class MainActivity : AppCompatActivity() {
         // Always ensure notification channel exists on Android 8+
         AppNotificationManager(this).createNotificationChannel()
 
+        val app = applicationContext as? PayablesApplication
+        val initialSettingsManager = app?.settingsManager ?: SettingsManager(this)
+        applyRecentsPrivacyFlag(initialSettingsManager.isHideInRecentsEnabled())
+        app?.appLockSessionManager?.initializeIfNeeded(initialSettingsManager.isAppLockEnabled())
+
         // Request permissions on first launch
         requestInitialPermissionsIfNeeded()
 
@@ -140,7 +150,14 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val activity = this@MainActivity
-            val settingsManager = remember { SettingsManager(activity) }
+            val app = activity.applicationContext as? PayablesApplication
+            val settingsManager = remember { app?.settingsManager ?: SettingsManager(activity) }
+            val appLockSessionManager = app?.appLockSessionManager
+            val isAppLocked by (
+                appLockSessionManager?.isLocked?.collectAsState()
+                    ?: remember { mutableStateOf(false) }
+                )
+            var securityRefreshNonce by remember { mutableIntStateOf(0) }
             var themeChoice by remember {
                 val saved = settingsManager.getAppTheme()
                 mutableStateOf(
@@ -364,8 +381,10 @@ class MainActivity : AppCompatActivity() {
                                 SettingsScreen(
                                     onBack = { back() },
                                     selectedItemKey = if (isInSettingsTwoPane) activeSettingsHighlightRoute.name else null,
+                                    securityRefreshNonce = securityRefreshNonce,
                                     onOpenNotifications = { selectSettingsDestination(AppRoute.Notifications) },
                                     onOpenAppearance = { selectSettingsDestination(AppRoute.Appearance) },
+                                    onOpenSecurity = { selectSettingsDestination(AppRoute.Security) },
                                     onOpenCurrency = { selectSettingsDestination(AppRoute.Currency) },
                                     onOpenLanguage = { selectSettingsDestination(AppRoute.Language) },
                                     onOpenWidget = { selectSettingsDestination(AppRoute.Widget) },
@@ -499,6 +518,16 @@ class MainActivity : AppCompatActivity() {
                                 CurrencyScreen(
                                     onBack = { back() },
                                 )
+                            AppRoute.Security ->
+                                SecurityScreen(
+                                    onBack = { back() },
+                                    onHideInRecentsChanged = { enabled ->
+                                        activity.applyRecentsPrivacyFlag(enabled)
+                                    },
+                                    onSecurityStateChanged = {
+                                        securityRefreshNonce++
+                                    },
+                                )
                             AppRoute.Widget ->
                                 WidgetScreen(
                                     onBack = { back() },
@@ -615,7 +644,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     
                     // Notification permission dialog
-                    if (showNotificationPermDialog) {
+                    if (!isAppLocked && showNotificationPermDialog) {
                         val permissionLauncher = rememberLauncherForActivityResult(
                             contract = ActivityResultContracts.RequestPermission(),
                         ) { isGranted ->
@@ -641,7 +670,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     
                     // Alarm permission dialog
-                    if (showAlarmPermDialog) {
+                    if (!isAppLocked && showAlarmPermDialog) {
                         AppAlertDialog(
                             onDismissRequest = { showAlarmPermDialog = false },
                             confirmButton = {
@@ -663,14 +692,42 @@ class MainActivity : AppCompatActivity() {
                             text = { Text(stringResource(R.string.alarm_permission_message)) },
                         )
                     }
+
+                    if (isAppLocked) {
+                        AppLockGateOverlay(
+                            settingsManager = settingsManager,
+                            useGradientBackground = useGradientBackground,
+                            gradientPreset = gradientPreset,
+                            onUnlocked = {
+                                appLockSessionManager?.unlock()
+                            },
+                        )
+                    }
                 }
                 }
             }
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        val app = applicationContext as? PayablesApplication
+        val settingsManager = app?.settingsManager ?: SettingsManager(this)
+        applyRecentsPrivacyFlag(settingsManager.isHideInRecentsEnabled())
+        app?.appLockSessionManager?.onAppForegrounded(
+            elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            isLockEnabled = settingsManager.isAppLockEnabled(),
+            timeout = settingsManager.getAppLockTimeout(),
+        )
+    }
+
     override fun onStop() {
         super.onStop()
+        val app = applicationContext as? PayablesApplication
+        app?.appLockSessionManager?.onAppBackgrounded(
+            elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            isChangingConfigurations = isChangingConfigurations,
+        )
         if (WidgetUtils.hasAnyActiveWidgets(this)) {
             WidgetRefreshWorker.syncSchedulingWithActiveWidgets(this)
             WidgetRefreshWorker.enqueueImmediate(this)
@@ -728,13 +785,25 @@ class MainActivity : AppCompatActivity() {
         val notificationManager = AppNotificationManager(this)
         notificationManager.createNotificationChannel()
     }
+
+    private fun applyRecentsPrivacyFlag(enabled: Boolean) {
+        if (enabled) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE,
+            )
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 }
 
-private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Language, Widget, AiEngine, EmailScanner, AgentApi, AgentPayableReview, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor, PriceIncreaseTracker }
+private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Security, Currency, Language, Widget, AiEngine, EmailScanner, AgentApi, AgentPayableReview, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor, PriceIncreaseTracker }
 
 private fun AppRoute.isSettingsTopLevel(): Boolean = when (this) {
     AppRoute.Notifications,
     AppRoute.Appearance,
+    AppRoute.Security,
     AppRoute.Currency,
     AppRoute.Language,
     AppRoute.Widget,

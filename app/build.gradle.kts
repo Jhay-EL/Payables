@@ -94,6 +94,7 @@ dependencies {
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.biometric)
 
     // Jetpack Compose (Compose 1.12.1 BOM + Material 3 1.5.0 Expressive for Android 17 / API 37.0)
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))

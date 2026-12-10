@@ -58,6 +58,15 @@
     <string name="settings_notifications_subtitle">Attiva o disattiva le notifiche dell\'app</string>
     <string name="settings_appearance_title">Aspetto</string>
     <string name="settings_appearance_subtitle">Cambia l\'aspetto e i colori dell\'app</string>
+    <string name="settings_security_title">Sicurezza</string>
+    <string name="settings_security_subtitle">Proteggi l\'app con biometria, PIN, password o sequenza</string>
+    <string name="settings_security_subtitle_biometrics">Protetto · Biometria del dispositivo</string>
+    <string name="settings_security_subtitle_pin">Protetto · PIN</string>
+    <string name="settings_security_subtitle_pin_biometrics">Protetto · PIN e biometria</string>
+    <string name="settings_security_subtitle_password">Protetto · Password</string>
+    <string name="settings_security_subtitle_password_biometrics">Protetto · Password e biometria</string>
+    <string name="settings_security_subtitle_pattern">Protetto · Sequenza</string>
+    <string name="settings_security_subtitle_pattern_biometrics">Protetto · Sequenza e biometria</string>
     <string name="settings_currency_title">Valuta</string>
     <string name="settings_currency_subtitle">Cambia la valuta predefinita dell\'app</string>
     <string name="settings_widget_title">Widget</string>

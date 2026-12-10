@@ -58,6 +58,15 @@
     <string name="settings_notifications_subtitle">I-enable o i-disable ang mga notification ng app</string>
     <string name="settings_appearance_title">Hitsura</string>
     <string name="settings_appearance_subtitle">Baguhin ang kulay at tema ng app</string>
+    <string name="settings_security_title">Seguridad</string>
+    <string name="settings_security_subtitle">Protektahan ang app gamit ang biometrics, PIN, password, o pattern</string>
+    <string name="settings_security_subtitle_biometrics">Protektado · Biometrics ng device</string>
+    <string name="settings_security_subtitle_pin">Protektado · PIN</string>
+    <string name="settings_security_subtitle_pin_biometrics">Protektado · PIN at biometrics</string>
+    <string name="settings_security_subtitle_password">Protektado · Password</string>
+    <string name="settings_security_subtitle_password_biometrics">Protektado · Password at biometrics</string>
+    <string name="settings_security_subtitle_pattern">Protektado · Pattern</string>
+    <string name="settings_security_subtitle_pattern_biometrics">Protektado · Pattern at biometrics</string>
     <string name="settings_currency_title">Currency</string>
     <string name="settings_currency_subtitle">Baguhin ang default na currency ng app</string>
     <string name="settings_widget_title">Widget</string>

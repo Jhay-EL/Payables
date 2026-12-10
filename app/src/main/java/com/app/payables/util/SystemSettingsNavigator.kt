@@ -91,11 +91,19 @@ object SystemSettingsNavigator {
         launchSafely(context, intent)
     }
 
+    fun openSecuritySettings(context: Context) {
+        val intent = Intent(Settings.ACTION_SECURITY_SETTINGS)
+        if (!launchSafely(context, intent)) {
+            launchSafely(context, Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
     private fun launchSafely(context: Context, intent: Intent): Boolean {
         if (context !is Activity) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return try {
+            context.suppressNextAppLock()
             context.startActivity(intent)
             true
         } catch (_: Exception) {

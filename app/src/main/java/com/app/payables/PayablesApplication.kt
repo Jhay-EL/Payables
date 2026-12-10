@@ -29,6 +29,7 @@ import com.app.payables.data.PayableRepository
 import com.app.payables.data.PriceIncreaseAlertStore
 import com.app.payables.data.PriceIncreaseNewsClient
 import com.app.payables.data.PriceIncreaseTrackerService
+import com.app.payables.util.AppLockSessionManager
 import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.work.AiSummaryNotificationWorker
@@ -103,6 +104,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     
     // Utility managers
     val settingsManager by lazy { SettingsManager(this) }
+    val appLockSessionManager by lazy { AppLockSessionManager() }
     val googleDriveManager by lazy { GoogleDriveManager(this) }
     
     // Application-scoped coroutine scope for long-running operations
