@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -57,6 +58,7 @@ import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.SystemSettingsNavigator
 import com.app.payables.work.AiSummaryNotificationWorker
+import com.app.payables.work.PriceIncreaseScanWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -188,6 +190,7 @@ fun NotificationScreen(
     var dueQuickActions by remember { mutableStateOf(settingsManager.isDueNotificationQuickActions()) }
     var weeklySummaryEnabled by remember { mutableStateOf(settingsManager.isAiWeeklySummaryEnabled()) }
     var monthlySummaryEnabled by remember { mutableStateOf(settingsManager.isAiMonthlySummaryEnabled()) }
+    var priceIncreaseAlertsEnabled by remember { mutableStateOf(settingsManager.isPriceIncreaseNotificationsEnabled()) }
     var isOnDeviceAi by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
     var hasCloudApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
     var nanoAvailable by remember { mutableStateOf(value = false) }
@@ -211,6 +214,7 @@ fun NotificationScreen(
         settingsManager.setPushNotificationsEnabled(enabled = true)
         notificationManager.createNotificationChannel()
         AiSummaryNotificationWorker.syncScheduling(context)
+        PriceIncreaseScanWorker.syncScheduling(context)
         rescheduleInBackground()
     }
 
@@ -218,6 +222,7 @@ fun NotificationScreen(
         pushEnabled = false
         settingsManager.setPushNotificationsEnabled(enabled = false)
         AiSummaryNotificationWorker.syncScheduling(context)
+        PriceIncreaseScanWorker.syncScheduling(context)
         app?.applicationScope?.launch(Dispatchers.IO) {
             app.payableRepository.cancelAllAlarms()
         }
@@ -595,6 +600,19 @@ fun NotificationScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.padding(top = spacing.sm, start = spacing.xs, end = spacing.xs),
+            )
+
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            SectionHeader(stringResource(R.string.notif_set_section_price_alerts))
+            PriceIncreaseAlertsGroup(
+                pushEnabled = pushEnabled,
+                priceIncreaseAlertsEnabled = priceIncreaseAlertsEnabled,
+                onToggle = { enabled ->
+                    priceIncreaseAlertsEnabled = enabled
+                    settingsManager.setPriceIncreaseNotificationsEnabled(enabled)
+                    PriceIncreaseScanWorker.syncScheduling(context)
+                },
             )
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
@@ -1665,6 +1683,69 @@ private fun AiSummaryNotificationsGroup(
                 checked = monthlySummaryEnabled && canToggle,
                 onCheckedChange = { if (canToggle) onToggleMonthly(it) },
                 enabled = canToggle,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PriceIncreaseAlertsGroup(
+    pushEnabled: Boolean,
+    priceIncreaseAlertsEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val cardAlpha = if (pushEnabled) 1f else 0.5f
+
+    AppGroupedCard(
+        onClick = { if (pushEnabled) onToggle(!priceIncreaseAlertsEnabled) },
+        isFirst = true,
+        isLast = true,
+        enabled = pushEnabled,
+        modifier = Modifier.graphicsLayer { alpha = cardAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.TrendingUp,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.notif_set_price_alerts_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = if (pushEnabled) {
+                        stringResource(R.string.notif_set_price_alerts_subtitle)
+                    } else {
+                        stringResource(R.string.notif_set_enable_push_first)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = priceIncreaseAlertsEnabled && pushEnabled,
+                onCheckedChange = { if (pushEnabled) onToggle(it) },
+                enabled = pushEnabled,
             )
         }
     }

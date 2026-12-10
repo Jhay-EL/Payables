@@ -38,6 +38,8 @@
     <string name="notif_channel_silent_desc">Quiet notifications for due payables without sound or pop-ups</string>
     <string name="notif_channel_summary_name">AI Payable Summaries</string>
     <string name="notif_channel_summary_desc">AI-powered weekly and monthly summaries of your payables</string>
+    <string name="notif_channel_price_alert_name">Price Increase Alerts</string>
+    <string name="notif_channel_price_alert_desc">Alerts when subscription price increase news is detected for your payables</string>
     <string name="notif_custom_tone">Custom tone</string>
     <string name="notif_via_method"> via %1$s</string>
     <string name="notif_title_overdue">Overdue: %1$s</string>
@@ -77,4 +79,9 @@
     <string name="ai_summary_fallback_remaining">%1$d payable(s) due %2$s (%3$s) including %4$s.</string>
     <string name="ai_summary_fallback_next">No payables due %1$s. Next up: %2$s on %3$s.</string>
     <string name="ai_summary_fallback_clear">All clear %1$s across your %2$d active payables.</string>
+
+    <!-- Subscription Price Increase Notifications -->
+    <string name="price_alert_notif_title_one">Price hike alert: %1$s</string>
+    <string name="price_alert_notif_title_other">%1$d subscription price hike alerts</string>
+    <string name="price_alert_notif_body_other">Recent price increase news found for %1$s.</string>
 </resources>

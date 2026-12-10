@@ -25,12 +25,16 @@ import com.app.payables.data.GmailOAuthScannerClient
 import com.app.payables.data.ImapEmailScannerClient
 import com.app.payables.data.OutlookOAuthScannerClient
 import com.app.payables.data.PayableRepository
+import com.app.payables.data.PriceIncreaseAlertStore
+import com.app.payables.data.PriceIncreaseNewsClient
+import com.app.payables.data.PriceIncreaseTrackerService
 import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.work.AiSummaryNotificationWorker
 import com.app.payables.work.CloudBackupSyncWorker
 import com.app.payables.work.ExchangeRateSyncWorker
 import com.app.payables.work.PayableStatusWorker
+import com.app.payables.work.PriceIncreaseScanWorker
 import com.app.payables.work.WidgetRefreshWorker
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +52,16 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     val geminiNanoSubscriptionService by lazy { GeminiNanoSubscriptionService() }
     val aiSubscriptionAdvisorService by lazy {
         AiSubscriptionAdvisorService(geminiSubscriptionService, geminiNanoSubscriptionService)
+    }
+    val priceIncreaseNewsClient by lazy { PriceIncreaseNewsClient() }
+    val priceIncreaseAlertStore by lazy { PriceIncreaseAlertStore(settingsManager) }
+    val priceIncreaseTrackerService by lazy {
+        PriceIncreaseTrackerService(
+            newsClient = priceIncreaseNewsClient,
+            cloudService = geminiSubscriptionService,
+            nanoService = geminiNanoSubscriptionService,
+            alertStore = priceIncreaseAlertStore,
+        )
     }
     val imapEmailScannerClient by lazy { ImapEmailScannerClient() }
     val gmailOAuthScannerClient by lazy { GmailOAuthScannerClient(this) }
@@ -143,6 +157,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
 
         WidgetRefreshWorker.syncSchedulingWithActiveWidgets(this)
         AiSummaryNotificationWorker.syncScheduling(this)
+        PriceIncreaseScanWorker.syncScheduling(this)
     }
 
     override fun newImageLoader(): ImageLoader {

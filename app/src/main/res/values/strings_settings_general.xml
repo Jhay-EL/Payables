@@ -75,6 +75,9 @@
     <string name="notif_set_configure_ai_first">Configure AI Engine to enable</string>
     <string name="notif_set_ai_footer_enabled">Powered by %1$s. Weekly recaps arrive every Sunday and monthly recaps arrive on the last day of each month.</string>
     <string name="notif_set_ai_footer_disabled">Configure Cloud Gemini or On-Device Nano in AI Engine settings to receive personalized weekly and monthly payable summaries.</string>
+    <string name="notif_set_section_price_alerts">Price Increase Alerts</string>
+    <string name="notif_set_price_alerts_title">Subscription price hike news</string>
+    <string name="notif_set_price_alerts_subtitle">Scan Google News RSS periodically and notify on price increases</string>
     <string name="notif_set_switch_text_input_cd">Switch to text input</string>
     <string name="notif_set_switch_clock_dial_cd">Switch to clock dial</string>
 

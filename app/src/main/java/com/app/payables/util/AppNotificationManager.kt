@@ -24,6 +24,7 @@ import androidx.core.net.toUri
 import com.app.payables.MainActivity
 import com.app.payables.R
 import com.app.payables.data.Payable
+import com.app.payables.data.PriceIncreaseAlert
 import com.app.payables.work.NotificationBroadcastReceiver
 import java.io.File
 import java.time.LocalDate
@@ -40,9 +41,11 @@ class AppNotificationManager(private val context: Context) {
         const val URGENT_CHANNEL_ID = "payable_reminders_urgent"
         const val SILENT_CHANNEL_ID = "payable_reminders_silent"
         const val SUMMARY_CHANNEL_ID = "ai_payable_summaries"
+        const val PRICE_ALERT_CHANNEL_ID = "price_increase_alerts"
         private const val WEEKLY_SUMMARY_NOTIFICATION_ID = 9001
         private const val MONTHLY_SUMMARY_NOTIFICATION_ID = 9002
         private const val AGENT_REVIEW_NOTIFICATION_ID = 9003
+        private const val PRICE_ALERT_NOTIFICATION_ID = 9004
         private const val MARK_PAID_ACTION_SALT = 0x2c1b3c6d
         private const val SNOOZE_ACTION_SALT = 0x4a5b6c7d
         private const val ADVANCE_REMINDER_NOTIF_SALT = 0x1f2e3d4c
@@ -80,6 +83,10 @@ class AppNotificationManager(private val context: Context) {
 
     fun getActiveSummaryChannelId(): String {
         return "${SUMMARY_CHANNEL_ID}_v${settingsManager.getNotificationChannelVersion()}"
+    }
+
+    fun getActivePriceAlertChannelId(): String {
+        return "${PRICE_ALERT_CHANNEL_ID}_v${settingsManager.getNotificationChannelVersion()}"
     }
 
     private fun grantSystemUiReadPermissionIfNeeded(uri: Uri?) {
@@ -155,6 +162,7 @@ class AppNotificationManager(private val context: Context) {
         activeReminderId: String,
         activeUrgentId: String,
         activeSummaryId: String,
+        activePriceAlertId: String,
     ) {
         try {
             val existing = notificationManager.notificationChannels ?: return
@@ -163,7 +171,8 @@ class AppNotificationManager(private val context: Context) {
                 val isObsoleteReminder = (id == CHANNEL_ID) || (id.startsWith("${CHANNEL_ID}_v") && (id != activeReminderId))
                 val isObsoleteUrgent = (id == URGENT_CHANNEL_ID) || (id.startsWith("${URGENT_CHANNEL_ID}_v") && (id != activeUrgentId))
                 val isObsoleteSummary = (id == SUMMARY_CHANNEL_ID) || (id.startsWith("${SUMMARY_CHANNEL_ID}_v") && (id != activeSummaryId))
-                if (isObsoleteReminder || isObsoleteUrgent || isObsoleteSummary) {
+                val isObsoletePriceAlert = (id == PRICE_ALERT_CHANNEL_ID) || (id.startsWith("${PRICE_ALERT_CHANNEL_ID}_v") && (id != activePriceAlertId))
+                if (isObsoleteReminder || isObsoleteUrgent || isObsoleteSummary || isObsoletePriceAlert) {
                     notificationManager.deleteNotificationChannel(id)
                 }
             }
@@ -177,6 +186,7 @@ class AppNotificationManager(private val context: Context) {
             val activeReminderId = getActiveReminderChannelId()
             val activeUrgentId = getActiveUrgentChannelId()
             val activeSummaryId = getActiveSummaryChannelId()
+            val activePriceAlertId = getActivePriceAlertChannelId()
             val soundUri = resolveActiveNotificationSoundUri()
             grantSystemUiReadPermissionIfNeeded(soundUri)
             val audioAttributes = AudioAttributes.Builder()
@@ -188,6 +198,7 @@ class AppNotificationManager(private val context: Context) {
                 activeReminderId = activeReminderId,
                 activeUrgentId = activeUrgentId,
                 activeSummaryId = activeSummaryId,
+                activePriceAlertId = activePriceAlertId,
             )
 
             val locCtx = AppLanguageManager.localizedContext(context)
@@ -244,6 +255,20 @@ class AppNotificationManager(private val context: Context) {
                 setSound(soundUri, if (soundUri != null) audioAttributes else null)
             }
             notificationManager.createNotificationChannel(summaryChannel)
+
+            val priceAlertChannel = NotificationChannel(
+                activePriceAlertId,
+                locCtx.getString(R.string.notif_channel_price_alert_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = locCtx.getString(R.string.notif_channel_price_alert_desc)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                setShowBadge(true)
+                enableLights(true)
+                enableVibration(true)
+                setSound(soundUri, if (soundUri != null) audioAttributes else null)
+            }
+            notificationManager.createNotificationChannel(priceAlertChannel)
             Log.d(TAG, "Notification channels created successfully (version=${settingsManager.getNotificationChannelVersion()}, sound=$soundUri)")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to create notification channel", e)
@@ -688,6 +713,98 @@ class AppNotificationManager(private val context: Context) {
             true
         } catch (e: Exception) {
             Log.w(TAG, "Failed to post AI agent payable review notification", e)
+            false
+        }
+    }
+
+    fun isPriceAlertChannelEnabled(): Boolean {
+        return try {
+            val channel = notificationManager.getNotificationChannel(getActivePriceAlertChannelId()) ?: return true
+            channel.importance != NotificationManager.IMPORTANCE_NONE
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not inspect price alert notification channel", e)
+            true
+        }
+    }
+
+    /**
+     * Posts a notification summarizing newly discovered subscription price-increase news alerts.
+     */
+    fun sendPriceIncreaseAlertNotification(
+        alerts: List<PriceIncreaseAlert>,
+        showOnLockscreen: Boolean = true,
+    ): Boolean {
+        return alerts.isNotEmpty() && try {
+            if (!hasNotificationPermission() || !areSystemNotificationsEnabled()) {
+                return false
+            }
+            createNotificationChannel()
+            if (!isPriceAlertChannelEnabled()) {
+                return false
+            }
+
+            val locCtx = AppLanguageManager.localizedContext(context)
+            val channelId = getActivePriceAlertChannelId()
+            val soundUri = resolveActiveNotificationSoundUri()
+            val visibility = if (showOnLockscreen) {
+                NotificationCompat.VISIBILITY_PUBLIC
+            } else {
+                NotificationCompat.VISIBILITY_SECRET
+            }
+
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_OPEN_PRICE_TRACKER, true)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                PRICE_ALERT_NOTIFICATION_ID,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+            val (_, _, payableName, _, _, _, headline, summary) = alerts.first()
+            val title = if (alerts.size == 1) {
+                locCtx.getString(R.string.price_alert_notif_title_one, payableName)
+            } else {
+                locCtx.getString(R.string.price_alert_notif_title_other, alerts.size)
+            }
+            val body = if (alerts.size == 1) {
+                summary.ifBlank { headline }
+            } else {
+                val names = alerts
+                    .asSequence()
+                    .map(PriceIncreaseAlert::payableName)
+                    .distinct()
+                    .take(3)
+                    .joinToString(", ")
+                locCtx.getString(R.string.price_alert_notif_body_other, names)
+            }
+
+            val builder = NotificationCompat.Builder(context, channelId)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setVisibility(visibility)
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setContentIntent(pendingIntent)
+
+            if (soundUri != null) {
+                builder.setSound(soundUri)
+            } else {
+                builder.setSilent(true)
+            }
+
+            notificationManager.notify(PRICE_ALERT_NOTIFICATION_ID, builder.build())
+            true
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Security exception sending price increase alert notification", e)
+            false
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to send price increase alert notification", e)
             false
         }
     }
