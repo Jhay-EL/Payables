@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">全部</string>
+    <string name="widget_ui_filter_this_week">本周</string>
+    <string name="widget_ui_filter_this_month">本月</string>
+    <string name="widget_ui_total_active">进行中总计</string>
+    <string name="widget_ui_due_soon">即将到期</string>
+    <string name="widget_ui_next_due">下次到期</string>
+    <string name="widget_ui_all_active">全部进行中</string>
+    <string name="widget_ui_no_payables">暂无账单</string>
+    <string name="widget_ui_overdue">已逾期</string>
+    <string name="widget_ui_due_today">今日到期</string>
+    <string name="widget_ui_today">今天</string>
+    <string name="widget_ui_due_tomorrow">明日到期</string>
+    <string name="widget_ui_tomorrow">明天</string>
+    <string name="widget_ui_due_in_days">%1$d 天后到期</string>
+    <string name="widget_ui_days_count">%1$d 天</string>
+    <string name="widget_ui_days_count_cap">%1$d 天</string>
+    <string name="widget_ui_due_in_week_one">1 周后到期</string>
+    <string name="widget_ui_due_in_weeks">%1$d 周后到期</string>
+    <string name="widget_ui_week_one">1 周</string>
+    <string name="widget_ui_week_one_cap">1 周</string>
+    <string name="widget_ui_weeks_count">%1$d 周</string>
+    <string name="widget_ui_weeks_count_cap">%1$d 周</string>
+    <string name="widget_ui_due_in_month_one">1 个月后到期</string>
+    <string name="widget_ui_due_in_months">%1$d 个月后到期</string>
+    <string name="widget_ui_month_one">1 个月</string>
+    <string name="widget_ui_month_one_cap">1 个月</string>
+    <string name="widget_ui_months_count">%1$d 个月</string>
+    <string name="widget_ui_months_count_cap">%1$d 个月</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">账单提醒</string>
+    <string name="notif_channel_reminders_desc">即将到期账单的通知提醒</string>
+    <string name="notif_channel_urgent_name">紧急账单提醒</string>
+    <string name="notif_channel_urgent_desc">到期账单的高优先级持续提醒</string>
+    <string name="notif_channel_silent_name">静音账单提醒</string>
+    <string name="notif_channel_silent_desc">无声音无弹窗的静默到期通知</string>
+    <string name="notif_channel_summary_name">AI 账单摘要</string>
+    <string name="notif_channel_summary_desc">由 AI 生成的每周与每月账单汇总</string>
+    <string name="notif_custom_tone">自定义铃声</string>
+    <string name="notif_via_method">（%1$s）</string>
+    <string name="notif_title_overdue">已逾期：%1$s</string>
+    <string name="notif_title_due_today">今日到期：%1$s</string>
+    <string name="notif_title_due_tomorrow">明日到期：%1$s</string>
+    <string name="notif_title_upcoming">即将到期：%1$s</string>
+    <string name="notif_body_amount_overdue">%1$s 已逾期%2$s。</string>
+    <string name="notif_body_amount_due_today">%1$s 今日到期%2$s。</string>
+    <string name="notif_body_amount_due_tomorrow">%1$s 明日到期%2$s。</string>
+    <string name="notif_body_amount_due_in_days">%1$s 将在 %2$d 天后到期%3$s。</string>
+    <string name="notif_body_payable_overdue">您的 %1$s 账单已逾期。</string>
+    <string name="notif_body_payable_due_today">您的 %1$s 账单今日到期。</string>
+    <string name="notif_body_payable_due_tomorrow">您的 %1$s 账单明日到期。</string>
+    <string name="notif_body_payable_due_in_days">您的 %1$s 账单将在 %2$d 天后到期。</string>
+    <string name="notif_advance_title_tomorrow">提醒：%1$s 明日到期</string>
+    <string name="notif_advance_title_days">提醒：%1$s 将在 %2$d 天后到期</string>
+    <string name="notif_advance_title_today">提醒：%1$s 今日到期</string>
+    <string name="notif_advance_title_default">提醒：%1$s</string>
+    <string name="notif_advance_amount_tomorrow">%1$s 明日到期（%2$s）%3$s。</string>
+    <string name="notif_advance_amount_days">%1$s 将于 %2$s 到期（%3$d 天后）%4$s。</string>
+    <string name="notif_advance_amount_today">%1$s 今日到期（%2$s）%3$s。</string>
+    <string name="notif_advance_amount_past">%1$s 已于 %2$s 到期%3$s。</string>
+    <string name="notif_advance_payable_tomorrow">您的 %1$s 账单明日到期（%2$s）。</string>
+    <string name="notif_advance_payable_days">您的 %1$s 账单将于 %2$s 到期（%3$d 天后）。</string>
+    <string name="notif_advance_payable_today">您的 %1$s 账单今日到期（%2$s）。</string>
+    <string name="notif_advance_payable_past">您的 %1$s 账单已于 %2$s 到期。</string>
+    <string name="notif_action_mark_paid">标记为已付款</string>
+    <string name="notif_action_snooze_1h">1 小时后提醒</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">每周账单摘要</string>
+    <string name="ai_summary_monthly_title">每月账单摘要</string>
+    <string name="ai_summary_period_week">本周</string>
+    <string name="ai_summary_period_month">本月</string>
+    <string name="ai_summary_fallback_all_paid">您已完成%2$s的全部 %1$d 笔账单（共 %3$s），全部结清！</string>
+    <string name="ai_summary_fallback_mixed">%5$s已付 %1$d 笔（%2$s），剩余 %3$d 笔（%4$s）。</string>
+    <string name="ai_summary_fallback_remaining">%2$s有 %1$d 笔账单到期（%3$s），包括 %4$s。</string>
+    <string name="ai_summary_fallback_next">%1$s暂无到期账单。下一笔：%2$s（%3$s）。</string>
+    <string name="ai_summary_fallback_clear">%1$s您的 %2$d 笔进行中账单均已结清。</string>
+</resources>

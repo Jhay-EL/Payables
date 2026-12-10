@@ -1,0 +1,80 @@
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">Tutti</string>
+    <string name="widget_ui_filter_this_week">Questa settimana</string>
+    <string name="widget_ui_filter_this_month">Questo mese</string>
+    <string name="widget_ui_total_active">Totale attivi</string>
+    <string name="widget_ui_due_soon">In scadenza</string>
+    <string name="widget_ui_next_due">Prossima scadenza</string>
+    <string name="widget_ui_all_active">Tutti gli attivi</string>
+    <string name="widget_ui_no_payables">Nessun pagamento</string>
+    <string name="widget_ui_overdue">Scaduto</string>
+    <string name="widget_ui_due_today">Scade oggi</string>
+    <string name="widget_ui_today">Oggi</string>
+    <string name="widget_ui_due_tomorrow">Scade domani</string>
+    <string name="widget_ui_tomorrow">Domani</string>
+    <string name="widget_ui_due_in_days">Scade tra %1$d giorni</string>
+    <string name="widget_ui_days_count">%1$d giorni</string>
+    <string name="widget_ui_days_count_cap">%1$d Giorni</string>
+    <string name="widget_ui_due_in_week_one">Scade tra 1 settimana</string>
+    <string name="widget_ui_due_in_weeks">Scade tra %1$d settimane</string>
+    <string name="widget_ui_week_one">1 settimana</string>
+    <string name="widget_ui_week_one_cap">1 Settimana</string>
+    <string name="widget_ui_weeks_count">%1$d settimane</string>
+    <string name="widget_ui_weeks_count_cap">%1$d Settimane</string>
+    <string name="widget_ui_due_in_month_one">Scade tra 1 mese</string>
+    <string name="widget_ui_due_in_months">Scade tra %1$d mesi</string>
+    <string name="widget_ui_month_one">1 mese</string>
+    <string name="widget_ui_month_one_cap">1 Mese</string>
+    <string name="widget_ui_months_count">%1$d mesi</string>
+    <string name="widget_ui_months_count_cap">%1$d Mesi</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">Promemoria pagamenti</string>
+    <string name="notif_channel_reminders_desc">Notifiche per le prossime date di scadenza dei pagamenti</string>
+    <string name="notif_channel_urgent_name">Avvisi urgenti pagamenti</string>
+    <string name="notif_channel_urgent_desc">Avvisi persistenti ad alta priorità per pagamenti in scadenza</string>
+    <string name="notif_channel_silent_name">Promemoria pagamenti silenziosi</string>
+    <string name="notif_channel_silent_desc">Notifiche silenziose per pagamenti in scadenza senza suono né pop-up</string>
+    <string name="notif_channel_summary_name">Riepiloghi IA dei pagamenti</string>
+    <string name="notif_channel_summary_desc">Riepiloghi settimanali e mensili dei tuoi pagamenti basati su IA</string>
+    <string name="notif_custom_tone">Suono personalizzato</string>
+    <string name="notif_via_method"> tramite %1$s</string>
+    <string name="notif_title_overdue">Scaduto: %1$s</string>
+    <string name="notif_title_due_today">Scade oggi: %1$s</string>
+    <string name="notif_title_due_tomorrow">Scade domani: %1$s</string>
+    <string name="notif_title_upcoming">In arrivo: %1$s</string>
+    <string name="notif_body_amount_overdue">%1$s è scaduto%2$s.</string>
+    <string name="notif_body_amount_due_today">%1$s scade oggi%2$s.</string>
+    <string name="notif_body_amount_due_tomorrow">%1$s scade domani%2$s.</string>
+    <string name="notif_body_amount_due_in_days">%1$s scade tra %2$d giorni%3$s.</string>
+    <string name="notif_body_payable_overdue">Il tuo pagamento per %1$s è scaduto.</string>
+    <string name="notif_body_payable_due_today">Il tuo pagamento per %1$s scade oggi.</string>
+    <string name="notif_body_payable_due_tomorrow">Il tuo pagamento per %1$s scade domani.</string>
+    <string name="notif_body_payable_due_in_days">Il tuo pagamento per %1$s scade tra %2$d giorni.</string>
+    <string name="notif_advance_title_tomorrow">Promemoria: %1$s scade domani</string>
+    <string name="notif_advance_title_days">Promemoria: %1$s scade tra %2$d giorni</string>
+    <string name="notif_advance_title_today">Promemoria: %1$s scade oggi</string>
+    <string name="notif_advance_title_default">Promemoria: %1$s</string>
+    <string name="notif_advance_amount_tomorrow">%1$s in scadenza domani (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_days">%1$s in scadenza il %2$s (tra %3$d giorni)%4$s.</string>
+    <string name="notif_advance_amount_today">%1$s in scadenza oggi (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_past">%1$s era in scadenza il %2$s%3$s.</string>
+    <string name="notif_advance_payable_tomorrow">Il tuo pagamento per %1$s scade domani (%2$s).</string>
+    <string name="notif_advance_payable_days">Il tuo pagamento per %1$s scade il %2$s (tra %3$d giorni).</string>
+    <string name="notif_advance_payable_today">Il tuo pagamento per %1$s scade oggi (%2$s).</string>
+    <string name="notif_advance_payable_past">Il tuo pagamento per %1$s era in scadenza il %2$s.</string>
+    <string name="notif_action_mark_paid">Segna come pagato</string>
+    <string name="notif_action_snooze_1h">Posticipa 1h</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">Riepilogo settimanale pagamenti</string>
+    <string name="ai_summary_monthly_title">Riepilogo mensile pagamenti</string>
+    <string name="ai_summary_period_week">questa settimana</string>
+    <string name="ai_summary_period_month">questo mese</string>
+    <string name="ai_summary_fallback_all_paid">Hai pagato tutti i %1$d pagamenti %2$s (%3$s in totale). Sei perfettamente in pari!</string>
+    <string name="ai_summary_fallback_mixed">%1$d pagati (%2$s) e %3$d rimanenti (%4$s) %5$s.</string>
+    <string name="ai_summary_fallback_remaining">%1$d pagamenti in scadenza %2$s (%3$s), tra cui %4$s.</string>
+    <string name="ai_summary_fallback_next">Nessun pagamento in scadenza %1$s. Prossimo: %2$s il %3$s.</string>
+    <string name="ai_summary_fallback_clear">Tutto libero %1$s tra i tuoi %2$d pagamenti attivi.</string>
+</resources>

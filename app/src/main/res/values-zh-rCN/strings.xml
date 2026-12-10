@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Payables</string>
+    <string name="app_functions_description">在 Payables 中查看订阅支出总额、即将到期的账单、取消订阅可节省金额及付款状态。</string>
+    <string name="perm_read_payables_label">读取 Payables 订阅数据</string>
+    <string name="perm_read_payables_desc">在启用外部 API 访问时，允许应用或助手读取您的 Payables 支出汇总和订阅列表。</string>
+
+    <!-- Common -->
+    <string name="common_selected">已选择</string>
+    <string name="common_open_settings">打开设置</string>
+    <string name="common_skip">跳过</string>
+    <string name="common_save">保存</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_delete">删除</string>
+    <string name="common_done">完成</string>
+    <string name="common_edit">编辑</string>
+    <string name="common_add">添加</string>
+    <string name="common_close">关闭</string>
+    <string name="common_search">搜索</string>
+    <string name="common_clear">清除</string>
+    <string name="common_retry">重试</string>
+    <string name="common_ok">确定</string>
+    <string name="common_confirm">确认</string>
+    <string name="common_back">返回</string>
+    <string name="common_continue">继续</string>
+    <string name="common_apply">应用</string>
+    <string name="common_reset">重置</string>
+    <string name="common_loading">加载中…</string>
+    <string name="common_enabled">已启用</string>
+    <string name="common_disabled">已禁用</string>
+    <string name="common_yes">是</string>
+    <string name="common_no">否</string>
+
+    <!-- Alarm Permission Dialog -->
+    <string name="alarm_permission_title">需要闹钟权限</string>
+    <string name="alarm_permission_message">为了及时发送提醒，此应用需要设置闹钟的权限。即将为您跳转到系统设置。</string>
+
+    <!-- Language Settings -->
+    <string name="settings_language_title">语言</string>
+    <string name="language_screen_description">选择在 Payables、小组件、通知和 AI 洞察中使用的语言。</string>
+    <string name="language_section_automatic">自动</string>
+    <string name="language_section_languages">语言</string>
+    <string name="language_system_default">跟随系统</string>
+    <string name="language_system_default_subtitle">自动适配您的设备语言（%1$s）</string>
+    <string name="language_name_en">英语</string>
+    <string name="language_name_es">西班牙语</string>
+    <string name="language_name_fr">法语</string>
+    <string name="language_name_de">德语</string>
+    <string name="language_name_pt">葡萄牙语</string>
+    <string name="language_name_it">意大利语</string>
+    <string name="language_name_ja">日语</string>
+    <string name="language_name_zh_cn">简体中文</string>
+    <string name="language_name_fil">菲律宾语</string>
+
+    <!-- Settings Root -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_general">通用</string>
+    <string name="settings_notifications_title">通知</string>
+    <string name="settings_notifications_subtitle">开启或关闭应用通知</string>
+    <string name="settings_appearance_title">外观</string>
+    <string name="settings_appearance_subtitle">更改应用配色与视觉风格</string>
+    <string name="settings_currency_title">货币</string>
+    <string name="settings_currency_subtitle">更改默认应用货币</string>
+    <string name="settings_widget_title">小组件</string>
+    <string name="settings_widget_subtitle">自定义主屏幕小组件</string>
+    <string name="settings_section_ai_integrations">AI 与集成</string>
+    <string name="settings_ai_engine_title">AI 引擎</string>
+    <string name="settings_ai_engine_subtitle">选择端侧 Gemini Nano 或云端 Gemini 模型</string>
+    <string name="settings_email_scanner_title">AI 邮件扫描</string>
+    <string name="settings_email_scanner_subtitle">扫描邮件以发现订阅和账单</string>
+    <string name="settings_agent_api_title">AI 智能体与外部 API</string>
+    <string name="settings_agent_api_subtitle">管理端侧智能体与第三方应用的访问权限</string>
+    <string name="settings_app_api_title">应用 API</string>
+    <string name="settings_app_api_subtitle">配置 Gemini AI、品牌图标和汇率 API 密钥</string>
+    <string name="settings_section_data_management">数据管理</string>
+    <string name="settings_backup_title">备份</string>
+    <string name="settings_backup_subtitle">备份您的所有账单数据</string>
+    <string name="settings_restore_title">恢复</string>
+    <string name="settings_restore_subtitle">恢复您的所有账单数据</string>
+    <string name="settings_section_support_info">支持与信息</string>
+    <string name="settings_about_title">关于 Payables</string>
+    <string name="settings_about_subtitle">应用信息与隐私政策</string>
+
+    <!-- Canonical Billing Cycles & Labels -->
+    <string name="billing_cycle_daily">每日</string>
+    <string name="billing_cycle_weekly">每周</string>
+    <string name="billing_cycle_biweekly">每两周</string>
+    <string name="billing_cycle_monthly">每月</string>
+    <string name="billing_cycle_quarterly">每季度</string>
+    <string name="billing_cycle_yearly">每年</string>
+    <string name="billing_cycle_one_time">一次性</string>
+    <string name="billing_cycle_short_daily">天</string>
+    <string name="billing_cycle_short_weekly">周</string>
+    <string name="billing_cycle_short_biweekly">两周</string>
+    <string name="billing_cycle_short_monthly">月</string>
+    <string name="billing_cycle_short_quarterly">季</string>
+    <string name="billing_cycle_short_yearly">年</string>
+    <string name="billing_cycle_short_one_time">单次</string>
+    <string name="label_not_set">未设置</string>
+    <string name="label_uncategorized">未分类</string>
+    <string name="label_all">全部</string>
+
+    <!-- Default Categories -->
+    <string name="category_default_streaming">流媒体</string>
+    <string name="category_default_utilities">水电燃气</string>
+    <string name="category_default_cloud">云服务</string>
+    <string name="category_default_housing">住房</string>
+    <string name="category_default_mobile">话费通信</string>
+    <string name="category_default_finance">金融理财</string>
+    <string name="category_default_shopping">购物</string>
+    <string name="category_default_insurance">保险</string>
+    <string name="category_default_fitness">运动健身</string>
+    <string name="category_default_food">餐饮美食</string>
+    <string name="category_default_transport">交通出行</string>
+    <string name="category_default_gaming">游戏</string>
+    <string name="category_default_music">音乐</string>
+    <string name="category_default_software">软件服务</string>
+    <string name="category_default_internet">宽带网络</string>
+    <string name="category_default_education">教育学习</string>
+    <string name="category_default_other">其他</string>
+
+    <!-- Default Payment Methods -->
+    <string name="payment_method_credit_card">信用卡</string>
+    <string name="payment_method_debit_card">借记卡</string>
+    <string name="payment_method_bank_transfer">银行转账</string>
+    <string name="payment_method_cash">现金</string>
+</resources>

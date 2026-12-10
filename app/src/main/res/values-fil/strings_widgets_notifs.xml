@@ -1,0 +1,80 @@
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">Lahat</string>
+    <string name="widget_ui_filter_this_week">Ngayong Linggo</string>
+    <string name="widget_ui_filter_this_month">Ngayong Buwan</string>
+    <string name="widget_ui_total_active">Kabuuang Aktibo</string>
+    <string name="widget_ui_due_soon">Malapit nang Bayaran</string>
+    <string name="widget_ui_next_due">Susunod na Bayaran</string>
+    <string name="widget_ui_all_active">Lahat ng Aktibo</string>
+    <string name="widget_ui_no_payables">Walang Babayarin</string>
+    <string name="widget_ui_overdue">Lampas sa petsa</string>
+    <string name="widget_ui_due_today">Babayaran ngayon</string>
+    <string name="widget_ui_today">Ngayon</string>
+    <string name="widget_ui_due_tomorrow">Babayaran bukas</string>
+    <string name="widget_ui_tomorrow">Bukas</string>
+    <string name="widget_ui_due_in_days">Babayaran sa %1$d araw</string>
+    <string name="widget_ui_days_count">%1$d araw</string>
+    <string name="widget_ui_days_count_cap">%1$d Araw</string>
+    <string name="widget_ui_due_in_week_one">Babayaran sa 1 linggo</string>
+    <string name="widget_ui_due_in_weeks">Babayaran sa %1$d linggo</string>
+    <string name="widget_ui_week_one">1 linggo</string>
+    <string name="widget_ui_week_one_cap">1 Linggo</string>
+    <string name="widget_ui_weeks_count">%1$d linggo</string>
+    <string name="widget_ui_weeks_count_cap">%1$d Linggo</string>
+    <string name="widget_ui_due_in_month_one">Babayaran sa 1 buwan</string>
+    <string name="widget_ui_due_in_months">Babayaran sa %1$d buwan</string>
+    <string name="widget_ui_month_one">1 buwan</string>
+    <string name="widget_ui_month_one_cap">1 Buwan</string>
+    <string name="widget_ui_months_count">%1$d buwan</string>
+    <string name="widget_ui_months_count_cap">%1$d Buwan</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">Mga Paalala sa Babayarin</string>
+    <string name="notif_channel_reminders_desc">Mga notification para sa mga paparating na takdang petsa ng babayarin</string>
+    <string name="notif_channel_urgent_name">Mga Urgent na Alerto sa Babayarin</string>
+    <string name="notif_channel_urgent_desc">Mga high-priority at patuloy na alerto para sa mga babayaring dapat nang bayaran</string>
+    <string name="notif_channel_silent_name">Mga Tahimik na Paalala sa Babayarin</string>
+    <string name="notif_channel_silent_desc">Mga tahimik na notification para sa mga babayarin nang walang tunog o pop-up</string>
+    <string name="notif_channel_summary_name">Mga Buod ng AI sa Babayarin</string>
+    <string name="notif_channel_summary_desc">Mga lingguhan at buwanang buod na pinapagana ng AI para sa iyong mga babayarin</string>
+    <string name="notif_custom_tone">Custom na tunog</string>
+    <string name="notif_via_method"> gamit ang %1$s</string>
+    <string name="notif_title_overdue">Lampas na sa petsa: %1$s</string>
+    <string name="notif_title_due_today">Babayaran Ngayon: %1$s</string>
+    <string name="notif_title_due_tomorrow">Babayaran Bukas: %1$s</string>
+    <string name="notif_title_upcoming">Paparating: %1$s</string>
+    <string name="notif_body_amount_overdue">Lampas na sa takdang petsa ang %1$s%2$s.</string>
+    <string name="notif_body_amount_due_today">Dapat bayaran ngayong araw ang %1$s%2$s.</string>
+    <string name="notif_body_amount_due_tomorrow">Dapat bayaran bukas ang %1$s%2$s.</string>
+    <string name="notif_body_amount_due_in_days">Dapat bayaran sa loob ng %2$d araw ang %1$s%3$s.</string>
+    <string name="notif_body_payable_overdue">Lampas na sa takdang petsa ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_body_payable_due_today">Dapat bayaran ngayong araw ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_body_payable_due_tomorrow">Dapat bayaran bukas ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_body_payable_due_in_days">Dapat bayaran sa loob ng %2$d araw ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_advance_title_tomorrow">Paalala: Babayaran bukas ang %1$s</string>
+    <string name="notif_advance_title_days">Paalala: Babayaran sa %2$d araw ang %1$s</string>
+    <string name="notif_advance_title_today">Paalala: Babayaran ngayon ang %1$s</string>
+    <string name="notif_advance_title_default">Paalala: %1$s</string>
+    <string name="notif_advance_amount_tomorrow">Babayaran bukas (%2$s) ang %1$s%3$s.</string>
+    <string name="notif_advance_amount_days">Babayaran sa %2$s (sa loob ng %3$d araw) ang %1$s%4$s.</string>
+    <string name="notif_advance_amount_today">Babayaran ngayong araw (%2$s) ang %1$s%3$s.</string>
+    <string name="notif_advance_amount_past">Dapat sana ay binayaran noong %2$s ang %1$s%3$s.</string>
+    <string name="notif_advance_payable_tomorrow">Babayaran bukas (%2$s) ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_advance_payable_days">Babayaran sa %2$s (sa loob ng %3$d araw) ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_advance_payable_today">Babayaran ngayong araw (%2$s) ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_advance_payable_past">Dapat sana ay binayaran noong %2$s ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_action_mark_paid">Markahan bilang Bayad na</string>
+    <string name="notif_action_snooze_1h">I-snooze 1h</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">Lingguhang Buod ng Mga Babayarin</string>
+    <string name="ai_summary_monthly_title">Buwanang Buod ng Mga Babayarin</string>
+    <string name="ai_summary_period_week">ngayong linggo</string>
+    <string name="ai_summary_period_month">ngayong buwan</string>
+    <string name="ai_summary_fallback_all_paid">Nabayaran mo na lahat ng %1$d mong babayarin %2$s (%3$s kabuuan). Kumpleto na ang bayad mo!</string>
+    <string name="ai_summary_fallback_mixed">%1$d ang bayad na (%2$s) at %3$d ang natitira (%4$s) %5$s.</string>
+    <string name="ai_summary_fallback_remaining">%1$d babayarin ang dapat bayaran %2$s (%3$s) kabilang ang %4$s.</string>
+    <string name="ai_summary_fallback_next">Walang babayarin %1$s. Susunod: %2$s sa %3$s.</string>
+    <string name="ai_summary_fallback_clear">Walang nakabinbing bayarin %1$s sa iyong %2$d aktibong babayarin.</string>
+</resources>

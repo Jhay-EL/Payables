@@ -1,0 +1,80 @@
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">Tout</string>
+    <string name="widget_ui_filter_this_week">Cette semaine</string>
+    <string name="widget_ui_filter_this_month">Ce mois-ci</string>
+    <string name="widget_ui_total_active">Total actif</string>
+    <string name="widget_ui_due_soon">Bientôt dû</string>
+    <string name="widget_ui_next_due">Prochaine échéance</string>
+    <string name="widget_ui_all_active">Tous les actifs</string>
+    <string name="widget_ui_no_payables">Aucun paiement</string>
+    <string name="widget_ui_overdue">En retard</string>
+    <string name="widget_ui_due_today">Dû aujourd\'hui</string>
+    <string name="widget_ui_today">Aujourd\'hui</string>
+    <string name="widget_ui_due_tomorrow">Dû demain</string>
+    <string name="widget_ui_tomorrow">Demain</string>
+    <string name="widget_ui_due_in_days">Dû dans %1$d jours</string>
+    <string name="widget_ui_days_count">%1$d jours</string>
+    <string name="widget_ui_days_count_cap">%1$d jours</string>
+    <string name="widget_ui_due_in_week_one">Dû dans 1 semaine</string>
+    <string name="widget_ui_due_in_weeks">Dû dans %1$d semaines</string>
+    <string name="widget_ui_week_one">1 semaine</string>
+    <string name="widget_ui_week_one_cap">1 semaine</string>
+    <string name="widget_ui_weeks_count">%1$d semaines</string>
+    <string name="widget_ui_weeks_count_cap">%1$d semaines</string>
+    <string name="widget_ui_due_in_month_one">Dû dans 1 mois</string>
+    <string name="widget_ui_due_in_months">Dû dans %1$d mois</string>
+    <string name="widget_ui_month_one">1 mois</string>
+    <string name="widget_ui_month_one_cap">1 mois</string>
+    <string name="widget_ui_months_count">%1$d mois</string>
+    <string name="widget_ui_months_count_cap">%1$d mois</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">Rappels de paiement</string>
+    <string name="notif_channel_reminders_desc">Notifications pour les prochaines échéances de paiement</string>
+    <string name="notif_channel_urgent_name">Alertes de paiement urgentes</string>
+    <string name="notif_channel_urgent_desc">Alertes persistantes haute priorité pour les paiements dus</string>
+    <string name="notif_channel_silent_name">Rappels de paiement silencieux</string>
+    <string name="notif_channel_silent_desc">Notifications discrètes sans son ni bannière pour les paiements dus</string>
+    <string name="notif_channel_summary_name">Résumés IA des paiements</string>
+    <string name="notif_channel_summary_desc">Résumés hebdomadaires et mensuels de vos paiements générés par l\'IA</string>
+    <string name="notif_custom_tone">Sonnerie personnalisée</string>
+    <string name="notif_via_method"> via %1$s</string>
+    <string name="notif_title_overdue">En retard : %1$s</string>
+    <string name="notif_title_due_today">Dû aujourd\'hui : %1$s</string>
+    <string name="notif_title_due_tomorrow">Dû demain : %1$s</string>
+    <string name="notif_title_upcoming">À venir : %1$s</string>
+    <string name="notif_body_amount_overdue">%1$s est en retard%2$s.</string>
+    <string name="notif_body_amount_due_today">%1$s est dû aujourd\'hui%2$s.</string>
+    <string name="notif_body_amount_due_tomorrow">%1$s est dû demain%2$s.</string>
+    <string name="notif_body_amount_due_in_days">%1$s est dû dans %2$d jours%3$s.</string>
+    <string name="notif_body_payable_overdue">Votre paiement pour %1$s est en retard.</string>
+    <string name="notif_body_payable_due_today">Votre paiement pour %1$s est dû aujourd\'hui.</string>
+    <string name="notif_body_payable_due_tomorrow">Votre paiement pour %1$s est dû demain.</string>
+    <string name="notif_body_payable_due_in_days">Votre paiement pour %1$s est dû dans %2$d jours.</string>
+    <string name="notif_advance_title_tomorrow">Rappel : %1$s dû demain</string>
+    <string name="notif_advance_title_days">Rappel : %1$s dû dans %2$d jours</string>
+    <string name="notif_advance_title_today">Rappel : %1$s dû aujourd\'hui</string>
+    <string name="notif_advance_title_default">Rappel : %1$s</string>
+    <string name="notif_advance_amount_tomorrow">%1$s dû demain (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_days">%1$s dû le %2$s (dans %3$d jours)%4$s.</string>
+    <string name="notif_advance_amount_today">%1$s dû aujourd\'hui (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_past">%1$s était dû le %2$s%3$s.</string>
+    <string name="notif_advance_payable_tomorrow">Votre paiement pour %1$s est dû demain (%2$s).</string>
+    <string name="notif_advance_payable_days">Votre paiement pour %1$s est dû le %2$s (dans %3$d jours).</string>
+    <string name="notif_advance_payable_today">Votre paiement pour %1$s est dû aujourd\'hui (%2$s).</string>
+    <string name="notif_advance_payable_past">Votre paiement pour %1$s était dû le %2$s.</string>
+    <string name="notif_action_mark_paid">Marquer comme payé</string>
+    <string name="notif_action_snooze_1h">Reporter 1h</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">Résumé hebdomadaire Payables</string>
+    <string name="ai_summary_monthly_title">Résumé mensuel Payables</string>
+    <string name="ai_summary_period_week">cette semaine</string>
+    <string name="ai_summary_period_month">ce mois-ci</string>
+    <string name="ai_summary_fallback_all_paid">Vous avez réglé l\'ensemble de vos %1$d paiements %2$s (%3$s au total). Vous êtes à jour !</string>
+    <string name="ai_summary_fallback_mixed">%1$d payé(s) (%2$s) et %3$d restant(s) (%4$s) %5$s.</string>
+    <string name="ai_summary_fallback_remaining">%1$d paiement(s) dû(s) %2$s (%3$s) dont %4$s.</string>
+    <string name="ai_summary_fallback_next">Aucun paiement dû %1$s. Prochain : %2$s le %3$s.</string>
+    <string name="ai_summary_fallback_clear">Tout est en ordre %1$s pour vos %2$d paiements actifs.</string>
+</resources>

@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Payables</string>
+    <string name="app_functions_description">Payablesでサブスクリプションの支出合計、今後の請求、解約による節約額、支払い状況を確認します。</string>
+    <string name="perm_read_payables_label">Payablesのサブスクリプションデータを読み取る</string>
+    <string name="perm_read_payables_desc">外部APIアクセスが有効な場合、アプリやアシスタントがPayablesの支出サマリーとサブスクリプション一覧を読み取れるようにします。</string>
+
+    <!-- Common -->
+    <string name="common_selected">選択済み</string>
+    <string name="common_open_settings">設定を開く</string>
+    <string name="common_skip">スキップ</string>
+    <string name="common_save">保存</string>
+    <string name="common_cancel">キャンセル</string>
+    <string name="common_delete">削除</string>
+    <string name="common_done">完了</string>
+    <string name="common_edit">編集</string>
+    <string name="common_add">追加</string>
+    <string name="common_close">閉じる</string>
+    <string name="common_search">検索</string>
+    <string name="common_clear">クリア</string>
+    <string name="common_retry">再試行</string>
+    <string name="common_ok">OK</string>
+    <string name="common_confirm">確認</string>
+    <string name="common_back">戻る</string>
+    <string name="common_continue">続行</string>
+    <string name="common_apply">適用</string>
+    <string name="common_reset">リセット</string>
+    <string name="common_loading">読み込み中…</string>
+    <string name="common_enabled">有効</string>
+    <string name="common_disabled">無効</string>
+    <string name="common_yes">はい</string>
+    <string name="common_no">いいえ</string>
+
+    <!-- Alarm Permission Dialog -->
+    <string name="alarm_permission_title">アラーム権限が必要です</string>
+    <string name="alarm_permission_message">リマインダーを正確な時刻に通知するには、アラームの設定権限が必要です。設定画面へ移動します。</string>
+
+    <!-- Language Settings -->
+    <string name="settings_language_title">言語</string>
+    <string name="language_screen_description">Payables本体、ウィジェット、通知、AIインサイトで使用する言語を選択します。</string>
+    <string name="language_section_automatic">自動</string>
+    <string name="language_section_languages">言語</string>
+    <string name="language_system_default">システムのデフォルト</string>
+    <string name="language_system_default_subtitle">端末の言語設定に自動で合わせます（%1$s）</string>
+    <string name="language_name_en">英語</string>
+    <string name="language_name_es">スペイン語</string>
+    <string name="language_name_fr">フランス語</string>
+    <string name="language_name_de">ドイツ語</string>
+    <string name="language_name_pt">ポルトガル語</string>
+    <string name="language_name_it">イタリア語</string>
+    <string name="language_name_ja">日本語</string>
+    <string name="language_name_zh_cn">中国語（簡体字）</string>
+    <string name="language_name_fil">フィリピン語</string>
+
+    <!-- Settings Root -->
+    <string name="settings_title">設定</string>
+    <string name="settings_section_general">一般</string>
+    <string name="settings_notifications_title">通知</string>
+    <string name="settings_notifications_subtitle">アプリ通知の有効化・無効化</string>
+    <string name="settings_appearance_title">外観</string>
+    <string name="settings_appearance_subtitle">アプリのカラーやテーマを変更</string>
+    <string name="settings_currency_title">通貨</string>
+    <string name="settings_currency_subtitle">アプリのデフォルト通貨を変更</string>
+    <string name="settings_widget_title">ウィジェット</string>
+    <string name="settings_widget_subtitle">ホーム画面ウィジェットをカスタマイズ</string>
+    <string name="settings_section_ai_integrations">AIと連携</string>
+    <string name="settings_ai_engine_title">AIエンジン</string>
+    <string name="settings_ai_engine_subtitle">オンデバイス Gemini Nano またはクラウド Gemini モデルを選択</string>
+    <string name="settings_email_scanner_title">AIメールスキャナー</string>
+    <string name="settings_email_scanner_subtitle">メールからサブスクリプションや請求をスキャン</string>
+    <string name="settings_agent_api_title">AIエージェントと外部API</string>
+    <string name="settings_agent_api_subtitle">オンデバイスエージェントやサードパーティアプリのアクセスを管理</string>
+    <string name="settings_app_api_title">アプリAPI</string>
+    <string name="settings_app_api_subtitle">Gemini AI、ロゴ、通貨レートのAPIキーを設定</string>
+    <string name="settings_section_data_management">データ管理</string>
+    <string name="settings_backup_title">バックアップ</string>
+    <string name="settings_backup_subtitle">すべての支払いデータをバックアップ</string>
+    <string name="settings_restore_title">復元</string>
+    <string name="settings_restore_subtitle">すべての支払いデータを復元</string>
+    <string name="settings_section_support_info">サポートと情報</string>
+    <string name="settings_about_title">Payablesについて</string>
+    <string name="settings_about_subtitle">アプリ情報とプライバシーポリシー</string>
+
+    <!-- Canonical Billing Cycles & Labels -->
+    <string name="billing_cycle_daily">毎日</string>
+    <string name="billing_cycle_weekly">毎週</string>
+    <string name="billing_cycle_biweekly">隔週</string>
+    <string name="billing_cycle_monthly">毎月</string>
+    <string name="billing_cycle_quarterly">四半期ごと</string>
+    <string name="billing_cycle_yearly">毎年</string>
+    <string name="billing_cycle_one_time">1回限り</string>
+    <string name="billing_cycle_short_daily">日</string>
+    <string name="billing_cycle_short_weekly">週</string>
+    <string name="billing_cycle_short_biweekly">2週</string>
+    <string name="billing_cycle_short_monthly">月</string>
+    <string name="billing_cycle_short_quarterly">四半期</string>
+    <string name="billing_cycle_short_yearly">年</string>
+    <string name="billing_cycle_short_one_time">1回</string>
+    <string name="label_not_set">未設定</string>
+    <string name="label_uncategorized">未分類</string>
+    <string name="label_all">すべて</string>
+
+    <!-- Default Categories -->
+    <string name="category_default_streaming">ストリーミング</string>
+    <string name="category_default_utilities">光熱費</string>
+    <string name="category_default_cloud">クラウド</string>
+    <string name="category_default_housing">住居</string>
+    <string name="category_default_mobile">モバイル</string>
+    <string name="category_default_finance">金融</string>
+    <string name="category_default_shopping">ショッピング</string>
+    <string name="category_default_insurance">保険</string>
+    <string name="category_default_fitness">フィットネス</string>
+    <string name="category_default_food">食費・外食</string>
+    <string name="category_default_transport">交通</string>
+    <string name="category_default_gaming">ゲーム</string>
+    <string name="category_default_music">音楽</string>
+    <string name="category_default_software">ソフトウェア</string>
+    <string name="category_default_internet">インターネット</string>
+    <string name="category_default_education">教育</string>
+    <string name="category_default_other">その他</string>
+
+    <!-- Default Payment Methods -->
+    <string name="payment_method_credit_card">クレジットカード</string>
+    <string name="payment_method_debit_card">デビットカード</string>
+    <string name="payment_method_bank_transfer">銀行振込</string>
+    <string name="payment_method_cash">現金</string>
+</resources>

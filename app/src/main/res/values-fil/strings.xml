@@ -1,0 +1,126 @@
+<resources>
+    <string name="app_name">Payables</string>
+    <string name="app_functions_description">Tingnan ang kabuuang gastos sa subscription, mga paparating na bill, matitipid sa pagkansela, at status ng pagbabayad sa Payables.</string>
+    <string name="perm_read_payables_label">Basahin ang data ng subscription sa Payables</string>
+    <string name="perm_read_payables_desc">Pinapayagan ang isang app o assistant na basahin ang iyong mga buod ng gastos at listahan ng subscription sa Payables kapag naka-enable ang External API access.</string>
+
+    <!-- Common -->
+    <string name="common_selected">Napili</string>
+    <string name="common_open_settings">Buksan ang Mga Setting</string>
+    <string name="common_skip">Laktawan</string>
+    <string name="common_save">I-save</string>
+    <string name="common_cancel">Kanselahin</string>
+    <string name="common_delete">I-delete</string>
+    <string name="common_done">Tapos na</string>
+    <string name="common_edit">I-edit</string>
+    <string name="common_add">Idagdag</string>
+    <string name="common_close">Isara</string>
+    <string name="common_search">Maghanap</string>
+    <string name="common_clear">I-clear</string>
+    <string name="common_retry">Subukan muli</string>
+    <string name="common_ok">OK</string>
+    <string name="common_confirm">Kumpirmahin</string>
+    <string name="common_back">Bumalik</string>
+    <string name="common_continue">Magpatuloy</string>
+    <string name="common_apply">Ilapat</string>
+    <string name="common_reset">I-reset</string>
+    <string name="common_loading">Naglo-load…</string>
+    <string name="common_enabled">Naka-enable</string>
+    <string name="common_disabled">Naka-disable</string>
+    <string name="common_yes">Oo</string>
+    <string name="common_no">Hindi</string>
+
+    <!-- Alarm Permission Dialog -->
+    <string name="alarm_permission_title">Kailangan ng Pahintulot sa Alarm</string>
+    <string name="alarm_permission_message">Para makapagpadala ng mga paalala sa tamang oras, kailangan ng app na ito ng pahintulot na magtakda ng mga alarm. Ire-redirect ka sa mga setting.</string>
+
+    <!-- Language Settings -->
+    <string name="settings_language_title">Wika</string>
+    <string name="language_screen_description">Piliin ang wikang gagamitin sa buong Payables, mga widget, notification, at AI insight.</string>
+    <string name="language_section_automatic">Awtomatiko</string>
+    <string name="language_section_languages">Mga Wika</string>
+    <string name="language_system_default">Default ng system</string>
+    <string name="language_system_default_subtitle">Awtomatikong sumusunod sa wika ng iyong device (%1$s)</string>
+    <string name="language_name_en">Ingles</string>
+    <string name="language_name_es">Espanyol</string>
+    <string name="language_name_fr">Pranses</string>
+    <string name="language_name_de">Aleman</string>
+    <string name="language_name_pt">Portuges</string>
+    <string name="language_name_it">Italyano</string>
+    <string name="language_name_ja">Hapones</string>
+    <string name="language_name_zh_cn">Tsino (Pinasimple)</string>
+    <string name="language_name_fil">Filipino</string>
+
+    <!-- Settings Root -->
+    <string name="settings_title">Mga Setting</string>
+    <string name="settings_section_general">Pangkalahatan</string>
+    <string name="settings_notifications_title">Mga Notification</string>
+    <string name="settings_notifications_subtitle">I-enable o i-disable ang mga notification ng app</string>
+    <string name="settings_appearance_title">Hitsura</string>
+    <string name="settings_appearance_subtitle">Baguhin ang kulay at tema ng app</string>
+    <string name="settings_currency_title">Currency</string>
+    <string name="settings_currency_subtitle">Baguhin ang default na currency ng app</string>
+    <string name="settings_widget_title">Widget</string>
+    <string name="settings_widget_subtitle">I-customize ang mga widget sa home screen</string>
+    <string name="settings_section_ai_integrations">AI at Mga Integrasyon</string>
+    <string name="settings_ai_engine_title">AI Engine</string>
+    <string name="settings_ai_engine_subtitle">Piliin ang On-Device Gemini Nano o Cloud Gemini na modelo</string>
+    <string name="settings_email_scanner_title">AI Email Scanner</string>
+    <string name="settings_email_scanner_subtitle">I-scan ang mga email para sa mga subscription at bill</string>
+    <string name="settings_agent_api_title">Mga AI Agent at External API</string>
+    <string name="settings_agent_api_subtitle">Pamahalaan ang access para sa mga on-device agent at 3rd-party app</string>
+    <string name="settings_app_api_title">App API</string>
+    <string name="settings_app_api_subtitle">I-configure ang mga API key para sa Gemini AI, mga logo, at currency</string>
+    <string name="settings_section_data_management">Pamamahala ng Data</string>
+    <string name="settings_backup_title">Backup</string>
+    <string name="settings_backup_subtitle">I-backup ang lahat ng iyong mga babayarin</string>
+    <string name="settings_restore_title">I-restore</string>
+    <string name="settings_restore_subtitle">I-restore ang lahat ng iyong mga babayarin</string>
+    <string name="settings_section_support_info">Suporta at Impormasyon</string>
+    <string name="settings_about_title">Tungkol sa Payables</string>
+    <string name="settings_about_subtitle">Impormasyon at patakaran sa privacy</string>
+
+    <!-- Canonical Billing Cycles & Labels -->
+    <string name="billing_cycle_daily">Araw-araw</string>
+    <string name="billing_cycle_weekly">Lingguhan</string>
+    <string name="billing_cycle_biweekly">Tuwing 2 linggo</string>
+    <string name="billing_cycle_monthly">Buwanan</string>
+    <string name="billing_cycle_quarterly">Tuwing 3 buwan</string>
+    <string name="billing_cycle_yearly">Taunan</string>
+    <string name="billing_cycle_one_time">Isang beses</string>
+    <string name="billing_cycle_short_daily">araw</string>
+    <string name="billing_cycle_short_weekly">linggo</string>
+    <string name="billing_cycle_short_biweekly">2ling</string>
+    <string name="billing_cycle_short_monthly">bwn</string>
+    <string name="billing_cycle_short_quarterly">3bwn</string>
+    <string name="billing_cycle_short_yearly">taon</string>
+    <string name="billing_cycle_short_one_time">1x</string>
+    <string name="label_not_set">Hindi nakatakda</string>
+    <string name="label_uncategorized">Walang kategorya</string>
+    <string name="label_all">Lahat</string>
+
+    <!-- Default Categories -->
+    <string name="category_default_streaming">Streaming</string>
+    <string name="category_default_utilities">Mga Utility</string>
+    <string name="category_default_cloud">Cloud</string>
+    <string name="category_default_housing">Pabahay</string>
+    <string name="category_default_mobile">Mobile</string>
+    <string name="category_default_finance">Pananalapi</string>
+    <string name="category_default_shopping">Pamimili</string>
+    <string name="category_default_insurance">Insurance</string>
+    <string name="category_default_fitness">Fitness</string>
+    <string name="category_default_food">Pagkain at Kainang Labas</string>
+    <string name="category_default_transport">Transportasyon</string>
+    <string name="category_default_gaming">Gaming</string>
+    <string name="category_default_music">Musika</string>
+    <string name="category_default_software">Software</string>
+    <string name="category_default_internet">Internet</string>
+    <string name="category_default_education">Edukasyon</string>
+    <string name="category_default_other">Iba pa</string>
+
+    <!-- Default Payment Methods -->
+    <string name="payment_method_credit_card">Credit Card</string>
+    <string name="payment_method_debit_card">Debit Card</string>
+    <string name="payment_method_bank_transfer">Bank Transfer</string>
+    <string name="payment_method_cash">Cash</string>
+</resources>

@@ -1,0 +1,126 @@
+<resources>
+    <string name="app_name">Payables</string>
+    <string name="app_functions_description">Consultez vos dépenses d\'abonnements, vos factures à venir, vos économies d\'annulation et l\'état des paiements dans Payables.</string>
+    <string name="perm_read_payables_label">Lire les données d\'abonnements Payables</string>
+    <string name="perm_read_payables_desc">Autorise une application ou un assistant à lire vos résumés de dépenses et votre liste d\'abonnements Payables lorsque l\'accès API externe est activé.</string>
+
+    <!-- Common -->
+    <string name="common_selected">Sélectionné</string>
+    <string name="common_open_settings">Ouvrir les paramètres</string>
+    <string name="common_skip">Ignorer</string>
+    <string name="common_save">Enregistrer</string>
+    <string name="common_cancel">Annuler</string>
+    <string name="common_delete">Supprimer</string>
+    <string name="common_done">Terminé</string>
+    <string name="common_edit">Modifier</string>
+    <string name="common_add">Ajouter</string>
+    <string name="common_close">Fermer</string>
+    <string name="common_search">Rechercher</string>
+    <string name="common_clear">Effacer</string>
+    <string name="common_retry">Réessayer</string>
+    <string name="common_ok">OK</string>
+    <string name="common_confirm">Confirmer</string>
+    <string name="common_back">Retour</string>
+    <string name="common_continue">Continuer</string>
+    <string name="common_apply">Appliquer</string>
+    <string name="common_reset">Réinitialiser</string>
+    <string name="common_loading">Chargement…</string>
+    <string name="common_enabled">Activé</string>
+    <string name="common_disabled">Désactivé</string>
+    <string name="common_yes">Oui</string>
+    <string name="common_no">Non</string>
+
+    <!-- Alarm Permission Dialog -->
+    <string name="alarm_permission_title">Autorisation d\'alarme requise</string>
+    <string name="alarm_permission_message">Pour envoyer des rappels à temps, cette application a besoin de l\'autorisation de définir des alarmes. Vous allez être redirigé vers les paramètres.</string>
+
+    <!-- Language Settings -->
+    <string name="settings_language_title">Langue</string>
+    <string name="language_screen_description">Choisissez la langue utilisée dans Payables, les widgets, les notifications et les analyses IA.</string>
+    <string name="language_section_automatic">Automatique</string>
+    <string name="language_section_languages">Langues</string>
+    <string name="language_system_default">Par défaut du système</string>
+    <string name="language_system_default_subtitle">S\'adapte automatiquement à la langue de votre appareil (%1$s)</string>
+    <string name="language_name_en">Anglais</string>
+    <string name="language_name_es">Espagnol</string>
+    <string name="language_name_fr">Français</string>
+    <string name="language_name_de">Allemand</string>
+    <string name="language_name_pt">Portugais</string>
+    <string name="language_name_it">Italien</string>
+    <string name="language_name_ja">Japonais</string>
+    <string name="language_name_zh_cn">Chinois (simplifié)</string>
+    <string name="language_name_fil">Filipino</string>
+
+    <!-- Settings Root -->
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_section_general">Général</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_subtitle">Activer ou désactiver les notifications</string>
+    <string name="settings_appearance_title">Apparence</string>
+    <string name="settings_appearance_subtitle">Modifier le thème et les couleurs</string>
+    <string name="settings_currency_title">Devise</string>
+    <string name="settings_currency_subtitle">Modifier la devise par défaut</string>
+    <string name="settings_widget_title">Widget</string>
+    <string name="settings_widget_subtitle">Personnaliser les widgets d\'écran d\'accueil</string>
+    <string name="settings_section_ai_integrations">IA &amp; Intégrations</string>
+    <string name="settings_ai_engine_title">Moteur IA</string>
+    <string name="settings_ai_engine_subtitle">Choisir Gemini Nano sur l\'appareil ou Gemini dans le cloud</string>
+    <string name="settings_email_scanner_title">Scanner d\'e-mails IA</string>
+    <string name="settings_email_scanner_subtitle">Analyser vos e-mails pour détecter abonnements et factures</string>
+    <string name="settings_agent_api_title">Agents IA &amp; API externe</string>
+    <string name="settings_agent_api_subtitle">Gérer l\'accès des agents sur l\'appareil et des apps tierces</string>
+    <string name="settings_app_api_title">API de l\'application</string>
+    <string name="settings_app_api_subtitle">Configurer les clés API pour Gemini, les logos et les devises</string>
+    <string name="settings_section_data_management">Gestion des données</string>
+    <string name="settings_backup_title">Sauvegarde</string>
+    <string name="settings_backup_subtitle">Sauvegarder tous vos paiements</string>
+    <string name="settings_restore_title">Restauration</string>
+    <string name="settings_restore_subtitle">Restaurer tous vos paiements</string>
+    <string name="settings_section_support_info">Assistance &amp; Infos</string>
+    <string name="settings_about_title">À propos de Payables</string>
+    <string name="settings_about_subtitle">Informations et politique de confidentialité</string>
+
+    <!-- Canonical Billing Cycles & Labels -->
+    <string name="billing_cycle_daily">Quotidien</string>
+    <string name="billing_cycle_weekly">Hebdomadaire</string>
+    <string name="billing_cycle_biweekly">Bimensuel</string>
+    <string name="billing_cycle_monthly">Mensuel</string>
+    <string name="billing_cycle_quarterly">Trimestriel</string>
+    <string name="billing_cycle_yearly">Annuel</string>
+    <string name="billing_cycle_one_time">Ponctuel</string>
+    <string name="billing_cycle_short_daily">j</string>
+    <string name="billing_cycle_short_weekly">sem.</string>
+    <string name="billing_cycle_short_biweekly">2 sem.</string>
+    <string name="billing_cycle_short_monthly">mois</string>
+    <string name="billing_cycle_short_quarterly">trim.</string>
+    <string name="billing_cycle_short_yearly">an</string>
+    <string name="billing_cycle_short_one_time">1x</string>
+    <string name="label_not_set">Non défini</string>
+    <string name="label_uncategorized">Sans catégorie</string>
+    <string name="label_all">Tout</string>
+
+    <!-- Default Categories -->
+    <string name="category_default_streaming">Streaming</string>
+    <string name="category_default_utilities">Services publics</string>
+    <string name="category_default_cloud">Cloud</string>
+    <string name="category_default_housing">Logement</string>
+    <string name="category_default_mobile">Mobile</string>
+    <string name="category_default_finance">Finances</string>
+    <string name="category_default_shopping">Shopping</string>
+    <string name="category_default_insurance">Assurance</string>
+    <string name="category_default_fitness">Fitness</string>
+    <string name="category_default_food">Alimentation &amp; Resto</string>
+    <string name="category_default_transport">Transports</string>
+    <string name="category_default_gaming">Jeux vidéo</string>
+    <string name="category_default_music">Musique</string>
+    <string name="category_default_software">Logiciels</string>
+    <string name="category_default_internet">Internet</string>
+    <string name="category_default_education">Éducation</string>
+    <string name="category_default_other">Autre</string>
+
+    <!-- Default Payment Methods -->
+    <string name="payment_method_credit_card">Carte de crédit</string>
+    <string name="payment_method_debit_card">Carte de débit</string>
+    <string name="payment_method_bank_transfer">Virement bancaire</string>
+    <string name="payment_method_cash">Espèces</string>
+</resources>

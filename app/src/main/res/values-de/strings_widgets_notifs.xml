@@ -1,0 +1,80 @@
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">Alle</string>
+    <string name="widget_ui_filter_this_week">Diese Woche</string>
+    <string name="widget_ui_filter_this_month">Dieser Monat</string>
+    <string name="widget_ui_total_active">Aktiv gesamt</string>
+    <string name="widget_ui_due_soon">Bald fällig</string>
+    <string name="widget_ui_next_due">Nächste Fälligkeit</string>
+    <string name="widget_ui_all_active">Alle aktiven</string>
+    <string name="widget_ui_no_payables">Keine Zahlungen</string>
+    <string name="widget_ui_overdue">Überfällig</string>
+    <string name="widget_ui_due_today">Heute fällig</string>
+    <string name="widget_ui_today">Heute</string>
+    <string name="widget_ui_due_tomorrow">Morgen fällig</string>
+    <string name="widget_ui_tomorrow">Morgen</string>
+    <string name="widget_ui_due_in_days">Fällig in %1$d Tagen</string>
+    <string name="widget_ui_days_count">%1$d Tage</string>
+    <string name="widget_ui_days_count_cap">%1$d Tage</string>
+    <string name="widget_ui_due_in_week_one">Fällig in 1 Woche</string>
+    <string name="widget_ui_due_in_weeks">Fällig in %1$d Wochen</string>
+    <string name="widget_ui_week_one">1 Woche</string>
+    <string name="widget_ui_week_one_cap">1 Woche</string>
+    <string name="widget_ui_weeks_count">%1$d Wochen</string>
+    <string name="widget_ui_weeks_count_cap">%1$d Wochen</string>
+    <string name="widget_ui_due_in_month_one">Fällig in 1 Monat</string>
+    <string name="widget_ui_due_in_months">Fällig in %1$d Monaten</string>
+    <string name="widget_ui_month_one">1 Monat</string>
+    <string name="widget_ui_month_one_cap">1 Monat</string>
+    <string name="widget_ui_months_count">%1$d Monate</string>
+    <string name="widget_ui_months_count_cap">%1$d Monate</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">Zahlungserinnerungen</string>
+    <string name="notif_channel_reminders_desc">Benachrichtigungen für bevorstehende Fälligkeitstermine</string>
+    <string name="notif_channel_urgent_name">Dringende Zahlungshinweise</string>
+    <string name="notif_channel_urgent_desc">Dauerhafte Hinweise mit hoher Priorität für fällige Zahlungen</string>
+    <string name="notif_channel_silent_name">Stille Zahlungserinnerungen</string>
+    <string name="notif_channel_silent_desc">Leise Benachrichtigungen für fällige Zahlungen ohne Ton oder Pop-ups</string>
+    <string name="notif_channel_summary_name">KI-Zahlungszusammenfassungen</string>
+    <string name="notif_channel_summary_desc">KI-gestützte wöchentliche und monatliche Zusammenfassungen deiner Zahlungen</string>
+    <string name="notif_custom_tone">Eigener Ton</string>
+    <string name="notif_via_method"> über %1$s</string>
+    <string name="notif_title_overdue">Überfällig: %1$s</string>
+    <string name="notif_title_due_today">Heute fällig: %1$s</string>
+    <string name="notif_title_due_tomorrow">Morgen fällig: %1$s</string>
+    <string name="notif_title_upcoming">Anstehend: %1$s</string>
+    <string name="notif_body_amount_overdue">%1$s ist überfällig%2$s.</string>
+    <string name="notif_body_amount_due_today">%1$s ist heute fällig%2$s.</string>
+    <string name="notif_body_amount_due_tomorrow">%1$s ist morgen fällig%2$s.</string>
+    <string name="notif_body_amount_due_in_days">%1$s ist in %2$d Tagen fällig%3$s.</string>
+    <string name="notif_body_payable_overdue">Deine Zahlung für %1$s ist überfällig.</string>
+    <string name="notif_body_payable_due_today">Deine Zahlung für %1$s ist heute fällig.</string>
+    <string name="notif_body_payable_due_tomorrow">Deine Zahlung für %1$s ist morgen fällig.</string>
+    <string name="notif_body_payable_due_in_days">Deine Zahlung für %1$s ist in %2$d Tagen fällig.</string>
+    <string name="notif_advance_title_tomorrow">Erinnerung: %1$s morgen fällig</string>
+    <string name="notif_advance_title_days">Erinnerung: %1$s in %2$d Tagen fällig</string>
+    <string name="notif_advance_title_today">Erinnerung: %1$s heute fällig</string>
+    <string name="notif_advance_title_default">Erinnerung: %1$s</string>
+    <string name="notif_advance_amount_tomorrow">%1$s morgen fällig (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_days">%1$s fällig am %2$s (in %3$d Tagen)%4$s.</string>
+    <string name="notif_advance_amount_today">%1$s heute fällig (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_past">%1$s war fällig am %2$s%3$s.</string>
+    <string name="notif_advance_payable_tomorrow">Deine Zahlung für %1$s ist morgen fällig (%2$s).</string>
+    <string name="notif_advance_payable_days">Deine Zahlung für %1$s ist am %2$s fällig (in %3$d Tagen).</string>
+    <string name="notif_advance_payable_today">Deine Zahlung für %1$s ist heute fällig (%2$s).</string>
+    <string name="notif_advance_payable_past">Deine Zahlung für %1$s war am %2$s fällig.</string>
+    <string name="notif_action_mark_paid">Als bezahlt markieren</string>
+    <string name="notif_action_snooze_1h">1 Std. schlummern</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">Wöchentliche Payables-Übersicht</string>
+    <string name="ai_summary_monthly_title">Monatliche Payables-Übersicht</string>
+    <string name="ai_summary_period_week">diese Woche</string>
+    <string name="ai_summary_period_month">diesen Monat</string>
+    <string name="ai_summary_fallback_all_paid">Du hast alle %1$d Zahlungen für %2$s bezahlt (%3$s gesamt). Alles erledigt!</string>
+    <string name="ai_summary_fallback_mixed">%1$d bezahlt (%2$s) und %3$d offen (%4$s) für %5$s.</string>
+    <string name="ai_summary_fallback_remaining">%1$d Zahlung(en) fällig für %2$s (%3$s), u. a. %4$s.</string>
+    <string name="ai_summary_fallback_next">Keine Zahlungen fällig für %1$s. Als Nächstes: %2$s am %3$s.</string>
+    <string name="ai_summary_fallback_clear">Alles erledigt für %1$s bei deinen %2$d aktiven Zahlungen.</string>
+</resources>

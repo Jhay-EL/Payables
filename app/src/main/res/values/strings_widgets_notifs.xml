@@ -1,0 +1,80 @@
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">All</string>
+    <string name="widget_ui_filter_this_week">This Week</string>
+    <string name="widget_ui_filter_this_month">This Month</string>
+    <string name="widget_ui_total_active">Total Active</string>
+    <string name="widget_ui_due_soon">Due Soon</string>
+    <string name="widget_ui_next_due">Next Due</string>
+    <string name="widget_ui_all_active">All Active</string>
+    <string name="widget_ui_no_payables">No Payables</string>
+    <string name="widget_ui_overdue">Overdue</string>
+    <string name="widget_ui_due_today">Due today</string>
+    <string name="widget_ui_today">Today</string>
+    <string name="widget_ui_due_tomorrow">Due tomorrow</string>
+    <string name="widget_ui_tomorrow">Tomorrow</string>
+    <string name="widget_ui_due_in_days">Due in %1$d days</string>
+    <string name="widget_ui_days_count">%1$d days</string>
+    <string name="widget_ui_days_count_cap">%1$d Days</string>
+    <string name="widget_ui_due_in_week_one">Due in 1 week</string>
+    <string name="widget_ui_due_in_weeks">Due in %1$d weeks</string>
+    <string name="widget_ui_week_one">1 week</string>
+    <string name="widget_ui_week_one_cap">1 Week</string>
+    <string name="widget_ui_weeks_count">%1$d weeks</string>
+    <string name="widget_ui_weeks_count_cap">%1$d Weeks</string>
+    <string name="widget_ui_due_in_month_one">Due in 1 month</string>
+    <string name="widget_ui_due_in_months">Due in %1$d months</string>
+    <string name="widget_ui_month_one">1 month</string>
+    <string name="widget_ui_month_one_cap">1 Month</string>
+    <string name="widget_ui_months_count">%1$d months</string>
+    <string name="widget_ui_months_count_cap">%1$d Months</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">Payable Reminders</string>
+    <string name="notif_channel_reminders_desc">Notifications for upcoming payable due dates</string>
+    <string name="notif_channel_urgent_name">Urgent Payable Alerts</string>
+    <string name="notif_channel_urgent_desc">High-priority persistent alerts for due payables</string>
+    <string name="notif_channel_silent_name">Silent Payable Reminders</string>
+    <string name="notif_channel_silent_desc">Quiet notifications for due payables without sound or pop-ups</string>
+    <string name="notif_channel_summary_name">AI Payable Summaries</string>
+    <string name="notif_channel_summary_desc">AI-powered weekly and monthly summaries of your payables</string>
+    <string name="notif_custom_tone">Custom tone</string>
+    <string name="notif_via_method"> via %1$s</string>
+    <string name="notif_title_overdue">Overdue: %1$s</string>
+    <string name="notif_title_due_today">Due Today: %1$s</string>
+    <string name="notif_title_due_tomorrow">Due Tomorrow: %1$s</string>
+    <string name="notif_title_upcoming">Upcoming: %1$s</string>
+    <string name="notif_body_amount_overdue">%1$s is overdue%2$s.</string>
+    <string name="notif_body_amount_due_today">%1$s is due today%2$s.</string>
+    <string name="notif_body_amount_due_tomorrow">%1$s is due tomorrow%2$s.</string>
+    <string name="notif_body_amount_due_in_days">%1$s is due in %2$d days%3$s.</string>
+    <string name="notif_body_payable_overdue">Your payable for %1$s is overdue.</string>
+    <string name="notif_body_payable_due_today">Your payable for %1$s is due today.</string>
+    <string name="notif_body_payable_due_tomorrow">Your payable for %1$s is due tomorrow.</string>
+    <string name="notif_body_payable_due_in_days">Your payable for %1$s is due in %2$d days.</string>
+    <string name="notif_advance_title_tomorrow">Reminder: %1$s due tomorrow</string>
+    <string name="notif_advance_title_days">Reminder: %1$s due in %2$d days</string>
+    <string name="notif_advance_title_today">Reminder: %1$s due today</string>
+    <string name="notif_advance_title_default">Reminder: %1$s</string>
+    <string name="notif_advance_amount_tomorrow">%1$s due tomorrow (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_days">%1$s due on %2$s (in %3$d days)%4$s.</string>
+    <string name="notif_advance_amount_today">%1$s due today (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_past">%1$s was due on %2$s%3$s.</string>
+    <string name="notif_advance_payable_tomorrow">Your payable for %1$s is due tomorrow (%2$s).</string>
+    <string name="notif_advance_payable_days">Your payable for %1$s is due on %2$s (in %3$d days).</string>
+    <string name="notif_advance_payable_today">Your payable for %1$s is due today (%2$s).</string>
+    <string name="notif_advance_payable_past">Your payable for %1$s was due on %2$s.</string>
+    <string name="notif_action_mark_paid">Mark as Paid</string>
+    <string name="notif_action_snooze_1h">Snooze 1h</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">Weekly Payables Summary</string>
+    <string name="ai_summary_monthly_title">Monthly Payables Summary</string>
+    <string name="ai_summary_period_week">this week</string>
+    <string name="ai_summary_period_month">this month</string>
+    <string name="ai_summary_fallback_all_paid">You have paid all %1$d of your payables %2$s (%3$s total). You\'re all caught up!</string>
+    <string name="ai_summary_fallback_mixed">%1$d paid (%2$s) and %3$d left (%4$s) %5$s.</string>
+    <string name="ai_summary_fallback_remaining">%1$d payable(s) due %2$s (%3$s) including %4$s.</string>
+    <string name="ai_summary_fallback_next">No payables due %1$s. Next up: %2$s on %3$s.</string>
+    <string name="ai_summary_fallback_clear">All clear %1$s across your %2$d active payables.</string>
+</resources>

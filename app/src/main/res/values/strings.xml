@@ -3,4 +3,124 @@
     <string name="app_functions_description">Check subscription spending totals, upcoming bills, cancellation savings, and payment status in Payables.</string>
     <string name="perm_read_payables_label">Read Payables subscription data</string>
     <string name="perm_read_payables_desc">Allows an app or assistant to read your Payables spending summaries and subscription list when External API access is enabled.</string>
+
+    <!-- Common -->
+    <string name="common_selected">Selected</string>
+    <string name="common_open_settings">Open Settings</string>
+    <string name="common_skip">Skip</string>
+    <string name="common_save">Save</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_done">Done</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_add">Add</string>
+    <string name="common_close">Close</string>
+    <string name="common_search">Search</string>
+    <string name="common_clear">Clear</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_ok">OK</string>
+    <string name="common_confirm">Confirm</string>
+    <string name="common_back">Back</string>
+    <string name="common_continue">Continue</string>
+    <string name="common_apply">Apply</string>
+    <string name="common_reset">Reset</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_enabled">Enabled</string>
+    <string name="common_disabled">Disabled</string>
+    <string name="common_yes">Yes</string>
+    <string name="common_no">No</string>
+
+    <!-- Alarm Permission Dialog -->
+    <string name="alarm_permission_title">Alarm Permission Required</string>
+    <string name="alarm_permission_message">To send timely reminders, this app needs permission to set alarms. You\'ll be redirected to settings.</string>
+
+    <!-- Language Settings -->
+    <string name="settings_language_title">Language</string>
+    <string name="language_screen_description">Choose the language used across Payables, widgets, notifications, and AI insights.</string>
+    <string name="language_section_automatic">Automatic</string>
+    <string name="language_section_languages">Languages</string>
+    <string name="language_system_default">System default</string>
+    <string name="language_system_default_subtitle">Adapts automatically to your device language (%1$s)</string>
+    <string name="language_name_en">English</string>
+    <string name="language_name_es">Spanish</string>
+    <string name="language_name_fr">French</string>
+    <string name="language_name_de">German</string>
+    <string name="language_name_pt">Portuguese</string>
+    <string name="language_name_it">Italian</string>
+    <string name="language_name_ja">Japanese</string>
+    <string name="language_name_zh_cn">Chinese (Simplified)</string>
+    <string name="language_name_fil">Filipino</string>
+
+    <!-- Settings Root -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_subtitle">Enable/Disable app notifications</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_subtitle">Change app color appearance</string>
+    <string name="settings_currency_title">Currency</string>
+    <string name="settings_currency_subtitle">Change default app currency</string>
+    <string name="settings_widget_title">Widget</string>
+    <string name="settings_widget_subtitle">Customize home screen widgets</string>
+    <string name="settings_section_ai_integrations">AI &amp; Integrations</string>
+    <string name="settings_ai_engine_title">AI Engine</string>
+    <string name="settings_ai_engine_subtitle">Choose On-Device Gemini Nano or Cloud Gemini model</string>
+    <string name="settings_email_scanner_title">AI Email Scanner</string>
+    <string name="settings_email_scanner_subtitle">Scan emails for subscriptions and bills</string>
+    <string name="settings_agent_api_title">AI Agents &amp; External API</string>
+    <string name="settings_agent_api_subtitle">Manage access for on-device agents &amp; 3rd-party apps</string>
+    <string name="settings_app_api_title">App API</string>
+    <string name="settings_app_api_subtitle">Configure API keys for Gemini AI, logos, and currency</string>
+    <string name="settings_section_data_management">Data Management</string>
+    <string name="settings_backup_title">Backup</string>
+    <string name="settings_backup_subtitle">Backup all your payables</string>
+    <string name="settings_restore_title">Restore</string>
+    <string name="settings_restore_subtitle">Restore all your payables</string>
+    <string name="settings_section_support_info">Support &amp; Info</string>
+    <string name="settings_about_title">About Payables</string>
+    <string name="settings_about_subtitle">Information and privacy policy</string>
+
+    <!-- Canonical Billing Cycles & Labels -->
+    <string name="billing_cycle_daily">Daily</string>
+    <string name="billing_cycle_weekly">Weekly</string>
+    <string name="billing_cycle_biweekly">Biweekly</string>
+    <string name="billing_cycle_monthly">Monthly</string>
+    <string name="billing_cycle_quarterly">Quarterly</string>
+    <string name="billing_cycle_yearly">Yearly</string>
+    <string name="billing_cycle_one_time">One-time</string>
+    <string name="billing_cycle_short_daily">day</string>
+    <string name="billing_cycle_short_weekly">wk</string>
+    <string name="billing_cycle_short_biweekly">2wk</string>
+    <string name="billing_cycle_short_monthly">mo</string>
+    <string name="billing_cycle_short_quarterly">qtr</string>
+    <string name="billing_cycle_short_yearly">yr</string>
+    <string name="billing_cycle_short_one_time">1x</string>
+    <string name="label_not_set">Not set</string>
+    <string name="label_uncategorized">Uncategorized</string>
+    <string name="label_all">All</string>
+
+    <!-- Default Categories -->
+    <string name="category_default_streaming">Streaming</string>
+    <string name="category_default_utilities">Utilities</string>
+    <string name="category_default_cloud">Cloud</string>
+    <string name="category_default_housing">Housing</string>
+    <string name="category_default_mobile">Mobile</string>
+    <string name="category_default_finance">Finance</string>
+    <string name="category_default_shopping">Shopping</string>
+    <string name="category_default_insurance">Insurance</string>
+    <string name="category_default_fitness">Fitness</string>
+    <string name="category_default_food">Food &amp; Dining</string>
+    <string name="category_default_transport">Transport</string>
+    <string name="category_default_gaming">Gaming</string>
+    <string name="category_default_music">Music</string>
+    <string name="category_default_software">Software</string>
+    <string name="category_default_internet">Internet</string>
+    <string name="category_default_education">Education</string>
+    <string name="category_default_other">Other</string>
+
+    <!-- Default Payment Methods -->
+    <string name="payment_method_credit_card">Credit Card</string>
+    <string name="payment_method_debit_card">Debit Card</string>
+    <string name="payment_method_bank_transfer">Bank Transfer</string>
+    <string name="payment_method_cash">Cash</string>
 </resources>

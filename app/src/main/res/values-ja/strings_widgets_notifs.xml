@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">すべて</string>
+    <string name="widget_ui_filter_this_week">今週</string>
+    <string name="widget_ui_filter_this_month">今月</string>
+    <string name="widget_ui_total_active">有効合計</string>
+    <string name="widget_ui_due_soon">まもなく期日</string>
+    <string name="widget_ui_next_due">次回の期日</string>
+    <string name="widget_ui_all_active">すべての有効項目</string>
+    <string name="widget_ui_no_payables">支払いなし</string>
+    <string name="widget_ui_overdue">期限切れ</string>
+    <string name="widget_ui_due_today">本日が期日</string>
+    <string name="widget_ui_today">今日</string>
+    <string name="widget_ui_due_tomorrow">明日が期日</string>
+    <string name="widget_ui_tomorrow">明日</string>
+    <string name="widget_ui_due_in_days">あと%1$d日</string>
+    <string name="widget_ui_days_count">%1$d日</string>
+    <string name="widget_ui_days_count_cap">%1$d日</string>
+    <string name="widget_ui_due_in_week_one">あと1週間</string>
+    <string name="widget_ui_due_in_weeks">あと%1$d週間</string>
+    <string name="widget_ui_week_one">1週間</string>
+    <string name="widget_ui_week_one_cap">1週間</string>
+    <string name="widget_ui_weeks_count">%1$d週間</string>
+    <string name="widget_ui_weeks_count_cap">%1$d週間</string>
+    <string name="widget_ui_due_in_month_one">あと1か月</string>
+    <string name="widget_ui_due_in_months">あと%1$dか月</string>
+    <string name="widget_ui_month_one">1か月</string>
+    <string name="widget_ui_month_one_cap">1か月</string>
+    <string name="widget_ui_months_count">%1$dか月</string>
+    <string name="widget_ui_months_count_cap">%1$dか月</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">支払いリマインダー</string>
+    <string name="notif_channel_reminders_desc">今後の支払期日に関する通知</string>
+    <string name="notif_channel_urgent_name">緊急の支払いアラート</string>
+    <string name="notif_channel_urgent_desc">支払期日の支払いに対する高優先度の継続アラート</string>
+    <string name="notif_channel_silent_name">サイレント支払いリマインダー</string>
+    <string name="notif_channel_silent_desc">通知音やポップアップなしの静かな支払期日通知</string>
+    <string name="notif_channel_summary_name">AI支払いサマリー</string>
+    <string name="notif_channel_summary_desc">AIによる支払いの週次・月次サマリー</string>
+    <string name="notif_custom_tone">カスタム通知音</string>
+    <string name="notif_via_method">（%1$s）</string>
+    <string name="notif_title_overdue">期限切れ: %1$s</string>
+    <string name="notif_title_due_today">本日が期日: %1$s</string>
+    <string name="notif_title_due_tomorrow">明日が期日: %1$s</string>
+    <string name="notif_title_upcoming">今後の予定: %1$s</string>
+    <string name="notif_body_amount_overdue">%1$sの支払期日を過ぎています%2$s。</string>
+    <string name="notif_body_amount_due_today">%1$sは本日が支払期日です%2$s。</string>
+    <string name="notif_body_amount_due_tomorrow">%1$sは明日が支払期日です%2$s。</string>
+    <string name="notif_body_amount_due_in_days">%1$sはあと%2$d日で支払期日です%3$s。</string>
+    <string name="notif_body_payable_overdue">%1$sの支払期日を過ぎています。</string>
+    <string name="notif_body_payable_due_today">%1$sは本日が支払期日です。</string>
+    <string name="notif_body_payable_due_tomorrow">%1$sは明日が支払期日です。</string>
+    <string name="notif_body_payable_due_in_days">%1$sはあと%2$d日で支払期日です。</string>
+    <string name="notif_advance_title_tomorrow">リマインダー: %1$sは明日が期日</string>
+    <string name="notif_advance_title_days">リマインダー: %1$sはあと%2$d日</string>
+    <string name="notif_advance_title_today">リマインダー: %1$sは本日が期日</string>
+    <string name="notif_advance_title_default">リマインダー: %1$s</string>
+    <string name="notif_advance_amount_tomorrow">%1$sは明日（%2$s）が支払期日です%3$s。</string>
+    <string name="notif_advance_amount_days">%1$sは%2$s（あと%3$d日）が支払期日です%4$s。</string>
+    <string name="notif_advance_amount_today">%1$sは本日（%2$s）が支払期日です%3$s。</string>
+    <string name="notif_advance_amount_past">%1$sの支払期日は%2$sでした%3$s。</string>
+    <string name="notif_advance_payable_tomorrow">%1$sは明日（%2$s）が支払期日です。</string>
+    <string name="notif_advance_payable_days">%1$sは%2$s（あと%3$d日）が支払期日です。</string>
+    <string name="notif_advance_payable_today">%1$sは本日（%2$s）が支払期日です。</string>
+    <string name="notif_advance_payable_past">%1$sの支払期日は%2$sでした。</string>
+    <string name="notif_action_mark_paid">支払い済みにする</string>
+    <string name="notif_action_snooze_1h">1時間スヌーズ</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">週間支払いサマリー</string>
+    <string name="ai_summary_monthly_title">月間支払いサマリー</string>
+    <string name="ai_summary_period_week">今週</string>
+    <string name="ai_summary_period_month">今月</string>
+    <string name="ai_summary_fallback_all_paid">%2$sの支払い%1$d件をすべて完了しました（合計 %3$s）。お疲れさまでした！</string>
+    <string name="ai_summary_fallback_mixed">%5$sは支払い済み %1$d件（%2$s）、残り %3$d件（%4$s）です。</string>
+    <string name="ai_summary_fallback_remaining">%2$sは %4$s を含む %1$d件（%3$s）の支払い予定があります。</string>
+    <string name="ai_summary_fallback_next">%1$sの支払い予定はありません。次回は %3$s の %2$s です。</string>
+    <string name="ai_summary_fallback_clear">%1$sは有効な支払い %2$d件について予定はありません。</string>
+</resources>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home Screen Widgets -->
+    <string name="widget_ui_filter_all">Todos</string>
+    <string name="widget_ui_filter_this_week">Esta semana</string>
+    <string name="widget_ui_filter_this_month">Este mes</string>
+    <string name="widget_ui_total_active">Total activo</string>
+    <string name="widget_ui_due_soon">Vence pronto</string>
+    <string name="widget_ui_next_due">Próximo vencimiento</string>
+    <string name="widget_ui_all_active">Todos los activos</string>
+    <string name="widget_ui_no_payables">Sin pagos</string>
+    <string name="widget_ui_overdue">Vencido</string>
+    <string name="widget_ui_due_today">Vence hoy</string>
+    <string name="widget_ui_today">Hoy</string>
+    <string name="widget_ui_due_tomorrow">Vence mañana</string>
+    <string name="widget_ui_tomorrow">Mañana</string>
+    <string name="widget_ui_due_in_days">Vence en %1$d días</string>
+    <string name="widget_ui_days_count">%1$d días</string>
+    <string name="widget_ui_days_count_cap">%1$d Días</string>
+    <string name="widget_ui_due_in_week_one">Vence en 1 semana</string>
+    <string name="widget_ui_due_in_weeks">Vence en %1$d semanas</string>
+    <string name="widget_ui_week_one">1 semana</string>
+    <string name="widget_ui_week_one_cap">1 Semana</string>
+    <string name="widget_ui_weeks_count">%1$d semanas</string>
+    <string name="widget_ui_weeks_count_cap">%1$d Semanas</string>
+    <string name="widget_ui_due_in_month_one">Vence en 1 mes</string>
+    <string name="widget_ui_due_in_months">Vence en %1$d meses</string>
+    <string name="widget_ui_month_one">1 mes</string>
+    <string name="widget_ui_month_one_cap">1 Mes</string>
+    <string name="widget_ui_months_count">%1$d meses</string>
+    <string name="widget_ui_months_count_cap">%1$d Meses</string>
+
+    <!-- Notification Channels & Runtime Alerts -->
+    <string name="notif_channel_reminders_name">Recordatorios de pagos</string>
+    <string name="notif_channel_reminders_desc">Notificaciones de próximas fechas de vencimiento de pagos</string>
+    <string name="notif_channel_urgent_name">Alertas urgentes de pagos</string>
+    <string name="notif_channel_urgent_desc">Alertas persistentes de alta prioridad para pagos vencidos o por vencer</string>
+    <string name="notif_channel_silent_name">Recordatorios silenciosos de pagos</string>
+    <string name="notif_channel_silent_desc">Notificaciones discretas para pagos por vencer sin sonido ni avisos emergentes</string>
+    <string name="notif_channel_summary_name">Resúmenes de pagos con IA</string>
+    <string name="notif_channel_summary_desc">Resúmenes semanales y mensuales de tus pagos generados con IA</string>
+    <string name="notif_custom_tone">Tono personalizado</string>
+    <string name="notif_via_method"> mediante %1$s</string>
+    <string name="notif_title_overdue">Vencido: %1$s</string>
+    <string name="notif_title_due_today">Vence hoy: %1$s</string>
+    <string name="notif_title_due_tomorrow">Vence mañana: %1$s</string>
+    <string name="notif_title_upcoming">Próximo: %1$s</string>
+    <string name="notif_body_amount_overdue">%1$s está vencido%2$s.</string>
+    <string name="notif_body_amount_due_today">%1$s vence hoy%2$s.</string>
+    <string name="notif_body_amount_due_tomorrow">%1$s vence mañana%2$s.</string>
+    <string name="notif_body_amount_due_in_days">%1$s vence en %2$d días%3$s.</string>
+    <string name="notif_body_payable_overdue">Tu pago de %1$s está vencido.</string>
+    <string name="notif_body_payable_due_today">Tu pago de %1$s vence hoy.</string>
+    <string name="notif_body_payable_due_tomorrow">Tu pago de %1$s vence mañana.</string>
+    <string name="notif_body_payable_due_in_days">Tu pago de %1$s vence en %2$d días.</string>
+    <string name="notif_advance_title_tomorrow">Recordatorio: %1$s vence mañana</string>
+    <string name="notif_advance_title_days">Recordatorio: %1$s vence en %2$d días</string>
+    <string name="notif_advance_title_today">Recordatorio: %1$s vence hoy</string>
+    <string name="notif_advance_title_default">Recordatorio: %1$s</string>
+    <string name="notif_advance_amount_tomorrow">%1$s vence mañana (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_days">%1$s vence el %2$s (en %3$d días)%4$s.</string>
+    <string name="notif_advance_amount_today">%1$s vence hoy (%2$s)%3$s.</string>
+    <string name="notif_advance_amount_past">%1$s venció el %2$s%3$s.</string>
+    <string name="notif_advance_payable_tomorrow">Tu pago de %1$s vence mañana (%2$s).</string>
+    <string name="notif_advance_payable_days">Tu pago de %1$s vence el %2$s (en %3$d días).</string>
+    <string name="notif_advance_payable_today">Tu pago de %1$s vence hoy (%2$s).</string>
+    <string name="notif_advance_payable_past">Tu pago de %1$s venció el %2$s.</string>
+    <string name="notif_action_mark_paid">Marcar como pagado</string>
+    <string name="notif_action_snooze_1h">Posponer 1 h</string>
+
+    <!-- AI Summary Notifications -->
+    <string name="ai_summary_weekly_title">Resumen semanal de pagos</string>
+    <string name="ai_summary_monthly_title">Resumen mensual de pagos</string>
+    <string name="ai_summary_period_week">esta semana</string>
+    <string name="ai_summary_period_month">este mes</string>
+    <string name="ai_summary_fallback_all_paid">Has pagado todos tus %1$d pagos %2$s (%3$s en total). ¡Estás al día!</string>
+    <string name="ai_summary_fallback_mixed">%1$d pagados (%2$s) y %3$d pendientes (%4$s) %5$s.</string>
+    <string name="ai_summary_fallback_remaining">%1$d pago(s) vencen %2$s (%3$s), incluido %4$s.</string>
+    <string name="ai_summary_fallback_next">No hay pagos que venzan %1$s. Próximo: %2$s el %3$s.</string>
+    <string name="ai_summary_fallback_clear">Todo despejado %1$s en tus %2$d pagos activos.</string>
+</resources>
