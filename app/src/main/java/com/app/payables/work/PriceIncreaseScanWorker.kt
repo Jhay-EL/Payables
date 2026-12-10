@@ -36,7 +36,8 @@ class PriceIncreaseScanWorker(
             val workManager = WorkManager.getInstance(context)
             if (shouldRun) {
                 val constraints = Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiresBatteryNotLow(true)
                     .build()
                 val request = PeriodicWorkRequestBuilder<PriceIncreaseScanWorker>(
                     24,
@@ -47,7 +48,7 @@ class PriceIncreaseScanWorker(
                     .build()
                 workManager.enqueueUniquePeriodicWork(
                     WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     request,
                 )
             } else {

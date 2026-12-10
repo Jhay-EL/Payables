@@ -969,7 +969,7 @@ class SettingsManager(context: Context) {
     }
 
     fun isPriceIncreaseNotificationsEnabled(): Boolean =
-        prefs.getBoolean(KEY_PRICE_INCREASE_NOTIFS_ENABLED, true)
+        prefs.getBoolean(KEY_PRICE_INCREASE_NOTIFS_ENABLED, false)
 
     fun setPriceIncreaseNotificationsEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_PRICE_INCREASE_NOTIFS_ENABLED, enabled) }
