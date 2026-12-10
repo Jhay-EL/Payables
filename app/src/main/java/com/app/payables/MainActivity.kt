@@ -78,6 +78,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import com.app.payables.ui.InsightsScreen
+import com.app.payables.ui.PriceIncreaseTrackerScreen
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.SystemSettingsNavigator
@@ -90,6 +91,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_OPEN_AGENT_REVIEW = "OPEN_AGENT_PAYABLE_REVIEW"
+        const val EXTRA_OPEN_PRICE_TRACKER = "OPEN_PRICE_INCREASE_TRACKER"
     }
     
     private var showAlarmPermDialog by mutableStateOf(false)
@@ -219,11 +221,18 @@ class MainActivity : AppCompatActivity() {
                     LaunchedEffect(deepLinkNonce) {
                         val currentIntent = activity.intent
                         val openAgentReview = currentIntent?.getBooleanExtra(EXTRA_OPEN_AGENT_REVIEW, false) == true
+                        val openPriceTracker = currentIntent?.getBooleanExtra(EXTRA_OPEN_PRICE_TRACKER, false) == true
                         if (openAgentReview) {
                             currentIntent.removeExtra(EXTRA_OPEN_AGENT_REVIEW)
                             if (backStack.lastOrNull() != AppRoute.AgentPayableReview) {
                                 isNavigatingForward = true
                                 backStack.add(AppRoute.AgentPayableReview)
+                            }
+                        } else if (openPriceTracker) {
+                            currentIntent.removeExtra(EXTRA_OPEN_PRICE_TRACKER)
+                            if (backStack.lastOrNull() != AppRoute.PriceIncreaseTracker) {
+                                isNavigatingForward = true
+                                backStack.add(AppRoute.PriceIncreaseTracker)
                             }
                         } else if (deepLinkNonce > 0) {
                             val hasDeepLink = (currentIntent?.getBooleanExtra("OPEN_PAYABLE", false) == true) ||
@@ -348,6 +357,7 @@ class MainActivity : AppCompatActivity() {
                                     },
                                     onOpenInsights = { navigateTo(AppRoute.Insights) },
                                     onOpenAiAdvisor = { navigateTo(AppRoute.AiAdvisor) },
+                                    onOpenPriceTracker = { navigateTo(AppRoute.PriceIncreaseTracker) },
                                     deepLinkNonce = deepLinkNonce,
                                 )
                             AppRoute.Settings ->
@@ -552,6 +562,11 @@ class MainActivity : AppCompatActivity() {
                                     onBack = { back() },
                                     onOpenAiEngineSettings = { navigateTo(AppRoute.AiEngine) },
                                 )
+                            AppRoute.PriceIncreaseTracker ->
+                                PriceIncreaseTrackerScreen(
+                                    onBack = { back() },
+                                    onOpenAiEngineSettings = { navigateTo(AppRoute.AiEngine) },
+                                )
                         }
                     }
 
@@ -714,7 +729,7 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Language, Widget, AiEngine, EmailScanner, AgentApi, AgentPayableReview, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor }
+private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Language, Widget, AiEngine, EmailScanner, AgentApi, AgentPayableReview, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor, PriceIncreaseTracker }
 
 private fun AppRoute.isSettingsTopLevel(): Boolean = when (this) {
     AppRoute.Notifications,

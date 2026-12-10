@@ -67,6 +67,12 @@
     <string name="dash_ai_advisor_subtitle">Spot overlaps, saving tips &amp; cancellation simulator</string>
     <string name="dash_ai_advisor_subtitle_empty">Add subscriptions to unlock AI savings insights</string>
     <string name="dash_cd_open_ai_advisor">Open AI Savings Advisor</string>
+    <string name="dash_price_tracker_title">Price Increase Tracker</string>
+    <string name="dash_price_tracker_subtitle">Price hike news, graph &amp; YTD comparison</string>
+    <string name="dash_price_tracker_subtitle_empty">Add subscriptions to track price hikes</string>
+    <string name="dash_price_tracker_subtitle_alerts_one">1 price hike alert · Price graph &amp; YTD</string>
+    <string name="dash_price_tracker_subtitle_alerts_other">%1$d price hike alerts · Price graph &amp; YTD</string>
+    <string name="dash_cd_open_price_tracker">Open Price Increase Tracker</string>
     <string name="dash_upcoming_title">Upcoming Payments</string>
     <string name="dash_upcoming_count">%1$d upcoming</string>
     <string name="dash_upcoming_empty">No upcoming payments</string>

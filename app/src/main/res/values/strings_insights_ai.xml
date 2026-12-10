@@ -107,4 +107,47 @@
     <string name="advisor_ask_error_http">API error (%1$d): %2$s</string>
     <string name="advisor_ask_error_network">Network error.</string>
     <string name="advisor_ask_error_parse">Could not generate an answer.</string>
+
+    <!-- Subscription Price Increase Tracker Screen -->
+    <string name="price_tracker_title">Price Increase Tracker</string>
+    <string name="price_tracker_cd_refresh">Scan news for price increases</string>
+    <string name="price_tracker_section_scanner">News &amp; AI Scanner</string>
+    <string name="price_tracker_empty_payables">Add at least one active recurring subscription to scan for price hike news and view YTD comparisons.</string>
+    <string name="price_tracker_mode_nano">Google News RSS · Gemini Nano</string>
+    <string name="price_tracker_mode_cloud">Google News RSS · Cloud Gemini</string>
+    <string name="price_tracker_mode_local">Google News RSS · Local Analyzer</string>
+    <string name="price_tracker_last_scanned">Last scanned %1$s</string>
+    <string name="price_tracker_never_scanned">Not scanned yet</string>
+    <string name="price_tracker_scanning_progress">Scanning %1$d of %2$d subscriptions…</string>
+    <string name="price_tracker_scan_now">Scan News for Price Hikes</string>
+    <string name="price_tracker_rescan">Scan News Again</string>
+    <string name="price_tracker_scan_complete_none">Scanned %1$d services — no new price increase news found.</string>
+    <string name="price_tracker_scan_complete_found">Found %1$d new alert(s) across %2$d services.</string>
+    <string name="price_tracker_section_alerts">Detected Price Increase News</string>
+    <string name="price_tracker_no_alerts_title">No active price hike alerts</string>
+    <string name="price_tracker_no_alerts_subtitle">Tap Scan News above to check Google News RSS for recent price increases on your subscriptions.</string>
+    <string name="price_tracker_current_price">Current: %1$s/%2$s</string>
+    <string name="price_tracker_action_apply">Update Price</string>
+    <string name="price_tracker_action_read">Read Article</string>
+    <string name="price_tracker_action_dismiss">Dismiss</string>
+    <string name="price_tracker_section_hike_graph">Price Hike Graph</string>
+    <string name="price_tracker_hike_graph_subtitle">Monthly cost before vs. after price hikes</string>
+    <string name="price_tracker_hike_graph_empty">No recorded price hikes yet. Apply a news alert or update a subscription\'s price with effective history to plot its hike impact here.</string>
+    <string name="price_tracker_hike_legend_before">Before</string>
+    <string name="price_tracker_hike_legend_after">After</string>
+    <string name="price_tracker_hike_legend_reported">News Reported</string>
+    <string name="price_tracker_annual_impact">+%1$s/yr</string>
+    <string name="price_tracker_section_ytd">YTD Comparisons</string>
+    <string name="price_tracker_ytd_current">%1$d YTD</string>
+    <string name="price_tracker_ytd_prior_same">%1$d Same Period</string>
+    <string name="price_tracker_ytd_prior_full">%1$d Full Year: %2$s</string>
+    <string name="price_tracker_run_rate_baseline">Run-Rate vs. Baseline</string>
+    <string name="price_tracker_run_rate_impact_up">+%1$s/yr from price hikes</string>
+    <string name="price_tracker_run_rate_impact_even">No active run-rate hike over original baseline</string>
+    <string name="price_tracker_ytd_monthly_chart_title">Monthly Spend: %1$d vs %2$d</string>
+    <string name="price_tracker_apply_dialog_title">Update %1$s Price</string>
+    <string name="price_tracker_apply_dialog_desc">Save the new %1$s price starting today so your Price Hike Graph and YTD comparisons update automatically.</string>
+    <string name="price_tracker_apply_amount_label">New amount (%1$s)</string>
+    <string name="price_tracker_apply_confirm">Save Price</string>
+    <string name="price_tracker_disclaimer">News matches are sourced from public Google News RSS feeds and summarized via AI or local heuristics. Always verify regional pricing and your exact plan terms with the provider.</string>
 </resources>

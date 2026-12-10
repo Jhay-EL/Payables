@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.*
@@ -95,6 +96,7 @@ fun DashboardScreen(
     onOpenAddCategory: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
     onOpenAiAdvisor: () -> Unit = {},
+    onOpenPriceTracker: () -> Unit = {},
     deepLinkNonce: Int = 0,
 ) {
     // Get repositories from Application
@@ -105,6 +107,10 @@ fun DashboardScreen(
     val payableRepository = app.payableRepository
     val customPaymentMethodRepository = app.customPaymentMethodRepository
     val currencyExchangeRepository = app.currencyExchangeRepository
+    val priceIncreaseAlerts by app.priceIncreaseAlertStore.alerts.collectAsState()
+    val activePriceAlertCount by remember {
+        derivedStateOf { priceIncreaseAlerts.count { !it.isDismissed } }
+    }
     val settingsManager = remember { SettingsManager(context) }
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -660,10 +666,12 @@ fun DashboardScreen(
                             InsightsPreviewCard(
                                 onClick = onOpenInsights,
                                 onOpenAiAdvisor = onOpenAiAdvisor,
+                                onOpenPriceTracker = onOpenPriceTracker,
                                 monthlyTotal = monthlyTotal,
                                 mainCurrency = mainCurrency,
                                 topCategoryName = topCategoryName,
                                 activeCount = activeCount,
+                                priceAlertCount = activePriceAlertCount,
                                 enabled = !isEditingCategories,
                             )
                         }
@@ -2217,15 +2225,18 @@ private fun DashboardScreenContent() {
 fun InsightsPreviewCard(
     onClick: () -> Unit,
     onOpenAiAdvisor: () -> Unit = {},
+    onOpenPriceTracker: () -> Unit = {},
     monthlyTotal: Double? = null,
     mainCurrency: String = "EUR",
     topCategoryName: String? = null,
     activeCount: Int = 0,
+    priceAlertCount: Int = 0,
     enabled: Boolean = true,
 ) {
-    val (spacing, _, iconSizes) = LocalAppDimensions.current
+    val (spacing, radii, iconSizes) = LocalAppDimensions.current
     val interactionSource = remember { MutableInteractionSource() }
     val advisorInteractionSource = remember { MutableInteractionSource() }
+    val priceTrackerInteractionSource = remember { MutableInteractionSource() }
     val platformLocale = LocalLocale.current.platformLocale
 
     Column(
@@ -2314,7 +2325,7 @@ fun InsightsPreviewCard(
         AppGroupedCard(
             onClick = onOpenAiAdvisor,
             isFirst = false,
-            isLast = true,
+            isLast = false,
             enabled = enabled,
             interactionSource = advisorInteractionSource,
         ) {
@@ -2363,6 +2374,94 @@ fun InsightsPreviewCard(
                 Icon(
                     Icons.Default.ChevronRight,
                     contentDescription = stringResource(R.string.dash_cd_open_ai_advisor),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        AppGroupedCard(
+            onClick = onOpenPriceTracker,
+            isFirst = false,
+            isLast = true,
+            enabled = enabled,
+            interactionSource = priceTrackerInteractionSource,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = spacing.card,
+                        vertical = spacing.lg,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    AppIconBadge(
+                        backgroundColor = if (priceAlertCount > 0) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.TrendingUp,
+                            contentDescription = null,
+                            tint = if (priceAlertCount > 0) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            modifier = Modifier.size(iconSizes.sm),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.dash_price_tracker_title),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                        )
+                        val trackerSubtitle = when {
+                            priceAlertCount == 1 -> stringResource(R.string.dash_price_tracker_subtitle_alerts_one)
+                            priceAlertCount > 1 -> stringResource(R.string.dash_price_tracker_subtitle_alerts_other, priceAlertCount)
+                            activeCount > 0 -> stringResource(R.string.dash_price_tracker_subtitle)
+                            else -> stringResource(R.string.dash_price_tracker_subtitle_empty)
+                        }
+                        AppHoldMarqueeText(
+                            text = trackerSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (priceAlertCount > 0) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+                if (priceAlertCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = spacing.sm)
+                            .background(
+                                MaterialTheme.colorScheme.errorContainer,
+                                RoundedCornerShape(radii.badge),
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = priceAlertCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(spacing.sm))
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = stringResource(R.string.dash_cd_open_price_tracker),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
