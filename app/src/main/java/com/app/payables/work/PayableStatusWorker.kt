@@ -31,8 +31,10 @@ class PayableStatusWorker(
             val settingsManager = SettingsManager(applicationContext)
             val alarmScheduler = AlarmScheduler(applicationContext)
 
-            if (!settingsManager.isPushNotificationsEnabled()) {
-                Log.d(TAG, "Push notifications disabled - cancelling any pending alarms")
+            if (!settingsManager.isPushNotificationsEnabled() ||
+                (!settingsManager.isDueDateNotificationEnabled() && !settingsManager.isAdvanceReminderEnabled())
+            ) {
+                Log.d(TAG, "Push notifications or both alarm tracks disabled - cancelling any pending alarms")
                 repository.cancelAllAlarms()
                 return Result.success()
             }

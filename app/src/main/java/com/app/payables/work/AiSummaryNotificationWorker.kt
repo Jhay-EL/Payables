@@ -8,9 +8,11 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.GeminiResult
 import com.app.payables.data.NanoAvailability
 import com.app.payables.data.Payable
+import com.app.payables.util.AppLanguageManager
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.SettingsManager
@@ -36,8 +38,8 @@ class AiSummaryNotificationWorker(
         const val WORK_NAME = "ai-summary-notification-worker"
         private const val MAX_CYCLE_STEPS = 2000
 
-        private fun formatShortDate(date: LocalDate): String =
-            date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+        private fun formatShortDate(date: LocalDate, locale: Locale = AppLanguageManager.getEffectiveLocale()): String =
+            date.format(DateTimeFormatter.ofPattern("MMM d", locale))
 
         fun syncScheduling(context: Context) {
             val settingsManager = SettingsManager(context)
@@ -129,6 +131,8 @@ class AiSummaryNotificationWorker(
             return Result.success()
         }
 
+        val locCtx = AppLanguageManager.localizedContext(context)
+        val activeLocale = AppLanguageManager.getEffectiveLocale(locCtx)
         val mainCurrency = settingsManager.getDefaultCurrency()
         val notificationManager = AppNotificationManager(context)
         val showOnLockscreen = settingsManager.getShowOnLockscreen()
@@ -142,10 +146,12 @@ class AiSummaryNotificationWorker(
                 periodEnd = weekEnd,
                 today = today,
                 mainCurrency = mainCurrency,
-                periodLabel = "this week",
+                periodLabel = locCtx.getString(R.string.ai_summary_period_week),
             )
             val message = generateSummaryMessage(
                 app = app,
+                locCtx = locCtx,
+                activeLocale = activeLocale,
                 settingsManager = settingsManager,
                 stats = stats,
                 mainCurrency = mainCurrency,
@@ -153,7 +159,7 @@ class AiSummaryNotificationWorker(
                 useOnDevice = useOnDevice,
             )
             val sent = notificationManager.sendAiSummaryNotification(
-                title = "Weekly Payables Summary",
+                title = locCtx.getString(R.string.ai_summary_weekly_title),
                 message = message,
                 isMonthly = false,
                 showOnLockscreen = showOnLockscreen,
@@ -172,10 +178,12 @@ class AiSummaryNotificationWorker(
                 periodEnd = monthEnd,
                 today = today,
                 mainCurrency = mainCurrency,
-                periodLabel = "this month",
+                periodLabel = locCtx.getString(R.string.ai_summary_period_month),
             )
             val message = generateSummaryMessage(
                 app = app,
+                locCtx = locCtx,
+                activeLocale = activeLocale,
                 settingsManager = settingsManager,
                 stats = stats,
                 mainCurrency = mainCurrency,
@@ -183,7 +191,7 @@ class AiSummaryNotificationWorker(
                 useOnDevice = useOnDevice,
             )
             val sent = notificationManager.sendAiSummaryNotification(
-                title = "Monthly Payables Summary",
+                title = locCtx.getString(R.string.ai_summary_monthly_title),
                 message = message,
                 isMonthly = true,
                 showOnLockscreen = showOnLockscreen,
@@ -314,18 +322,22 @@ class AiSummaryNotificationWorker(
 
     private suspend fun generateSummaryMessage(
         app: PayablesApplication,
+        locCtx: Context,
+        activeLocale: Locale,
         settingsManager: SettingsManager,
         stats: PeriodSummaryStats,
         mainCurrency: String,
         isMonthly: Boolean,
         useOnDevice: Boolean,
     ): String {
-        val paidFormatted = CurrencyFormatter.formatCurrency(stats.paidTotal, mainCurrency)
-        val remainingFormatted = CurrencyFormatter.formatCurrency(stats.remainingTotal, mainCurrency)
+        val paidFormatted = CurrencyFormatter.formatCurrency(stats.paidTotal, mainCurrency, activeLocale)
+        val remainingFormatted = CurrencyFormatter.formatCurrency(stats.remainingTotal, mainCurrency, activeLocale)
         val periodName = if (isMonthly) "monthly" else "weekly"
+        val languageInstruction = AppLanguageManager.getAiOutputLanguageInstruction(locCtx)
 
         val prompt = buildString {
             appendLine("Write a single warm, helpful mobile push notification message (1 to 2 short sentences, under 150 characters, plain text only, no quotes, no markdown, no emojis unless subtle) summarizing the user's $periodName payables.")
+            appendLine(languageInstruction)
             appendLine("Facts:")
             appendLine("- Period: ${stats.periodLabel}")
             appendLine("- Total active subscriptions/payables: ${stats.activePayableCount}")
@@ -335,7 +347,7 @@ class AiSummaryNotificationWorker(
                 appendLine("- Remaining items: ${stats.remainingTitles.take(3).joinToString(", ")}")
             }
             if (stats.nextUpcomingTitle != null && stats.nextUpcomingDate != null) {
-                appendLine("- Next upcoming after today: ${stats.nextUpcomingTitle} on ${formatShortDate(stats.nextUpcomingDate)}")
+                appendLine("- Next upcoming after today: ${stats.nextUpcomingTitle} on ${formatShortDate(stats.nextUpcomingDate, activeLocale)}")
             }
             appendLine("If paidCount > 0 and remainingCount == 0, celebrate that they have paid all of their subscriptions ${stats.periodLabel}.")
         }
@@ -361,31 +373,60 @@ class AiSummaryNotificationWorker(
         return if (!cleaned.isNullOrBlank()) {
             cleaned
         } else {
-            buildFallbackSummary(stats, paidFormatted, remainingFormatted)
+            buildFallbackSummary(locCtx, activeLocale, stats, paidFormatted, remainingFormatted)
         }
     }
 
     private fun buildFallbackSummary(
+        locCtx: Context,
+        activeLocale: Locale,
         stats: PeriodSummaryStats,
         paidFormatted: String,
         remainingFormatted: String,
     ): String {
         return when {
             stats.paidCount > 0 && stats.remainingCount == 0 -> {
-                "You have paid all ${stats.paidCount} of your payables ${stats.periodLabel} ($paidFormatted total). You're all caught up!"
+                locCtx.getString(
+                    R.string.ai_summary_fallback_all_paid,
+                    stats.paidCount,
+                    stats.periodLabel,
+                    paidFormatted,
+                )
             }
             stats.paidCount > 0 && stats.remainingCount > 0 -> {
-                "${stats.paidCount} paid ($paidFormatted) and ${stats.remainingCount} left ($remainingFormatted) ${stats.periodLabel}."
+                locCtx.getString(
+                    R.string.ai_summary_fallback_mixed,
+                    stats.paidCount,
+                    paidFormatted,
+                    stats.remainingCount,
+                    remainingFormatted,
+                    stats.periodLabel,
+                )
             }
             stats.remainingCount > 0 -> {
                 val preview = stats.remainingTitles.take(2).joinToString(", ")
-                "${stats.remainingCount} payable(s) due ${stats.periodLabel} ($remainingFormatted) including $preview."
+                locCtx.getString(
+                    R.string.ai_summary_fallback_remaining,
+                    stats.remainingCount,
+                    stats.periodLabel,
+                    remainingFormatted,
+                    preview,
+                )
             }
             stats.nextUpcomingTitle != null && stats.nextUpcomingDate != null -> {
-                "No payables due ${stats.periodLabel}. Next up: ${stats.nextUpcomingTitle} on ${formatShortDate(stats.nextUpcomingDate)}."
+                locCtx.getString(
+                    R.string.ai_summary_fallback_next,
+                    stats.periodLabel,
+                    stats.nextUpcomingTitle,
+                    formatShortDate(stats.nextUpcomingDate, activeLocale),
+                )
             }
             else -> {
-                "All clear ${stats.periodLabel} across your ${stats.activePayableCount} active payables."
+                locCtx.getString(
+                    R.string.ai_summary_fallback_clear,
+                    stats.periodLabel,
+                    stats.activePayableCount,
+                )
             }
         }
     }

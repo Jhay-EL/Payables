@@ -3,6 +3,7 @@ package com.app.payables
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.data.PriceHistoryEntry
+import com.app.payables.widget.WidgetPayablesFilter
 import com.app.payables.widget.WidgetUtils
 import com.app.payables.work.WidgetRefreshWorker
 import org.junit.Assert.assertEquals
@@ -147,7 +148,7 @@ class PayableLogicTest {
 
     @Test
     fun buildFourByTwoSummary_andUpcomingFilter_alignCountsAndLists() {
-        val today = LocalDate.now()
+        val today = LocalDate.of(2026, 12, 10)
         val soonUsd = Payable.create(
             id = "soon",
             title = "Netflix",
@@ -323,5 +324,102 @@ class PayableLogicTest {
         val rightAfterMidnight = ZonedDateTime.of(2026, 12, 5, 0, 0, 30, 0, zone)
         // Schedules next calendar day (2026-12-06 00:01:00) cleanly even during the first minute
         assertEquals(86_430_000L, WidgetRefreshWorker.computeDelayUntilNextMidnightMillis(rightAfterMidnight))
+    }
+
+    @Test
+    fun buildFourByTwoSummary_filtersByAllThisWeekAndThisMonth() {
+        val today = LocalDate.of(2026, 12, 10)
+        val dueIn2Days = Payable.create(
+            id = "week-item",
+            title = "Cloud",
+            amount = "10.00",
+            billingDate = today.plusDays(2),
+            currency = "EUR",
+            billingCycle = "Monthly",
+        )
+        val dueIn15Days = Payable.create(
+            id = "month-item",
+            title = "Internet",
+            amount = "30.00",
+            billingDate = today.plusDays(15),
+            currency = "EUR",
+            billingCycle = "Monthly",
+        )
+        // Monthly payable due earlier this month rolls to Jan 5 (next month) and must be excluded from "This Month"
+        val dueNextMonthEarly = Payable.create(
+            id = "next-month-early",
+            title = "Streaming",
+            amount = "15.00",
+            billingDate = LocalDate.of(2026, 12, 5),
+            currency = "EUR",
+            billingCycle = "Monthly",
+        )
+        val dueIn2Months = Payable.create(
+            id = "later-item",
+            title = "Domain",
+            amount = "50.00",
+            billingDate = today.plusMonths(2),
+            currency = "EUR",
+            billingCycle = "Yearly",
+        )
+        val allItems = listOf(dueIn2Months, dueNextMonthEarly, dueIn15Days, dueIn2Days)
+
+        val weekSummary = WidgetUtils.buildFourByTwoSummary(
+            payables = allItems,
+            mainCurrency = "EUR",
+            ratesByCode = emptyMap(),
+            showTomorrow = false,
+            today = today,
+            payablesFilter = WidgetPayablesFilter.ThisWeek,
+        )
+        assertEquals(1, weekSummary.count)
+        assertEquals("This Week", weekSummary.primaryLabel)
+        assertEquals("This Week", weekSummary.countLabel)
+        assertEquals(listOf("week-item"), weekSummary.upcomingPayables.map { it.payable.id })
+        assertEquals(WidgetUtils.formatAmount("EUR", 10.0), weekSummary.formattedAmount)
+
+        val monthSummary = WidgetUtils.buildFourByTwoSummary(
+            payables = allItems,
+            mainCurrency = "EUR",
+            ratesByCode = emptyMap(),
+            showTomorrow = true,
+            today = today,
+            payablesFilter = WidgetPayablesFilter.ThisMonth,
+        )
+        assertEquals(2, monthSummary.count)
+        assertEquals("Next Due", monthSummary.primaryLabel)
+        assertEquals("This Month", monthSummary.countLabel)
+        assertEquals(listOf("week-item", "month-item"), monthSummary.upcomingPayables.map { it.payable.id })
+        assertEquals(WidgetUtils.formatAmount("EUR", 10.0), monthSummary.formattedAmount)
+
+        val allSummary = WidgetUtils.buildFourByTwoSummary(
+            payables = allItems,
+            mainCurrency = "EUR",
+            ratesByCode = emptyMap(),
+            showTomorrow = false,
+            today = today,
+            payablesFilter = WidgetPayablesFilter.All,
+        )
+        assertEquals(4, allSummary.count)
+        assertEquals("All Active", allSummary.primaryLabel)
+        assertEquals("Total Active", allSummary.countLabel)
+        assertEquals(
+            listOf("week-item", "month-item", "next-month-early", "later-item"),
+            allSummary.upcomingPayables.map { it.payable.id },
+        )
+        assertEquals(WidgetUtils.formatAmount("EUR", 105.0), allSummary.formattedAmount)
+
+        assertEquals(
+            listOf("week-item"),
+            WidgetUtils.getUpcomingPayables(allItems, WidgetPayablesFilter.ThisWeek, today).map { it.payable.id },
+        )
+        assertEquals(
+            WidgetPayablesFilter.ThisWeek,
+            WidgetPayablesFilter.fromStoredValue("this_week"),
+        )
+        assertEquals(
+            WidgetPayablesFilter.All,
+            WidgetPayablesFilter.fromStoredValue("unknown"),
+        )
     }
 }

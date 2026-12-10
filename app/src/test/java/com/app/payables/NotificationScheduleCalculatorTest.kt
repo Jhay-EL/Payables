@@ -2,6 +2,7 @@ package com.app.payables
 
 import com.app.payables.data.Payable
 import com.app.payables.util.NotificationScheduleCalculator
+import com.app.payables.util.ReminderAlarmKind
 import com.app.payables.util.ScheduleComputation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,6 +10,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 class NotificationScheduleCalculatorTest {
 
@@ -331,5 +333,173 @@ class NotificationScheduleCalculatorTest {
         val scheduled = computation as ScheduleComputation.Schedule
         assertEquals(LocalDate.of(2027, 1, 10), scheduled.targetDueDate)
         assertEquals(LocalDate.of(2027, 1, 9), scheduled.reminderDate)
+    }
+
+    @Test
+    fun separatedTracks_scheduleIndependentTimesAndPreserveDueDateAfterAdvanceFires() {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dueDate = LocalDate.of(2026, 12, 15)
+        val payable = Payable.create(
+            id = "p-separated",
+            title = "Rent",
+            amount = "1200.00",
+            isRecurring = true,
+            billingDate = dueDate,
+            billingCycle = "Monthly",
+        )
+
+        val nowDec10 = millisAt(dec10, 13, 0)
+        val advanceInitial = NotificationScheduleCalculator.computeNextAlarmForKind(
+            kind = ReminderAlarmKind.ADVANCE_REMINDER,
+            payable = payable,
+            leadDays = 3,
+            hour = 8,
+            minute = 30,
+            nowMillis = nowDec10,
+            zoneId = zone,
+        ) as ScheduleComputation.Schedule
+        val dueInitial = NotificationScheduleCalculator.computeNextAlarmForKind(
+            kind = ReminderAlarmKind.DUE_DATE,
+            payable = payable,
+            leadDays = 0,
+            hour = 10,
+            minute = 15,
+            nowMillis = nowDec10,
+            zoneId = zone,
+        ) as ScheduleComputation.Schedule
+
+        assertEquals(LocalDate.of(2026, 12, 12), advanceInitial.reminderDate)
+        assertEquals(millisAt(LocalDate.of(2026, 12, 12), 8, 30), advanceInitial.triggerAtMillis)
+        assertEquals(dueDate, dueInitial.reminderDate)
+        assertEquals(millisAt(dueDate, 10, 15), dueInitial.triggerAtMillis)
+
+        // After Dec 12 advance reminder fires, reboot on Dec 13 advances advance track to Jan 12
+        // while keeping the Dec 15 actual due-date notification intact.
+        val nowDec13 = millisAt(LocalDate.of(2026, 12, 13), 12, 0)
+        val advanceAfterFire = NotificationScheduleCalculator.computeNextAlarmForKind(
+            kind = ReminderAlarmKind.ADVANCE_REMINDER,
+            payable = payable,
+            leadDays = 3,
+            hour = 8,
+            minute = 30,
+            nowMillis = nowDec13,
+            zoneId = zone,
+            lastNotifiedDueEpochDay = dueDate.toEpochDay(),
+        ) as ScheduleComputation.Schedule
+        val dueAfterAdvanceFire = NotificationScheduleCalculator.computeNextAlarmForKind(
+            kind = ReminderAlarmKind.DUE_DATE,
+            payable = payable,
+            leadDays = 0,
+            hour = 10,
+            minute = 15,
+            nowMillis = nowDec13,
+            zoneId = zone,
+            lastNotifiedDueEpochDay = null,
+        ) as ScheduleComputation.Schedule
+
+        assertEquals(LocalDate.of(2027, 1, 12), advanceAfterFire.reminderDate)
+        assertEquals(LocalDate.of(2027, 1, 15), advanceAfterFire.targetDueDate)
+        assertEquals(dueDate, dueAfterAdvanceFire.reminderDate)
+        assertEquals(millisAt(dueDate, 10, 15), dueAfterAdvanceFire.triggerAtMillis)
+    }
+
+    @Test
+    fun advanceReminderCatchUp_neverSchedulesOnActualDueDate() {
+        val dec14 = LocalDate.of(2026, 12, 14)
+        val dec15 = LocalDate.of(2026, 12, 15)
+        val oneTime = Payable.create(
+            id = "p-adv-one-time",
+            title = "Tax",
+            amount = "100.00",
+            isRecurring = false,
+            billingDate = dec15,
+        )
+        val recurring = Payable.create(
+            id = "p-adv-recurring",
+            title = "Gym",
+            amount = "40.00",
+            isRecurring = true,
+            billingDate = dec15,
+            billingCycle = "Monthly",
+        )
+
+        // Dec 14 at 10:00 AM (after 8:30 AM reminder time): tomorrow is Dec 15 (the actual due date)
+        val nowAfter = millisAt(dec14, 10, 0)
+        val oneTimeAdvance = NotificationScheduleCalculator.computeNextAlarmForKind(
+            kind = ReminderAlarmKind.ADVANCE_REMINDER,
+            payable = oneTime,
+            leadDays = 3,
+            hour = 8,
+            minute = 30,
+            nowMillis = nowAfter,
+            zoneId = zone,
+        )
+        assertTrue(oneTimeAdvance is ScheduleComputation.Skip)
+
+        val recurringAdvance = NotificationScheduleCalculator.computeNextAlarmForKind(
+            kind = ReminderAlarmKind.ADVANCE_REMINDER,
+            payable = recurring,
+            leadDays = 3,
+            hour = 8,
+            minute = 30,
+            nowMillis = nowAfter,
+            zoneId = zone,
+        ) as ScheduleComputation.Schedule
+        assertEquals(LocalDate.of(2027, 1, 12), recurringAdvance.reminderDate)
+
+        // Meanwhile Dec 14 at 8:00 AM (before 8:30 AM) CAN catch up strictly before Dec 15
+        val oneTimeBefore = NotificationScheduleCalculator.computeNextAlarmForKind(
+            kind = ReminderAlarmKind.ADVANCE_REMINDER,
+            payable = oneTime,
+            leadDays = 3,
+            hour = 8,
+            minute = 30,
+            nowMillis = millisAt(dec14, 8, 0),
+            zoneId = zone,
+        ) as ScheduleComputation.Schedule
+        assertEquals(dec14, oneTimeBefore.reminderDate)
+        assertEquals(dec15, oneTimeBefore.targetDueDate)
+
+        // Invalid leadDays <= 0 for advance reminder skips cleanly
+        assertTrue(
+            NotificationScheduleCalculator.computeNextAlarmForKind(
+                kind = ReminderAlarmKind.ADVANCE_REMINDER,
+                payable = recurring,
+                leadDays = 0,
+                hour = 8,
+                minute = 30,
+                nowMillis = nowAfter,
+                zoneId = zone,
+            ) is ScheduleComputation.Skip,
+        )
+    }
+
+    @Test
+    fun advanceReminderFormatting_clearlyDisplaysActualDueDateAndRemainingDays() {
+        val dueDate = LocalDate.of(2026, 12, 15)
+        assertEquals("Reminder: Rent due in 3 days", NotificationScheduleCalculator.buildAdvanceReminderTitle("Rent", 3))
+        assertEquals("Reminder: Rent due tomorrow", NotificationScheduleCalculator.buildAdvanceReminderTitle("Rent", 1))
+
+        assertEquals(
+            "€1,200.00 due on Dec 15 (in 3 days) via Visa.",
+            NotificationScheduleCalculator.buildAdvanceReminderContentText(
+                title = "Rent",
+                dueDate = dueDate,
+                daysUntilDue = 3,
+                formattedAmount = "€1,200.00",
+                methodSuffix = " via Visa",
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            "Your payable for Rent is due tomorrow (Dec 15).",
+            NotificationScheduleCalculator.buildAdvanceReminderContentText(
+                title = "Rent",
+                dueDate = dueDate,
+                daysUntilDue = 1,
+                formattedAmount = null,
+                locale = Locale.US,
+            ),
+        )
     }
 }

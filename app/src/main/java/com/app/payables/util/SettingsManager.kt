@@ -10,6 +10,7 @@ import com.app.payables.theme.AppColorPaletteMode
 import com.app.payables.theme.CustomColorPreset
 import com.app.payables.theme.FrostedGlassConfig
 import com.app.payables.data.CurrencyList
+import com.app.payables.widget.WidgetPayablesFilter
 
 class SettingsManager(context: Context) {
     private val appContext = context.applicationContext ?: context
@@ -166,6 +167,16 @@ class SettingsManager(context: Context) {
         return prefs.getBoolean(KEY_WIDGET_SHOW_COUNT, true)
     }
 
+    fun setWidgetPayablesFilter(filter: WidgetPayablesFilter) {
+        prefs.edit { putString(KEY_WIDGET_PAYABLES_FILTER, filter.storageKey) }
+    }
+
+    fun getWidgetPayablesFilter(): WidgetPayablesFilter {
+        val stored = prefs.getString(KEY_WIDGET_PAYABLES_FILTER, null)
+        if (stored != null) return WidgetPayablesFilter.fromStoredValue(stored)
+        return if (getWidgetShowTomorrow()) WidgetPayablesFilter.All else WidgetPayablesFilter.ThisMonth
+    }
+
     fun clearWidgetCustomization() {
         prefs.edit {
             remove(KEY_WIDGET_TRANSPARENCY)
@@ -176,6 +187,7 @@ class SettingsManager(context: Context) {
             remove(KEY_WIDGET_SHOW_TOMORROW)
             remove(KEY_WIDGET_SHOW_UPCOMING)
             remove(KEY_WIDGET_SHOW_COUNT)
+            remove(KEY_WIDGET_PAYABLES_FILTER)
         }
     }
 
@@ -184,10 +196,33 @@ class SettingsManager(context: Context) {
         const val KEY_NOTIFICATION_HOUR = "notification_hour"
         const val KEY_NOTIFICATION_MINUTE = "notification_minute"
         const val KEY_REMINDER_PREFERENCE = "reminder_preference"
+        const val KEY_ADVANCE_REMINDER_ENABLED = "advance_reminder_enabled"
+        const val KEY_ADVANCE_REMINDER_DAYS = "advance_reminder_days"
+        const val KEY_ADVANCE_REMINDER_HOUR = "advance_reminder_hour"
+        const val KEY_ADVANCE_REMINDER_MINUTE = "advance_reminder_minute"
+        const val KEY_DUE_DATE_NOTIFICATION_ENABLED = "due_date_notification_enabled"
+        const val DEFAULT_ADVANCE_REMINDER_ENABLED = true
+        const val DEFAULT_ADVANCE_REMINDER_DAYS = 3
+        const val DEFAULT_ADVANCE_REMINDER_HOUR = 8
+        const val DEFAULT_ADVANCE_REMINDER_MINUTE = 30
+        const val DEFAULT_DUE_DATE_NOTIFICATION_ENABLED = true
+        const val DEFAULT_DUE_NOTIFICATION_HOUR = 9
+        const val DEFAULT_DUE_NOTIFICATION_MINUTE = 0
+        const val DEFAULT_DUE_NOTIFICATION_SHOW_AMOUNT = true
+        const val DEFAULT_DUE_NOTIFICATION_QUICK_ACTIONS = true
         const val KEY_PERMISSIONS_REQUESTED = "permissions_requested"
         const val KEY_PUSH_NOTIFICATIONS_ENABLED = "push_notifications_enabled"
         const val KEY_SHOW_ON_LOCKSCREEN = "show_on_lockscreen"
+        const val KEY_NOTIFICATION_SOUND_MODE = "notification_sound_mode"
+        const val KEY_NOTIFICATION_SOUND_URI = "notification_sound_uri"
+        const val KEY_NOTIFICATION_SOUND_TITLE = "notification_sound_title"
+        const val KEY_NOTIFICATION_CHANNEL_VERSION = "notification_channel_version"
+        const val NOTIFICATION_SOUND_APP_DEFAULT = "app_default"
+        const val NOTIFICATION_SOUND_SYSTEM_DEFAULT = "system_default"
+        const val NOTIFICATION_SOUND_CUSTOM = "custom"
+        const val NOTIFICATION_SOUND_SILENT = "silent"
         private const val PREFS_NOTIFICATION_CYCLE_STATE = "notification_cycle_state"
+        private const val PREFIX_ADVANCE_CYCLE = "adv_"
         
         // Cloud backup settings
         const val KEY_CLOUD_BACKUP_ENABLED = "cloud_backup_enabled"
@@ -217,6 +252,7 @@ class SettingsManager(context: Context) {
         const val KEY_EXTERNAL_API_ENABLED = "external_api_enabled"
         const val KEY_EXTERNAL_API_SHARE_DETAILS = "external_api_share_details"
         const val KEY_EXTERNAL_API_ALLOW_WRITES = "external_api_allow_writes"
+        const val KEY_PENDING_AGENT_PAYABLE_DRAFTS_JSON = "pending_agent_payable_drafts_json"
 
         // AI Summary Notification Settings
         const val KEY_AI_WEEKLY_SUMMARY_ENABLED = "ai_weekly_summary_enabled"
@@ -258,6 +294,7 @@ class SettingsManager(context: Context) {
         const val KEY_WIDGET_BACKGROUND_IMAGE_URI = "widget_background_image_uri"
         const val KEY_WIDGET_BACKGROUND_BLUR = "widget_background_blur"
         const val KEY_WIDGET_SHOW_TOMORROW = "widget_show_tomorrow"
+        const val KEY_WIDGET_PAYABLES_FILTER = "widget_payables_filter"
         const val KEY_WIDGET_SHOW_UPCOMING = "widget_show_upcoming"
         const val KEY_WIDGET_SHOW_COUNT = "widget_show_count"
 
@@ -432,19 +469,80 @@ class SettingsManager(context: Context) {
     }
 
     fun getNotificationTime(): Pair<Int, Int> {
-        val hour = prefs.getInt(KEY_NOTIFICATION_HOUR, 9) // Default 9 AM
-        val minute = prefs.getInt(KEY_NOTIFICATION_MINUTE, 0)
+        val hour = prefs.getInt(KEY_NOTIFICATION_HOUR, DEFAULT_DUE_NOTIFICATION_HOUR)
+        val minute = prefs.getInt(KEY_NOTIFICATION_MINUTE, DEFAULT_DUE_NOTIFICATION_MINUTE)
+        return Pair(hour, minute)
+    }
+
+    fun setDueDateNotificationEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_DUE_DATE_NOTIFICATION_ENABLED, enabled) }
+    }
+
+    fun isDueDateNotificationEnabled(): Boolean {
+        return prefs.getBoolean(KEY_DUE_DATE_NOTIFICATION_ENABLED, DEFAULT_DUE_DATE_NOTIFICATION_ENABLED)
+    }
+
+    fun setAdvanceReminderEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_ADVANCE_REMINDER_ENABLED, enabled) }
+    }
+
+    fun isAdvanceReminderEnabled(): Boolean {
+        if (prefs.contains(KEY_ADVANCE_REMINDER_ENABLED)) {
+            return prefs.getBoolean(KEY_ADVANCE_REMINDER_ENABLED, DEFAULT_ADVANCE_REMINDER_ENABLED)
+        }
+        // Migrate legacy reminder preference only if the user explicitly saved one
+        if (prefs.contains(KEY_REMINDER_PREFERENCE)) {
+            return prefs.getInt(KEY_REMINDER_PREFERENCE, 0) > 0
+        }
+        return DEFAULT_ADVANCE_REMINDER_ENABLED
+    }
+
+    fun setAdvanceReminderDays(daysBefore: Int) {
+        val sanitized = daysBefore.coerceAtLeast(1)
+        prefs.edit {
+            putInt(KEY_ADVANCE_REMINDER_DAYS, sanitized)
+            putInt(KEY_REMINDER_PREFERENCE, sanitized)
+        }
+    }
+
+    fun getAdvanceReminderDays(): Int {
+        if (prefs.contains(KEY_ADVANCE_REMINDER_DAYS)) {
+            return prefs.getInt(KEY_ADVANCE_REMINDER_DAYS, DEFAULT_ADVANCE_REMINDER_DAYS).coerceAtLeast(1)
+        }
+        val legacy = prefs.getInt(KEY_REMINDER_PREFERENCE, 0)
+        return if (legacy > 0) legacy else DEFAULT_ADVANCE_REMINDER_DAYS
+    }
+
+    fun setAdvanceReminderTime(hour: Int, minute: Int) {
+        prefs.edit {
+            putInt(KEY_ADVANCE_REMINDER_HOUR, hour)
+            putInt(KEY_ADVANCE_REMINDER_MINUTE, minute)
+        }
+    }
+
+    fun getAdvanceReminderTime(): Pair<Int, Int> {
+        val hour = prefs.getInt(KEY_ADVANCE_REMINDER_HOUR, DEFAULT_ADVANCE_REMINDER_HOUR)
+        val minute = prefs.getInt(KEY_ADVANCE_REMINDER_MINUTE, DEFAULT_ADVANCE_REMINDER_MINUTE)
         return Pair(hour, minute)
     }
 
     fun setReminderPreference(daysBefore: Int) {
-        prefs.edit {
-            putInt(KEY_REMINDER_PREFERENCE, daysBefore)
+        if (daysBefore <= 0) {
+            prefs.edit {
+                putInt(KEY_REMINDER_PREFERENCE, 0)
+                putBoolean(KEY_ADVANCE_REMINDER_ENABLED, false)
+            }
+        } else {
+            prefs.edit {
+                putInt(KEY_REMINDER_PREFERENCE, daysBefore)
+                putInt(KEY_ADVANCE_REMINDER_DAYS, daysBefore)
+                putBoolean(KEY_ADVANCE_REMINDER_ENABLED, true)
+            }
         }
     }
 
     fun getReminderPreference(): Int {
-        return prefs.getInt(KEY_REMINDER_PREFERENCE, 0) // Default "On due date"
+        return if (isAdvanceReminderEnabled()) getAdvanceReminderDays() else 0
     }
 
     fun hasRequestedPermissions(): Boolean {
@@ -477,6 +575,63 @@ class SettingsManager(context: Context) {
         return prefs.getBoolean(KEY_SHOW_ON_LOCKSCREEN, true) // Default to true
     }
 
+    fun getNotificationChannelVersion(): Int {
+        return prefs.getInt(KEY_NOTIFICATION_CHANNEL_VERSION, 1).coerceAtLeast(1)
+    }
+
+    private fun incrementNotificationChannelVersion(): Int {
+        val nextVersion = getNotificationChannelVersion() + 1
+        prefs.edit { putInt(KEY_NOTIFICATION_CHANNEL_VERSION, nextVersion) }
+        return nextVersion
+    }
+
+    fun getNotificationSoundMode(): String {
+        return when (prefs.getString(KEY_NOTIFICATION_SOUND_MODE, NOTIFICATION_SOUND_APP_DEFAULT)) {
+            NOTIFICATION_SOUND_SYSTEM_DEFAULT -> NOTIFICATION_SOUND_SYSTEM_DEFAULT
+            NOTIFICATION_SOUND_CUSTOM -> NOTIFICATION_SOUND_CUSTOM
+            NOTIFICATION_SOUND_SILENT -> NOTIFICATION_SOUND_SILENT
+            else -> NOTIFICATION_SOUND_APP_DEFAULT
+        }
+    }
+
+    fun setNotificationSoundMode(mode: String) {
+        val normalized = when (mode) {
+            NOTIFICATION_SOUND_SYSTEM_DEFAULT,
+            NOTIFICATION_SOUND_CUSTOM,
+            NOTIFICATION_SOUND_SILENT,
+            -> mode
+            else -> NOTIFICATION_SOUND_APP_DEFAULT
+        }
+        prefs.edit { putString(KEY_NOTIFICATION_SOUND_MODE, normalized) }
+        incrementNotificationChannelVersion()
+    }
+
+    fun getNotificationSoundUri(): String? {
+        return prefs.getString(KEY_NOTIFICATION_SOUND_URI, null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun getNotificationSoundTitle(): String? {
+        return prefs.getString(KEY_NOTIFICATION_SOUND_TITLE, null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun setCustomNotificationSound(uri: String, title: String) {
+        prefs.edit {
+            putString(KEY_NOTIFICATION_SOUND_MODE, NOTIFICATION_SOUND_CUSTOM)
+            putString(KEY_NOTIFICATION_SOUND_URI, uri)
+            putString(KEY_NOTIFICATION_SOUND_TITLE, title.ifBlank { "Custom tone" })
+        }
+        incrementNotificationChannelVersion()
+    }
+
+    fun getNotificationSoundDisplayName(): String {
+        return when (getNotificationSoundMode()) {
+            NOTIFICATION_SOUND_SYSTEM_DEFAULT -> "System default"
+            NOTIFICATION_SOUND_SILENT -> "Silent"
+            NOTIFICATION_SOUND_CUSTOM -> getNotificationSoundTitle() ?: "Custom tone"
+            else -> "Payables default"
+        }
+    }
+
     fun setDueNotificationStyle(style: String) {
         val normalized = when (style) {
             DUE_STYLE_URGENT, DUE_STYLE_SILENT -> style
@@ -498,7 +653,7 @@ class SettingsManager(context: Context) {
     }
 
     fun isDueNotificationShowAmount(): Boolean {
-        return prefs.getBoolean(KEY_DUE_NOTIFICATION_SHOW_AMOUNT, true)
+        return prefs.getBoolean(KEY_DUE_NOTIFICATION_SHOW_AMOUNT, DEFAULT_DUE_NOTIFICATION_SHOW_AMOUNT)
     }
 
     fun setDueNotificationQuickActions(enabled: Boolean) {
@@ -506,7 +661,7 @@ class SettingsManager(context: Context) {
     }
 
     fun isDueNotificationQuickActions(): Boolean {
-        return prefs.getBoolean(KEY_DUE_NOTIFICATION_QUICK_ACTIONS, true)
+        return prefs.getBoolean(KEY_DUE_NOTIFICATION_QUICK_ACTIONS, DEFAULT_DUE_NOTIFICATION_QUICK_ACTIONS)
     }
 
     fun setAiWeeklySummaryEnabled(enabled: Boolean) {
@@ -550,7 +705,7 @@ class SettingsManager(context: Context) {
     }
 
     /**
-     * Records the epoch-day of the cycle due date for which a reminder was already delivered.
+     * Records the epoch-day of the cycle due date for which the due-date notification was already delivered.
      */
     fun markCycleNotified(payableId: String, dueEpochDay: Long) {
         notificationCyclePrefs().edit {
@@ -567,11 +722,30 @@ class SettingsManager(context: Context) {
     }
 
     /**
-     * Clears stored notification cycle state for [payableId] (e.g. on edit, unpause, or delete).
+     * Records the epoch-day of the cycle due date for which an advance reminder was already delivered.
+     */
+    fun markAdvanceReminderNotified(payableId: String, dueEpochDay: Long) {
+        notificationCyclePrefs().edit {
+            putLong("$PREFIX_ADVANCE_CYCLE$payableId", dueEpochDay)
+        }
+    }
+
+    /**
+     * Returns the last advance-reminder notified due-date epoch-day for [payableId], or null if none recorded.
+     */
+    fun getLastAdvanceReminderNotifiedEpochDay(payableId: String): Long? {
+        val key = "$PREFIX_ADVANCE_CYCLE$payableId"
+        val cyclePrefs = notificationCyclePrefs()
+        return if (cyclePrefs.contains(key)) cyclePrefs.getLong(key, Long.MIN_VALUE) else null
+    }
+
+    /**
+     * Clears stored notification cycle state (both due-date and advance-reminder) for [payableId].
      */
     fun clearNotifiedState(payableId: String) {
         notificationCyclePrefs().edit {
             remove(payableId)
+            remove("$PREFIX_ADVANCE_CYCLE$payableId")
         }
     }
 
@@ -760,6 +934,19 @@ class SettingsManager(context: Context) {
     }
 
     fun isExternalApiAllowWrites(): Boolean = prefs.getBoolean(KEY_EXTERNAL_API_ALLOW_WRITES, false)
+
+    fun getPendingAgentPayableDraftsJson(): String =
+        prefs.getString(KEY_PENDING_AGENT_PAYABLE_DRAFTS_JSON, "") ?: ""
+
+    fun setPendingAgentPayableDraftsJson(json: String) {
+        prefs.edit {
+            if (json.isBlank()) {
+                remove(KEY_PENDING_AGENT_PAYABLE_DRAFTS_JSON)
+            } else {
+                putString(KEY_PENDING_AGENT_PAYABLE_DRAFTS_JSON, json)
+            }
+        }
+    }
 
     fun clearEmailScannerData() {
         prefs.edit {

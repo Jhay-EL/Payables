@@ -66,9 +66,13 @@ class PayableRepository(
         return payableDao.getPayableById(id)
     }
     
+    private fun hasAnyDueOrReminderAlarmEnabled(settingsManager: SettingsManager): Boolean =
+        settingsManager.isPushNotificationsEnabled() &&
+            (settingsManager.isDueDateNotificationEnabled() || settingsManager.isAdvanceReminderEnabled())
+
     /**
-     * Schedule notification alarm for a payable
-     * Only schedules if notifications are enabled, payable is active, and the alarm time is valid
+     * Schedule notification alarms (advance reminder & due-date) for a payable
+     * Only schedules enabled tracks if push notifications are enabled and payable is active
      */
     fun scheduleNotificationForPayable(payable: Payable) {
         context?.let { ctx ->
@@ -77,8 +81,8 @@ class PayableRepository(
             android.util.Log.d("PayableRepository", "Attempting to schedule notification for: ${payable.title}")
             android.util.Log.d("PayableRepository", "Notifications enabled: ${settingsManager.isPushNotificationsEnabled()}")
 
-            if (!settingsManager.isPushNotificationsEnabled() || payable.isPaused || payable.isFinished) {
-                android.util.Log.d("PayableRepository", "Skipping/cancelling alarm for ${payable.title}")
+            if (!hasAnyDueOrReminderAlarmEnabled(settingsManager) || payable.isPaused || payable.isFinished) {
+                android.util.Log.d("PayableRepository", "Skipping/cancelling alarms for ${payable.title}")
                 alarmScheduler?.cancelAlarm(payable.id)
                 return
             }
@@ -99,14 +103,14 @@ class PayableRepository(
     }
 
     /**
-     * Reschedule all notification alarms for active payables, or cancel all if notifications are disabled
+     * Reschedule all notification alarms for active payables, or cancel all if disabled
      */
     suspend fun rescheduleAllAlarms() {
         val ctx = context ?: return
         val settingsManager = SettingsManager(ctx)
 
-        if (!settingsManager.isPushNotificationsEnabled()) {
-            android.util.Log.d("PayableRepository", "Push notifications disabled - cancelling all alarms")
+        if (!hasAnyDueOrReminderAlarmEnabled(settingsManager)) {
+            android.util.Log.d("PayableRepository", "No due/advance alarms enabled - cancelling all alarms")
             cancelAllAlarms()
             return
         }

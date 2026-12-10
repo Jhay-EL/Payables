@@ -870,7 +870,7 @@ data class Payable(
         }
         
         // Map string name to icon - extended from Category pattern
-        private fun getIconFromName(iconName: String): ImageVector {
+        internal fun getIconFromName(iconName: String): ImageVector {
             return when (iconName) {
                 "Payment" -> Icons.Filled.Payment
                 "PlayArrow" -> Icons.Filled.PlayArrow

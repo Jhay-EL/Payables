@@ -5,9 +5,9 @@ package com.app.payables.ui.settings
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,7 +23,10 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
@@ -37,23 +40,31 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.SystemSettingsNavigator
 import com.app.payables.work.AiSummaryNotificationWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
+
+private enum class ActiveTimePickerTarget {
+    AdvanceReminder,
+    DueDate,
+}
 
 @Composable
 fun NotificationScreen(
@@ -61,7 +72,7 @@ fun NotificationScreen(
     onOpenAiEngine: (() -> Unit)? = null,
 ) {
     val (spacing) = LocalAppDimensions.current
-    var showTimePicker by remember { mutableStateOf(value = false) }
+    var activeTimePicker by remember { mutableStateOf<ActiveTimePickerTarget?>(value = null) }
     var showPermissionSettingsDialog by remember { mutableStateOf(value = false) }
     var pendingEnableAfterSettings by remember { mutableStateOf(value = false) }
 
@@ -95,12 +106,81 @@ fun NotificationScreen(
         )
     }
     var showOnLockscreen by remember { mutableStateOf(settingsManager.getShowOnLockscreen()) }
+    var notificationSoundMode by remember { mutableStateOf(settingsManager.getNotificationSoundMode()) }
+    var notificationSoundName by remember { mutableStateOf(settingsManager.getNotificationSoundDisplayName()) }
 
-    val (initialHour, initialMinute) = settingsManager.getNotificationTime()
-    var selectedTime by remember {
-        mutableStateOf(formatNotificationTime(initialHour, initialMinute, is24Hour))
+    fun applyNotificationSoundSelection(previewUri: Uri?) {
+        notificationSoundMode = settingsManager.getNotificationSoundMode()
+        notificationSoundName = settingsManager.getNotificationSoundDisplayName()
+        notificationManager.createNotificationChannel()
+        isChannelEnabled = notificationManager.isNotificationChannelEnabled()
+        notificationManager.playNotificationSoundPreview(previewUri)
     }
-    var reminderPreference by remember { mutableIntStateOf(settingsManager.getReminderPreference()) }
+
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (pickedUri == null) {
+                settingsManager.setNotificationSoundMode(SettingsManager.NOTIFICATION_SOUND_SILENT)
+                applyNotificationSoundSelection(previewUri = null)
+            } else {
+                val resolvedTitle = runCatching {
+                    RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context)
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.notif_set_custom_tone)
+                settingsManager.setCustomNotificationSound(pickedUri.toString(), resolvedTitle)
+                applyNotificationSoundSelection(previewUri = pickedUri)
+            }
+        }
+    }
+
+    val audioFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    notificationManager.importCustomNotificationSound(uri)
+                }
+                if (imported != null) {
+                    val (savedUri, title) = imported
+                    settingsManager.setCustomNotificationSound(savedUri, title)
+                    applyNotificationSoundSelection(previewUri = Uri.parse(savedUri))
+                }
+            }
+        }
+    }
+
+    fun launchSystemRingtonePicker() {
+        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.notif_set_choose_sound_picker_title))
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, notificationManager.resolveActiveNotificationSoundUri())
+        }
+        runCatching { ringtonePickerLauncher.launch(intent) }
+    }
+
+    var advanceReminderEnabled by remember { mutableStateOf(settingsManager.isAdvanceReminderEnabled()) }
+    var advanceReminderDays by remember { mutableIntStateOf(settingsManager.getAdvanceReminderDays()) }
+    val (initialAdvHour, initialAdvMinute) = settingsManager.getAdvanceReminderTime()
+    var advanceSelectedTime by remember {
+        mutableStateOf(formatNotificationTime(initialAdvHour, initialAdvMinute, is24Hour))
+    }
+
+    var dueDateNotificationEnabled by remember { mutableStateOf(settingsManager.isDueDateNotificationEnabled()) }
+    val (initialDueHour, initialDueMinute) = settingsManager.getNotificationTime()
+    var dueSelectedTime by remember {
+        mutableStateOf(formatNotificationTime(initialDueHour, initialDueMinute, is24Hour))
+    }
     var dueNotificationStyle by remember { mutableStateOf(settingsManager.getDueNotificationStyle()) }
     var dueShowAmount by remember { mutableStateOf(settingsManager.isDueNotificationShowAmount()) }
     var dueQuickActions by remember { mutableStateOf(settingsManager.isDueNotificationQuickActions()) }
@@ -111,6 +191,12 @@ fun NotificationScreen(
     var nanoAvailable by remember { mutableStateOf(false) }
 
     val isAiEnabled = if (isOnDeviceAi) nanoAvailable else hasCloudApiKey
+
+    fun rescheduleInBackground() {
+        app?.applicationScope?.launch(Dispatchers.IO) {
+            app.payableRepository.rescheduleAllAlarms()
+        }
+    }
 
     LaunchedEffect(isOnDeviceAi, app) {
         if (isOnDeviceAi) {
@@ -123,9 +209,7 @@ fun NotificationScreen(
         settingsManager.setPushNotificationsEnabled(enabled = true)
         notificationManager.createNotificationChannel()
         AiSummaryNotificationWorker.syncScheduling(context)
-        app?.applicationScope?.launch(Dispatchers.IO) {
-            app.payableRepository.rescheduleAllAlarms()
-        }
+        rescheduleInBackground()
     }
 
     fun disableNotificationsAndCancel() {
@@ -161,8 +245,10 @@ fun NotificationScreen(
                     )
                 }
 
-                val (currentHour, currentMinute) = settingsManager.getNotificationTime()
-                selectedTime = formatNotificationTime(currentHour, currentMinute, is24Hour)
+                val (advHour, advMinute) = settingsManager.getAdvanceReminderTime()
+                advanceSelectedTime = formatNotificationTime(advHour, advMinute, is24Hour)
+                val (dueHour, dueMinute) = settingsManager.getNotificationTime()
+                dueSelectedTime = formatNotificationTime(dueHour, dueMinute, is24Hour)
                 isOnDeviceAi = settingsManager.isOnDeviceAiEnabled()
                 hasCloudApiKey = settingsManager.hasGeminiApiKey()
                 if (isOnDeviceAi && app != null) {
@@ -223,13 +309,13 @@ fun NotificationScreen(
     if (showPermissionSettingsDialog) {
         AppAlertDialog(
             onDismissRequest = { showPermissionSettingsDialog = false },
-            title = { Text("Enable Notifications in Settings") },
+            title = { Text(stringResource(R.string.notif_set_enable_in_settings_title)) },
             text = {
                 Text(
                     if (!isChannelEnabled && hasPostPermission && areSystemNotificationsEnabled) {
-                        "The Payable Reminders notification channel is muted in your device settings. Enable it to receive payment reminders."
+                        stringResource(R.string.notif_set_channel_muted_dialog_msg)
                     } else {
-                        "Notifications are disabled in system settings. Open app notification settings to allow payment reminders."
+                        stringResource(R.string.notif_set_system_disabled_dialog_msg)
                     },
                 )
             },
@@ -246,7 +332,7 @@ fun NotificationScreen(
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Open Settings")
+                    Text(stringResource(R.string.notif_set_open_settings))
                 }
             },
             dismissButton = {
@@ -254,32 +340,44 @@ fun NotificationScreen(
                     onClick = { showPermissionSettingsDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.notif_set_cancel))
                 }
             },
         )
     }
 
-    if (showTimePicker) {
-        val (savedHour, savedMinute) = settingsManager.getNotificationTime()
+    activeTimePicker?.let { pickerTarget ->
+        val (savedHour, savedMinute) = when (pickerTarget) {
+            ActiveTimePickerTarget.AdvanceReminder -> settingsManager.getAdvanceReminderTime()
+            ActiveTimePickerTarget.DueDate -> settingsManager.getNotificationTime()
+        }
         val timePickerState = rememberTimePickerState(
             initialHour = savedHour,
             initialMinute = savedMinute,
             is24Hour = is24Hour,
         )
+        val dialogTitle = when (pickerTarget) {
+            ActiveTimePickerTarget.AdvanceReminder -> stringResource(R.string.notif_set_advance_reminder_time_title)
+            ActiveTimePickerTarget.DueDate -> stringResource(R.string.notif_set_due_date_time_title)
+        }
         TimePickerDialog(
-            onCancel = { showTimePicker = false },
+            title = dialogTitle,
+            onCancel = { activeTimePicker = null },
             onConfirm = {
                 val newHour = timePickerState.hour
                 val newMinute = timePickerState.minute
-                settingsManager.setNotificationTime(newHour, newMinute)
-                selectedTime = formatNotificationTime(newHour, newMinute, is24Hour)
-                showTimePicker = false
-
-                // Reschedule alarms using applicationScope so immediate back navigation won't cancel work
-                app?.applicationScope?.launch(Dispatchers.IO) {
-                    app.payableRepository.rescheduleAllAlarms()
+                when (pickerTarget) {
+                    ActiveTimePickerTarget.AdvanceReminder -> {
+                        settingsManager.setAdvanceReminderTime(newHour, newMinute)
+                        advanceSelectedTime = formatNotificationTime(newHour, newMinute, is24Hour)
+                    }
+                    ActiveTimePickerTarget.DueDate -> {
+                        settingsManager.setNotificationTime(newHour, newMinute)
+                        dueSelectedTime = formatNotificationTime(newHour, newMinute, is24Hour)
+                    }
                 }
+                activeTimePicker = null
+                rescheduleInBackground()
             },
             timePickerState = timePickerState,
         )
@@ -292,7 +390,7 @@ fun NotificationScreen(
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
     val frostedDialogsEnabled = rememberFrostedSheetsAndDialogsEnabled()
     val backgroundBlurRadius by animateDpAsState(
-        targetValue = if (showTimePicker && frostedDialogsEnabled) 20.dp else 0.dp,
+        targetValue = if ((activeTimePicker != null) && frostedDialogsEnabled) 20.dp else 0.dp,
         animationSpec = tween(durationMillis = 180),
         label = "notificationTimePickerBackgroundBlur",
     )
@@ -306,7 +404,7 @@ fun NotificationScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Notifications",
+                title = stringResource(R.string.notif_set_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -324,13 +422,13 @@ fun NotificationScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "Notifications",
+                text = stringResource(R.string.notif_set_title),
                 titleTransitionState = titleTransitionState,
             )
 
             // Description
             Text(
-                text = "Enable push notifications to receive reminders for all active payables before they're due.",
+                text = stringResource(R.string.notif_set_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.section),
@@ -340,12 +438,12 @@ fun NotificationScreen(
             if (settingsManager.isPushNotificationsEnabled() && (!areSystemNotificationsEnabled || !isChannelEnabled)) {
                 SystemNotificationWarningCard(
                     title = if (!isChannelEnabled && areSystemNotificationsEnabled) {
-                        "Reminder channel is muted"
+                        stringResource(R.string.notif_set_warning_channel_muted_title)
                     } else {
-                        "System notifications are disabled"
+                        stringResource(R.string.notif_set_warning_system_disabled_title)
                     },
-                    message = "Android is currently blocking reminders for Payables. Open system settings to re-enable them.",
-                    actionLabel = "Open Settings",
+                    message = stringResource(R.string.notif_set_warning_blocked_msg),
+                    actionLabel = stringResource(R.string.notif_set_open_settings),
                 ) {
                     pendingEnableAfterSettings = true
                     if (!isChannelEnabled && areSystemNotificationsEnabled) {
@@ -357,28 +455,49 @@ fun NotificationScreen(
                 Spacer(modifier = Modifier.height(spacing.md))
             } else if (pushEnabled && !canScheduleExactAlarms) {
                 SystemNotificationWarningCard(
-                    title = "Exact alarms not permitted",
-                    message = "Reminders will still be delivered, but battery optimizations may delay exact timing.",
-                    actionLabel = "Allow Exact Alarms",
+                    title = stringResource(R.string.notif_set_warning_exact_alarm_title),
+                    message = stringResource(R.string.notif_set_warning_exact_alarm_msg),
+                    actionLabel = stringResource(R.string.notif_set_allow_exact_alarms),
                 ) {
                     openExactAlarmSettings(context)
                 }
                 Spacer(modifier = Modifier.height(spacing.md))
             }
 
-            SectionHeader("Push notifications")
+            SectionHeader(stringResource(R.string.notif_set_section_push))
             NotificationSettingsGroup(
                 pushEnabled = pushEnabled,
                 showOnLockscreen = showOnLockscreen,
+                selectedSoundMode = notificationSoundMode,
+                selectedSoundName = notificationSoundName,
                 onTogglePush = ::handlePushToggle,
-            ) { enabled ->
-                showOnLockscreen = enabled
-                settingsManager.setShowOnLockscreen(enabled)
-            }
+                onToggleLockscreen = { enabled ->
+                    showOnLockscreen = enabled
+                    settingsManager.setShowOnLockscreen(enabled)
+                },
+                onSelectPayablesDefaultSound = {
+                    settingsManager.setNotificationSoundMode(SettingsManager.NOTIFICATION_SOUND_APP_DEFAULT)
+                    applyNotificationSoundSelection(previewUri = notificationManager.getDefaultPayablesSoundUri())
+                },
+                onSelectSystemDefaultSound = {
+                    settingsManager.setNotificationSoundMode(SettingsManager.NOTIFICATION_SOUND_SYSTEM_DEFAULT)
+                    applyNotificationSoundSelection(
+                        previewUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    )
+                },
+                onSelectSilentSound = {
+                    settingsManager.setNotificationSoundMode(SettingsManager.NOTIFICATION_SOUND_SILENT)
+                    applyNotificationSoundSelection(previewUri = null)
+                },
+                onPickSystemRingtone = ::launchSystemRingtonePicker,
+                onImportAudioFile = {
+                    runCatching { audioFilePickerLauncher.launch(arrayOf("audio/*")) }
+                },
+            )
 
             // Lockscreen note
             Text(
-                text = "Note: Make sure \"Sensitive notifications\" is enabled in your device's lockscreen settings for notifications to appear when locked.",
+                text = stringResource(R.string.notif_set_lockscreen_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.padding(top = spacing.sm, start = spacing.xs, end = spacing.xs),
@@ -386,31 +505,49 @@ fun NotificationScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            SectionHeader("Alerts")
-            AlertTimeCard(
-                selectedTime = selectedTime,
-                enabled = pushEnabled,
-            ) { if (pushEnabled) showTimePicker = true }
-            ReminderPreferenceCard(
-                selectedDays = reminderPreference,
-                enabled = pushEnabled,
-            ) { days ->
-                reminderPreference = days
-                settingsManager.setReminderPreference(days)
-
-                app?.applicationScope?.launch(Dispatchers.IO) {
-                    app.payableRepository.rescheduleAllAlarms()
-                }
-            }
+            SectionHeader(stringResource(R.string.notif_set_section_advance_reminder))
+            AdvanceReminderOptionsGroup(
+                pushEnabled = pushEnabled,
+                advanceReminderEnabled = advanceReminderEnabled,
+                selectedTime = advanceSelectedTime,
+                selectedDays = advanceReminderDays,
+                onToggleEnabled = { enabled ->
+                    advanceReminderEnabled = enabled
+                    settingsManager.setAdvanceReminderEnabled(enabled)
+                    rescheduleInBackground()
+                },
+                onPickTime = {
+                    if (pushEnabled && advanceReminderEnabled) {
+                        activeTimePicker = ActiveTimePickerTarget.AdvanceReminder
+                    }
+                },
+                onSelectDays = { days ->
+                    advanceReminderDays = days
+                    settingsManager.setAdvanceReminderDays(days)
+                    rescheduleInBackground()
+                },
+            )
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            SectionHeader("Due-date notification")
+            SectionHeader(stringResource(R.string.notif_set_section_due_date))
             DueDateNotificationOptionsGroup(
-                enabled = pushEnabled,
+                pushEnabled = pushEnabled,
+                dueDateEnabled = dueDateNotificationEnabled,
+                selectedTime = dueSelectedTime,
                 selectedStyle = dueNotificationStyle,
                 showAmount = dueShowAmount,
                 showQuickActions = dueQuickActions,
+                onToggleEnabled = { enabled ->
+                    dueDateNotificationEnabled = enabled
+                    settingsManager.setDueDateNotificationEnabled(enabled)
+                    rescheduleInBackground()
+                },
+                onPickTime = {
+                    if (pushEnabled && dueDateNotificationEnabled) {
+                        activeTimePicker = ActiveTimePickerTarget.DueDate
+                    }
+                },
                 onSelectStyle = { style ->
                     dueNotificationStyle = style
                     settingsManager.setDueNotificationStyle(style)
@@ -428,7 +565,7 @@ fun NotificationScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            SectionHeader("AI Summaries")
+            SectionHeader(stringResource(R.string.notif_set_section_ai_summaries))
             AiSummaryNotificationsGroup(
                 pushEnabled = pushEnabled,
                 aiEnabled = isAiEnabled,
@@ -449,9 +586,12 @@ fun NotificationScreen(
 
             Text(
                 text = if (isAiEnabled) {
-                    "Powered by ${settingsManager.getActiveAiEngineDisplayName()}. Weekly recaps arrive every Sunday and monthly recaps arrive on the last day of each month."
+                    stringResource(
+                        R.string.notif_set_ai_footer_enabled,
+                        settingsManager.getActiveAiEngineDisplayName(),
+                    )
                 } else {
-                    "Configure Cloud Gemini or On-Device Nano in AI Engine settings to receive personalized weekly and monthly payable summaries."
+                    stringResource(R.string.notif_set_ai_footer_disabled)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
@@ -478,46 +618,23 @@ private fun formatNotificationTime(hour: Int, minute: Int, is24Hour: Boolean): S
 }
 
 private fun openAppNotificationSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        openAppDetailsSettings(context)
-    }
+    SystemSettingsNavigator.openAppNotificationSettings(context)
 }
 
 private fun openNotificationChannelSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        putExtra(Settings.EXTRA_CHANNEL_ID, AppNotificationManager.CHANNEL_ID)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        openAppNotificationSettings(context)
-    }
+    val activeChannelId = AppNotificationManager(context).getActiveReminderChannelId()
+    SystemSettingsNavigator.openNotificationChannelSettings(context, activeChannelId)
 }
 
 private fun openExactAlarmSettings(context: Context) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-            data = "package:${context.packageName}".toUri()
-        }
-        try {
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            openAppDetailsSettings(context)
-        }
-    }
+    SystemSettingsNavigator.openExactAlarmSettings(context)
 }
 
 internal fun openAppDetailsSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.fromParts("package", context.packageName, null)
-    }
-    context.startActivity(intent)
+    SystemSettingsNavigator.openAppDetailsSettings(
+        context,
+        highlightKey = SystemSettingsNavigator.APP_INFO_KEY_PERMISSIONS,
+    )
 }
 
 @Composable
@@ -584,12 +701,20 @@ private fun SectionHeader(text: String) {
 private fun NotificationSettingsGroup(
     pushEnabled: Boolean,
     showOnLockscreen: Boolean,
+    selectedSoundMode: String,
+    selectedSoundName: String,
     onTogglePush: (Boolean) -> Unit,
     onToggleLockscreen: (Boolean) -> Unit,
+    onSelectPayablesDefaultSound: () -> Unit,
+    onSelectSystemDefaultSound: () -> Unit,
+    onSelectSilentSound: () -> Unit,
+    onPickSystemRingtone: () -> Unit,
+    onImportAudioFile: () -> Unit,
 ) {
     val (spacing) = LocalAppDimensions.current
     val pushInteraction = remember { MutableInteractionSource() }
     val lockscreenInteraction = remember { MutableInteractionSource() }
+    var soundMenuExpanded by remember { mutableStateOf(false) }
 
     // Top card - Push Notifications
     AppGroupedCard(
@@ -615,9 +740,9 @@ private fun NotificationSettingsGroup(
                     .weight(1f)
                     .padding(start = 16.dp),
             ) {
-                Text(text = "Push Notifications", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = stringResource(R.string.notif_set_push_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 AppHoldMarqueeText(
-                    text = "Payment Reminders will be sent as system notifications.",
+                    text = stringResource(R.string.notif_set_push_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -631,13 +756,13 @@ private fun NotificationSettingsGroup(
         }
     }
 
-    // Bottom card - Show on lockscreen (disabled when push notifications are off)
+    // Middle card - Show on lockscreen (disabled when push notifications are off)
     val lockscreenCardAlpha = if (pushEnabled) 1f else 0.5f
 
     AppGroupedCard(
         onClick = { if (pushEnabled) onToggleLockscreen(!showOnLockscreen) },
         isFirst = false,
-        isLast = true,
+        isLast = false,
         enabled = pushEnabled,
         modifier = Modifier.graphicsLayer { alpha = lockscreenCardAlpha },
         interactionSource = lockscreenInteraction,
@@ -664,13 +789,13 @@ private fun NotificationSettingsGroup(
                     .padding(start = 16.dp),
             ) {
                 Text(
-                    text = "Show on lockscreen",
+                    text = stringResource(R.string.notif_set_lockscreen_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 AppHoldMarqueeText(
-                    text = if (pushEnabled) "Display notifications on your lockscreen"
-                    else "Enable push notifications first",
+                    text = if (pushEnabled) stringResource(R.string.notif_set_lockscreen_subtitle)
+                    else stringResource(R.string.notif_set_enable_push_first),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -684,12 +809,280 @@ private fun NotificationSettingsGroup(
             )
         }
     }
+
+    // Bottom card - Notification sound selector (full-width dropdown list)
+    AppGroupedStaticCard(
+        isFirst = false,
+        isLast = true,
+        modifier = Modifier.graphicsLayer { alpha = lockscreenCardAlpha },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIconBadge(
+                    backgroundColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+                ) {
+                    Icon(
+                        Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.notif_set_sound_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    AppHoldMarqueeText(
+                        text = if (pushEnabled) stringResource(R.string.notif_set_sound_subtitle)
+                        else stringResource(R.string.notif_set_enable_push_first),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = soundMenuExpanded && pushEnabled,
+                onExpandedChange = { if (pushEnabled) soundMenuExpanded = it },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = selectedSoundName,
+                    onValueChange = {},
+                    readOnly = true,
+                    enabled = pushEnabled,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.notif_set_selected_tone_label)) },
+                    shape = MaterialTheme.shapes.large,
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(
+                            expanded = soundMenuExpanded && pushEnabled,
+                        )
+                    },
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = pushEnabled)
+                        .fillMaxWidth(),
+                )
+                AppExposedDropdownMenu(
+                    expanded = soundMenuExpanded && pushEnabled,
+                    onDismissRequest = { soundMenuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(R.string.notif_set_sound_payables_default), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = stringResource(R.string.notif_set_sound_payables_default_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        trailingIcon = if (selectedSoundMode == SettingsManager.NOTIFICATION_SOUND_APP_DEFAULT) {
+                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            soundMenuExpanded = false
+                            onSelectPayablesDefaultSound()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(R.string.notif_set_sound_system_default), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = stringResource(R.string.notif_set_sound_system_default_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        trailingIcon = if (selectedSoundMode == SettingsManager.NOTIFICATION_SOUND_SYSTEM_DEFAULT) {
+                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            soundMenuExpanded = false
+                            onSelectSystemDefaultSound()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(R.string.notif_set_sound_choose_ringtone), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = stringResource(R.string.notif_set_sound_choose_ringtone_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        trailingIcon = if (selectedSoundMode == SettingsManager.NOTIFICATION_SOUND_CUSTOM) {
+                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            soundMenuExpanded = false
+                            onPickSystemRingtone()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(R.string.notif_set_sound_choose_audio), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = stringResource(R.string.notif_set_sound_choose_audio_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        onClick = {
+                            soundMenuExpanded = false
+                            onImportAudioFile()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(R.string.notif_set_sound_silent), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = stringResource(R.string.notif_set_sound_silent_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        trailingIcon = if (selectedSoundMode == SettingsManager.NOTIFICATION_SOUND_SILENT) {
+                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            soundMenuExpanded = false
+                            onSelectSilentSound()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvanceReminderOptionsGroup(
+    pushEnabled: Boolean,
+    advanceReminderEnabled: Boolean,
+    selectedTime: String,
+    selectedDays: Int,
+    onToggleEnabled: (Boolean) -> Unit,
+    onPickTime: () -> Unit,
+    onSelectDays: (Int) -> Unit,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val toggleAlpha = if (pushEnabled) 1f else 0.5f
+    val subEnabled = pushEnabled && advanceReminderEnabled
+
+    // 1. Enable/disable advance reminder
+    AppGroupedCard(
+        onClick = { if (pushEnabled) onToggleEnabled(!advanceReminderEnabled) },
+        isFirst = true,
+        isLast = false,
+        enabled = pushEnabled,
+        modifier = Modifier.graphicsLayer { alpha = toggleAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.Filled.Notifications,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.notif_set_section_advance_reminder),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = if (pushEnabled) stringResource(R.string.notif_set_advance_reminder_subtitle)
+                    else stringResource(R.string.notif_set_enable_push_first),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = advanceReminderEnabled && pushEnabled,
+                onCheckedChange = { if (pushEnabled) onToggleEnabled(it) },
+                enabled = pushEnabled,
+            )
+        }
+    }
+
+    // 2. Time for advance reminders
+    AlertTimeCard(
+        selectedTime = selectedTime,
+        subtitle = when {
+            !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+            !advanceReminderEnabled -> stringResource(R.string.notif_set_enable_advance_first)
+            else -> stringResource(R.string.notif_set_advance_time_subtitle)
+        },
+        enabled = subEnabled,
+        isFirst = false,
+        isLast = false,
+        onClick = onPickTime,
+    )
+
+    // 3. Lead days before actual due date
+    ReminderPreferenceCard(
+        selectedDays = selectedDays,
+        pushEnabled = pushEnabled,
+        advanceReminderEnabled = advanceReminderEnabled,
+        onSelect = onSelectDays,
+    )
 }
 
 @Composable
 private fun AlertTimeCard(
     selectedTime: String,
+    subtitle: String,
     enabled: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
     onClick: () -> Unit,
 ) {
     val (spacing) = LocalAppDimensions.current
@@ -698,8 +1091,8 @@ private fun AlertTimeCard(
 
     AppGroupedCard(
         onClick = onClick,
-        isFirst = true,
-        isLast = false,
+        isFirst = isFirst,
+        isLast = isLast,
         enabled = enabled,
         modifier = Modifier.graphicsLayer { alpha = cardAlpha },
         interactionSource = interaction,
@@ -721,9 +1114,9 @@ private fun AlertTimeCard(
                     .weight(1f)
                     .padding(start = 16.dp),
             ) {
-                Text(text = "Time", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = stringResource(R.string.notif_set_time_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 AppHoldMarqueeText(
-                    text = if (enabled) "Set time for reminders" else "Enable push notifications first",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -739,7 +1132,7 @@ private fun AlertTimeCard(
                 )
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Set time",
+                    contentDescription = stringResource(R.string.notif_set_set_time_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -750,21 +1143,23 @@ private fun AlertTimeCard(
 @Composable
 private fun ReminderPreferenceCard(
     selectedDays: Int,
-    enabled: Boolean,
+    pushEnabled: Boolean,
+    advanceReminderEnabled: Boolean,
     onSelect: (Int) -> Unit,
 ) {
+    val day1Label = stringResource(R.string.notif_set_days_1_before)
     val options = mapOf(
-        "On due date" to 0,
-        "1 day before" to 1,
-        "2 days before" to 2,
-        "3 days before" to 3,
-        "1 week before" to 7,
+        day1Label to 1,
+        stringResource(R.string.notif_set_days_2_before) to 2,
+        stringResource(R.string.notif_set_days_3_before) to 3,
+        stringResource(R.string.notif_set_days_1_week_before) to 7,
     )
+    val enabled = pushEnabled && advanceReminderEnabled
     var expanded by remember { mutableStateOf(value = false) }
     LaunchedEffect(enabled) {
         if (!enabled) expanded = false
     }
-    val selectedText = options.entries.find { (_, value) -> value == selectedDays }?.key ?: "On due date"
+    val selectedText = options.entries.find { (_, value) -> value == selectedDays }?.key ?: day1Label
 
     val (spacing) = LocalAppDimensions.current
     val interaction = remember { MutableInteractionSource() }
@@ -785,9 +1180,9 @@ private fun ReminderPreferenceCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIconBadge(
-                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+                backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = ICON_BADGE_ALPHA),
             ) {
-                Icon(Icons.Filled.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             }
 
             Column(
@@ -795,9 +1190,13 @@ private fun ReminderPreferenceCard(
                     .weight(1f)
                     .padding(start = 16.dp),
             ) {
-                Text(text = "Remind me", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = stringResource(R.string.notif_set_remind_me_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 AppHoldMarqueeText(
-                    text = if (enabled) "Set when you receive reminders" else "Enable push notifications first",
+                    text = when {
+                        !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+                        !advanceReminderEnabled -> stringResource(R.string.notif_set_enable_advance_first)
+                        else -> stringResource(R.string.notif_set_remind_me_subtitle)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -814,7 +1213,7 @@ private fun ReminderPreferenceCard(
                     )
                     Icon(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Set reminder preference",
+                        contentDescription = stringResource(R.string.notif_set_remind_me_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -845,19 +1244,36 @@ private fun ReminderPreferenceCard(
 
 @Composable
 private fun DueDateNotificationOptionsGroup(
-    enabled: Boolean,
+    pushEnabled: Boolean,
+    dueDateEnabled: Boolean,
+    selectedTime: String,
     selectedStyle: String,
     showAmount: Boolean,
     showQuickActions: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+    onPickTime: () -> Unit,
     onSelectStyle: (String) -> Unit,
     onToggleShowAmount: (Boolean) -> Unit,
     onToggleQuickActions: (Boolean) -> Unit,
 ) {
     val styleOptions = listOf(
-        Triple(SettingsManager.DUE_STYLE_STANDARD, "Standard", "Sound & pop-up banner"),
-        Triple(SettingsManager.DUE_STYLE_URGENT, "Urgent", "Persistent alert until paid or opened"),
-        Triple(SettingsManager.DUE_STYLE_SILENT, "Silent", "Quiet notification in the shade"),
+        Triple(
+            SettingsManager.DUE_STYLE_STANDARD,
+            stringResource(R.string.notif_set_style_standard),
+            stringResource(R.string.notif_set_style_standard_desc),
+        ),
+        Triple(
+            SettingsManager.DUE_STYLE_URGENT,
+            stringResource(R.string.notif_set_style_urgent),
+            stringResource(R.string.notif_set_style_urgent_desc),
+        ),
+        Triple(
+            SettingsManager.DUE_STYLE_SILENT,
+            stringResource(R.string.notif_set_style_silent),
+            stringResource(R.string.notif_set_style_silent_desc),
+        ),
     )
+    val enabled = pushEnabled && dueDateEnabled
     var styleMenuExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) {
         if (!enabled) styleMenuExpanded = false
@@ -865,12 +1281,78 @@ private fun DueDateNotificationOptionsGroup(
     val selectedOption = styleOptions.firstOrNull { it.first == selectedStyle } ?: styleOptions.first()
 
     val (spacing) = LocalAppDimensions.current
+    val toggleAlpha = if (pushEnabled) 1f else 0.5f
     val cardAlpha = if (enabled) 1f else 0.5f
 
-    // 1. Alert style selector
+    // 1. Enable/disable actual due-date notification
+    AppGroupedCard(
+        onClick = { if (pushEnabled) onToggleEnabled(!dueDateEnabled) },
+        isFirst = true,
+        isLast = false,
+        enabled = pushEnabled,
+        modifier = Modifier.graphicsLayer { alpha = toggleAlpha },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    Icons.Filled.EventAvailable,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.notif_set_section_due_date),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = if (pushEnabled) stringResource(R.string.notif_set_due_date_subtitle)
+                    else stringResource(R.string.notif_set_enable_push_first),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = dueDateEnabled && pushEnabled,
+                onCheckedChange = { if (pushEnabled) onToggleEnabled(it) },
+                enabled = pushEnabled,
+            )
+        }
+    }
+
+    // 2. Time for due-date notifications
+    AlertTimeCard(
+        selectedTime = selectedTime,
+        subtitle = when {
+            !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+            !dueDateEnabled -> stringResource(R.string.notif_set_enable_due_date_first)
+            else -> stringResource(R.string.notif_set_due_date_time_subtitle)
+        },
+        enabled = enabled,
+        isFirst = false,
+        isLast = false,
+        onClick = onPickTime,
+    )
+
+    // 3. Alert style selector
     AppGroupedCard(
         onClick = { if (enabled) styleMenuExpanded = true },
-        isFirst = true,
+        isFirst = false,
         isLast = false,
         enabled = enabled,
         modifier = Modifier.graphicsLayer { alpha = cardAlpha },
@@ -897,12 +1379,16 @@ private fun DueDateNotificationOptionsGroup(
                     .padding(start = 16.dp),
             ) {
                 Text(
-                    text = "Alert style",
+                    text = stringResource(R.string.notif_set_alert_style_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 AppHoldMarqueeText(
-                    text = if (enabled) selectedOption.third else "Enable push notifications first",
+                    text = when {
+                        !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+                        !dueDateEnabled -> stringResource(R.string.notif_set_enable_due_date_first)
+                        else -> selectedOption.third
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -919,7 +1405,7 @@ private fun DueDateNotificationOptionsGroup(
                     )
                     Icon(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Select alert style",
+                        contentDescription = stringResource(R.string.notif_set_alert_style_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -956,7 +1442,7 @@ private fun DueDateNotificationOptionsGroup(
         }
     }
 
-    // 2. Show amount & payment method
+    // 4. Show amount & payment method
     AppGroupedCard(
         onClick = { if (enabled) onToggleShowAmount(!showAmount) },
         isFirst = false,
@@ -986,12 +1472,16 @@ private fun DueDateNotificationOptionsGroup(
                     .padding(start = 16.dp),
             ) {
                 Text(
-                    text = "Show amount & method",
+                    text = stringResource(R.string.notif_set_show_amount_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 AppHoldMarqueeText(
-                    text = if (enabled) "Include payment price & method in alerts" else "Enable push notifications first",
+                    text = when {
+                        !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+                        !dueDateEnabled -> stringResource(R.string.notif_set_enable_due_date_first)
+                        else -> stringResource(R.string.notif_set_show_amount_subtitle)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -1006,7 +1496,7 @@ private fun DueDateNotificationOptionsGroup(
         }
     }
 
-    // 3. Quick actions (Mark as Paid & Snooze 1h)
+    // 5. Quick actions (Mark as Paid & Snooze 1h)
     AppGroupedCard(
         onClick = { if (enabled) onToggleQuickActions(!showQuickActions) },
         isFirst = false,
@@ -1036,12 +1526,16 @@ private fun DueDateNotificationOptionsGroup(
                     .padding(start = 16.dp),
             ) {
                 Text(
-                    text = "Quick actions",
+                    text = stringResource(R.string.notif_set_quick_actions_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 AppHoldMarqueeText(
-                    text = if (enabled) "Add \"Mark as Paid\" & \"Snooze 1h\" buttons" else "Enable push notifications first",
+                    text = when {
+                        !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+                        !dueDateEnabled -> stringResource(R.string.notif_set_enable_due_date_first)
+                        else -> stringResource(R.string.notif_set_quick_actions_subtitle)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -1105,15 +1599,15 @@ private fun AiSummaryNotificationsGroup(
                     .padding(start = 16.dp),
             ) {
                 Text(
-                    text = "Weekly AI summary",
+                    text = stringResource(R.string.notif_set_weekly_ai_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 AppHoldMarqueeText(
                     text = when {
-                        !pushEnabled -> "Enable push notifications first"
-                        !aiEnabled -> "Configure AI Engine to enable"
-                        else -> "Weekly recap of paid & upcoming payables"
+                        !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+                        !aiEnabled -> stringResource(R.string.notif_set_configure_ai_first)
+                        else -> stringResource(R.string.notif_set_weekly_ai_subtitle)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1163,15 +1657,15 @@ private fun AiSummaryNotificationsGroup(
                     .padding(start = 16.dp),
             ) {
                 Text(
-                    text = "Monthly AI summary",
+                    text = stringResource(R.string.notif_set_monthly_ai_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 AppHoldMarqueeText(
                     text = when {
-                        !pushEnabled -> "Enable push notifications first"
-                        !aiEnabled -> "Configure AI Engine to enable"
-                        else -> "End-of-month recap of all subscriptions & bills"
+                        !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
+                        !aiEnabled -> stringResource(R.string.notif_set_configure_ai_first)
+                        else -> stringResource(R.string.notif_set_monthly_ai_subtitle)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1190,32 +1684,56 @@ private fun AiSummaryNotificationsGroup(
 
 @Composable
 private fun TimePickerDialog(
+    title: String,
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
     timePickerState: TimePickerState,
 ) {
+    var showDial by remember { mutableStateOf(true) }
+
     AppTimePickerDialog(
         onDismissRequest = onCancel,
         title = {
             Text(
-                text = "Select Time",
+                text = title,
                 style = MaterialTheme.typography.labelLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 20.dp),
             )
+        },
+        modeToggleButton = {
+            IconButton(onClick = { showDial = !showDial }) {
+                Icon(
+                    imageVector = if (showDial) Icons.Filled.Keyboard else Icons.Filled.Schedule,
+                    contentDescription = if (showDial) {
+                        stringResource(R.string.notif_set_switch_text_input_cd)
+                    } else {
+                        stringResource(R.string.notif_set_switch_clock_dial_cd)
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         confirmButton = {
             AppTextButton(
                 onClick = onConfirm,
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("OK") }
+            ) { Text(stringResource(R.string.notif_set_ok)) }
         },
         dismissButton = {
             AppTextButton(
                 onClick = onCancel,
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("Cancel") }
+            ) { Text(stringResource(R.string.notif_set_cancel)) }
         },
     ) {
-        TimePicker(state = timePickerState)
+        if (showDial) {
+            TimePicker(state = timePickerState)
+        } else {
+            TimeInput(state = timePickerState)
+        }
     }
 }
 

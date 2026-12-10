@@ -3,4 +3,7 @@
     <files-path
         name="widget_backgrounds"
         path="widget_backgrounds/" />
+    <files-path
+        name="notification_sounds"
+        path="notification_sounds/" />
 </paths>

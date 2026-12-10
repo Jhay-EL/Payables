@@ -23,14 +23,17 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val payableId = intent.getStringExtra("payable_id") ?: run {
+        val payableId = intent.getStringExtra(AlarmScheduler.EXTRA_PAYABLE_ID) ?: run {
             Log.w(TAG, "Received intent without payable_id")
             return
         }
         val action = intent.action
         val isSnooze = intent.getBooleanExtra("is_snooze", false)
+        val alarmType = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_TYPE)
+            ?: AlarmScheduler.EXTRA_ALARM_TYPE_DUE_DATE
+        val isAdvanceReminder = !isSnooze && (alarmType == AlarmScheduler.EXTRA_ALARM_TYPE_ADVANCE)
 
-        Log.d(TAG, "Received notification trigger for payable: $payableId (action=$action, snooze=$isSnooze)")
+        Log.d(TAG, "Received notification trigger for payable: $payableId (action=$action, type=$alarmType, snooze=$isSnooze)")
 
         val app = (context.applicationContext as? PayablesApplication) ?: run {
             Log.e(TAG, "PayablesApplication not available")
@@ -64,9 +67,22 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                     Log.d(TAG, "Snoozed payable notification for 1 hour: $payableId")
                     return@launch
                 }
+
                 if (!settingsManager.isPushNotificationsEnabled()) {
-                    Log.d(TAG, "Push notifications disabled - cancelling alarm and skipping notification for: $payableId")
+                    Log.d(TAG, "Push notifications disabled - cancelling alarms and skipping notification for: $payableId")
                     alarmScheduler.cancelAlarm(payableId)
+                    return@launch
+                }
+
+                if (isAdvanceReminder && !settingsManager.isAdvanceReminderEnabled()) {
+                    Log.d(TAG, "Advance reminders disabled - cancelling advance alarm for: $payableId")
+                    alarmScheduler.cancelAdvanceReminderAlarm(payableId)
+                    return@launch
+                }
+
+                if (!isAdvanceReminder && !isSnooze && !settingsManager.isDueDateNotificationEnabled()) {
+                    Log.d(TAG, "Due-date notifications disabled - cancelling due-date alarm for: $payableId")
+                    alarmScheduler.cancelDueDateAlarm(payableId)
                     return@launch
                 }
 
@@ -93,47 +109,66 @@ class NotificationBroadcastReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                val alreadyNotifiedThisCycle =
-                    !isSnooze && settingsManager.getLastNotifiedDueEpochDay(payable.id) == dueDate.toEpochDay()
+                val showOnLockscreen = settingsManager.getShowOnLockscreen()
+                val daysUntilDue = NotificationScheduleCalculator.daysUntilDue(dueDate, today)
 
-                if (!alreadyNotifiedThisCycle) {
-                    val showOnLockscreen = settingsManager.getShowOnLockscreen()
-                    val daysUntilDue = NotificationScheduleCalculator.daysUntilDue(dueDate, today)
-                    val alertStyle = settingsManager.getDueNotificationStyle()
-                    val showAmount = settingsManager.isDueNotificationShowAmount()
-                    val showQuickActions = settingsManager.isDueNotificationQuickActions()
-
-                    Log.d(TAG, "Sending notification for: ${payable.title} (daysUntilDue=$daysUntilDue, style=$alertStyle)")
-                    val sent = notificationManager.sendDuePayableNotification(
-                        payable = payable,
-                        showOnLockscreen = showOnLockscreen,
-                        daysBeforeDue = daysUntilDue,
-                        alertStyle = alertStyle,
-                        showAmount = showAmount,
-                        showQuickActions = showQuickActions,
-                    )
-                    if (sent) {
-                        settingsManager.markCycleNotified(payable.id, dueDate.toEpochDay())
-                        Log.d(TAG, "Successfully sent notification for: ${payable.title}")
-                    }
-                } else {
-                    Log.d(TAG, "Cycle $dueDate already notified for ${payable.title}; advancing schedule")
-                }
-
-                // Reschedule the next notification for recurring payables (skip on snooze so regular schedule stays intact)
-                if (!isSnooze && payable.isRecurring) {
-                    val rescheduled = alarmScheduler.rescheduleNextAlarm(
-                        payable = payable,
-                        settingsManager = settingsManager,
-                        advanceIfReminderPassed = true,
-                    )
-                    if (rescheduled) {
-                        Log.d(TAG, "Rescheduled next notification for: ${payable.title}")
+                if (isAdvanceReminder) {
+                    val alreadyReminded =
+                        settingsManager.getLastAdvanceReminderNotifiedEpochDay(payable.id) == dueDate.toEpochDay()
+                    if (!alreadyReminded) {
+                        val sent = notificationManager.sendAdvanceReminderNotification(
+                            payable = payable,
+                            dueDate = dueDate,
+                            daysUntilDue = daysUntilDue,
+                            showOnLockscreen = showOnLockscreen,
+                            showAmount = settingsManager.isDueNotificationShowAmount(),
+                        )
+                        if (sent) {
+                            settingsManager.markAdvanceReminderNotified(payable.id, dueDate.toEpochDay())
+                        }
                     } else {
-                        Log.d(TAG, "No further alarm scheduled for: ${payable.title}")
+                        Log.d(TAG, "Advance reminder for $dueDate already sent for ${payable.title}")
+                    }
+
+                    if (payable.isRecurring) {
+                        alarmScheduler.rescheduleAdvanceReminderAlarm(
+                            payable = payable,
+                            settingsManager = settingsManager,
+                            advanceIfReminderPassed = true,
+                        )
                     }
                 } else {
-                    Log.d(TAG, "Not rescheduling one-time payable: ${payable.title}")
+                    val alreadyNotifiedThisCycle =
+                        !isSnooze && settingsManager.getLastNotifiedDueEpochDay(payable.id) == dueDate.toEpochDay()
+                    if (!alreadyNotifiedThisCycle) {
+                        val alertStyle = settingsManager.getDueNotificationStyle()
+                        val showAmount = settingsManager.isDueNotificationShowAmount()
+                        val showQuickActions = settingsManager.isDueNotificationQuickActions()
+
+                        Log.d(TAG, "Sending due-date notification for: ${payable.title} (daysUntilDue=$daysUntilDue, style=$alertStyle)")
+                        val sent = notificationManager.sendDuePayableNotification(
+                            payable = payable,
+                            showOnLockscreen = showOnLockscreen,
+                            daysBeforeDue = daysUntilDue,
+                            alertStyle = alertStyle,
+                            showAmount = showAmount,
+                            showQuickActions = showQuickActions,
+                        )
+                        if (sent) {
+                            settingsManager.markCycleNotified(payable.id, dueDate.toEpochDay())
+                            Log.d(TAG, "Successfully sent due-date notification for: ${payable.title}")
+                        }
+                    } else {
+                        Log.d(TAG, "Due cycle $dueDate already notified for ${payable.title}; advancing schedule")
+                    }
+
+                    if (!isSnooze && payable.isRecurring) {
+                        alarmScheduler.rescheduleDueDateAlarm(
+                            payable = payable,
+                            settingsManager = settingsManager,
+                            advanceIfReminderPassed = true,
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error processing notification for payable: $payableId", e)
