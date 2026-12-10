@@ -1044,7 +1044,10 @@ internal fun calculatePaymentDates(
             currentDate = Payable.advanceDueDateByCycle(currentDate, payable.billingCycle)
         }
 
-        paymentItems.reversed()
+        // Display paid payments first (most recent first), followed by upcoming scheduled dates chronologically
+        val paidItems = paymentItems.filterNot(PaymentHistoryItem::isUpcoming)
+        val upcomingItems = paymentItems.filter(PaymentHistoryItem::isUpcoming)
+        paidItems.reversed() + upcomingItems
     } catch (_: Exception) {
         emptyList()
     }

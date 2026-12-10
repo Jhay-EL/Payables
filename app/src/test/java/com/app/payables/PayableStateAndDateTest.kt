@@ -217,20 +217,22 @@ class PayableStateAndDateTest {
         assertEquals("€9.99", historyOnDec6.last().formattedAmount)
 
         // With future endDate on Jan 5, 2027 viewed on Dec 4, 2026:
-        // Scheduled future rows show €11.99 while Total paid remains €239.76
+        // Paid rows appear first (most recent first), followed by upcoming scheduled rows chronologically at €11.99 while Total paid remains €239.76
         val spotifyWithFutureEnd = spotify.copy(endDate = "January 05, 2027")
         assertEquals("€239.76", calculateTotalPaid(spotifyWithFutureEnd, dec4, ZoneOffset.UTC, Locale.US))
         val scheduledHistory = calculatePaymentDates(spotifyWithFutureEnd, dec4, ZoneOffset.UTC, Locale.US)
         assertEquals(26, scheduledHistory.size)
-        assertEquals("January 05, 2027", scheduledHistory[0].date)
-        assertEquals("Scheduled", scheduledHistory[0].status)
-        assertEquals("€11.99", scheduledHistory[0].formattedAmount)
-        assertEquals("December 05, 2026", scheduledHistory[1].date)
-        assertEquals("Scheduled", scheduledHistory[1].status)
-        assertEquals("€11.99", scheduledHistory[1].formattedAmount)
-        assertEquals("November 05, 2026", scheduledHistory[2].date)
-        assertEquals("Paid", scheduledHistory[2].status)
-        assertEquals("€9.99", scheduledHistory[2].formattedAmount)
+        assertEquals("November 05, 2026", scheduledHistory[0].date)
+        assertEquals("Paid", scheduledHistory[0].status)
+        assertEquals("€9.99", scheduledHistory[0].formattedAmount)
+        assertEquals("December 05, 2024", scheduledHistory[23].date)
+        assertEquals("Paid", scheduledHistory[23].status)
+        assertEquals("December 05, 2026", scheduledHistory[24].date)
+        assertEquals("Scheduled", scheduledHistory[24].status)
+        assertEquals("€11.99", scheduledHistory[24].formattedAmount)
+        assertEquals("January 05, 2027", scheduledHistory[25].date)
+        assertEquals("Scheduled", scheduledHistory[25].status)
+        assertEquals("€11.99", scheduledHistory[25].formattedAmount)
     }
 
     @Test
