@@ -40,6 +40,7 @@ import com.app.payables.data.ImapConnectionResult
 import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.launch
 
 @Composable
@@ -337,6 +338,7 @@ fun EmailScannerSettingsScreen(
                                                                 true to resources.getString(R.string.email_scan_connected_google, res.totalMessages)
                                                             is GmailTestResult.NeedsConsent -> {
                                                                 pendingConsentAccountId = account.id
+                                                                context.suppressNextAppLock()
                                                                 gmailConsentLauncher.launch(res.intent)
                                                                 false to resources.getString(R.string.email_scan_approve_gmail_permission)
                                                             }

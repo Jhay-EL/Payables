@@ -65,6 +65,7 @@ import com.app.payables.util.BrandColor
 import com.app.payables.util.BrandSearchOutcome
 import com.app.payables.util.BrandSearchResult
 import com.app.payables.util.LogoKitService
+import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -977,7 +978,10 @@ private fun CustomIconsTab(
                         )
                         Spacer(Modifier.height(spacing.lg))
                         AppButton(
-                            onClick = { imagePickerLauncher.launch("image/*") },
+                            onClick = {
+                                context.suppressNextAppLock()
+                                imagePickerLauncher.launch("image/*")
+                            },
                             shapes = ButtonDefaults.shapes(),
                         ) {
                             Icon(
@@ -1008,7 +1012,10 @@ private fun CustomIconsTab(
                             key = "import_from_device_card",
                             span = { GridItemSpan(maxLineSpan) },
                         ) {
-                            ImportFromDeviceCard { imagePickerLauncher.launch("image/*") }
+                            ImportFromDeviceCard {
+                                context.suppressNextAppLock()
+                                imagePickerLauncher.launch("image/*")
+                            }
                         }
                     }
 

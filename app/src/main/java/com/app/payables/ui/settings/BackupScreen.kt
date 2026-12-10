@@ -38,6 +38,7 @@ import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.PayableFileExporter
 import com.app.payables.util.PayablesExportGenerator
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -201,6 +202,7 @@ fun BackupScreen(
                     } else {
                         AppButton(
                             onClick = {
+                                context.suppressNextAppLock()
                                 signInLauncher.launch(googleDriveManager.getSignInIntent())
                             },
                             shapes = ButtonDefaults.shapes(),
@@ -234,6 +236,7 @@ fun BackupScreen(
                                 }
                                 is GoogleDriveManager.UploadResult.NeedsConsent -> {
                                     pendingCloudRetry = { triggerCloudBackup() }
+                                    context.suppressNextAppLock()
                                     consentLauncher.launch(uploadResult.intent)
                                 }
                                 is GoogleDriveManager.UploadResult.NotSignedIn -> {

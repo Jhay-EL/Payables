@@ -71,6 +71,7 @@ import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.theme.*
 import com.app.payables.util.SystemSettingsNavigator
+import com.app.payables.util.suppressNextAppLock
 import com.app.payables.util.composeColorToStoredArgb
 import com.app.payables.util.storedColorToComposeColor
 import com.app.payables.widget.PayableWidgetProvider
@@ -549,6 +550,7 @@ fun WidgetScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         AppButton(
                             onClick = {
+                                context.suppressNextAppLock()
                                 imagePicker.launch(arrayOf("image/*"))
                             },
                             shapes = ButtonDefaults.shapes(),

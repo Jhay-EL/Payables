@@ -45,6 +45,7 @@ import com.app.payables.data.ImapConnectionResult
 import com.app.payables.data.OutlookSignInResult
 import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.launch
 
 @Composable
@@ -138,6 +139,7 @@ fun ConnectEmailAccountScreen(
         statusMessage = null
         coroutineScope.launch {
             val intent = client.prepareAccountPickerIntent()
+            context.suppressNextAppLock()
             googleSignInLauncher.launch(intent)
         }
     }
@@ -465,6 +467,7 @@ fun ConnectEmailAccountScreen(
                                         if (intent != null) {
                                             isConnecting = true
                                             statusMessage = null
+                                            context.suppressNextAppLock()
                                             runCatching { context.startActivity(intent) }
                                                 .onFailure {
                                                     isConnecting = false

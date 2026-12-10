@@ -55,6 +55,7 @@ import com.app.payables.data.LocalLlmSubscriptionService
 import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.launch
 
 /**
@@ -546,7 +547,10 @@ fun AiEngineSettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     AppTextButton(
-                                        onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
+                                        onClick = {
+                                            context.suppressNextAppLock()
+                                            modelPickerLauncher.launch(arrayOf("*/*"))
+                                        },
                                         enabled = !isLoadingLocalModel && !isUnloadingLocalModel,
                                         shapes = ButtonDefaults.shapes(),
                                     ) {
@@ -606,7 +610,10 @@ fun AiEngineSettingsScreen(
                             }
 
                             AppButton(
-                                onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
+                                onClick = {
+                                    context.suppressNextAppLock()
+                                    modelPickerLauncher.launch(arrayOf("*/*"))
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Icon(

@@ -57,6 +57,7 @@ import com.app.payables.theme.*
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.SystemSettingsNavigator
+import com.app.payables.util.suppressNextAppLock
 import com.app.payables.work.AiSummaryNotificationWorker
 import com.app.payables.work.PriceIncreaseScanWorker
 import kotlinx.coroutines.Dispatchers
@@ -170,6 +171,7 @@ fun NotificationScreen(
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, notificationManager.resolveActiveNotificationSoundUri())
         }
+        context.suppressNextAppLock()
         runCatching { ringtonePickerLauncher.launch(intent) }
     }
 
@@ -506,6 +508,7 @@ fun NotificationScreen(
                 },
                 onPickSystemRingtone = ::launchSystemRingtonePicker,
             ) {
+                context.suppressNextAppLock()
                 runCatching { audioFilePickerLauncher.launch(arrayOf("audio/*")) }
             }
 

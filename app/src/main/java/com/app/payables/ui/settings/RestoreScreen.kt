@@ -37,6 +37,7 @@ import com.app.payables.data.RestoreMode
 import com.app.payables.data.RestoreSummary
 import com.app.payables.theme.*
 import com.app.payables.util.GoogleDriveManager
+import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -131,6 +132,7 @@ fun RestoreScreen(
                 pendingConsentRetry = {
                     coroutineScope.launch { refreshBackupInfo() }
                 }
+                context.suppressNextAppLock()
                 consentLauncher.launch(infoResult.intent)
             }
             is GoogleDriveManager.BackupInfoResult.Failure -> {
@@ -291,6 +293,7 @@ fun RestoreScreen(
                     } else {
                         AppButton(
                             onClick = {
+                                context.suppressNextAppLock()
                                 signInLauncher.launch(googleDriveManager.getSignInIntent())
                             },
                             enabled = !isRestoring,
@@ -332,6 +335,7 @@ fun RestoreScreen(
                                 }
                                 is GoogleDriveManager.DownloadResult.NeedsConsent -> {
                                     pendingConsentRetry = { triggerCloudRestore() }
+                                    context.suppressNextAppLock()
                                     consentLauncher.launch(downloadResult.intent)
                                 }
                                 is GoogleDriveManager.DownloadResult.Failure -> {
@@ -429,6 +433,7 @@ fun RestoreScreen(
                     }
                 },
                 onClick = {
+                    context.suppressNextAppLock()
                     filePicker.launch(
                         arrayOf(
                             "application/json",
