@@ -7,7 +7,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -16,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
+import androidx.window.layout.WindowMetricsCalculator
 import kotlinx.coroutines.CancellationException
 
 // AdaptiveLayout.kt
@@ -81,19 +81,19 @@ data class AdaptiveLayoutInfo(
      * foldables and tablets). Excludes Compact-height windows such as regular phones in landscape.
      */
     val isDualPane: Boolean
-        get() = heightClass != AppWindowHeightClass.Compact && (
+        get() = (heightClass != AppWindowHeightClass.Compact) && (
             (widthClass != AppWindowWidthClass.Compact) ||
-                (posture == FoldablePosture.Book && widthDp >= 500.dp)
+                ((posture == FoldablePosture.Book) && (widthDp >= 500.dp))
             )
 
     val isExpandedWidth: Boolean get() = widthClass == AppWindowWidthClass.Expanded
 
     /** True when the device is half-opened horizontally in tabletop posture with valid hinge bounds. */
     val isTabletop: Boolean
-        get() = posture == FoldablePosture.Tabletop &&
+        get() = (posture == FoldablePosture.Tabletop) &&
             hinge.isHorizontal &&
-            hinge.boundsDp.top > 120.dp &&
-            (heightDp - hinge.boundsDp.bottom) > 120.dp
+            (hinge.boundsDp.top > 120.dp) &&
+            ((heightDp - hinge.boundsDp.bottom) > 120.dp)
 }
 
 val LocalAdaptiveLayoutInfo = compositionLocalOf { AdaptiveLayoutInfo() }
@@ -135,17 +135,15 @@ fun computeAdaptiveLayoutInfo(
         else -> FoldablePosture.Flat
     }
 
-    val hinge = if (hingeBoundsDp != null) {
+    val hinge = hingeBoundsDp?.let {
         HingeGeometry(
-            boundsDp = hingeBoundsDp,
+            boundsDp = it,
             isSeparating = isSeparating,
             isVertical = isVerticalFold,
             isHorizontal = isHorizontalFold,
             isOccluding = isOccluding,
         )
-    } else {
-        HingeGeometry()
-    }
+    } ?: HingeGeometry()
 
     return AdaptiveLayoutInfo(
         widthDp = widthDp,
@@ -160,17 +158,23 @@ fun computeAdaptiveLayoutInfo(
 @Composable
 fun rememberAdaptiveLayoutInfo(activity: ComponentActivity): AdaptiveLayoutInfo {
     val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
     val containerSize = LocalWindowInfo.current.containerSize
+    val fallbackBounds = remember(activity, containerSize) {
+        if ((containerSize.width > 0) && (containerSize.height > 0)) {
+            null
+        } else {
+            WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(activity).bounds
+        }
+    }
     val widthDp = if (containerSize.width > 0) {
         with(density) { containerSize.width.toDp() }
     } else {
-        configuration.screenWidthDp.dp
+        with(density) { (fallbackBounds?.width() ?: 0).toDp() }
     }
     val heightDp = if (containerSize.height > 0) {
         with(density) { containerSize.height.toDp() }
     } else {
-        configuration.screenHeightDp.dp
+        with(density) { (fallbackBounds?.height() ?: 0).toDp() }
     }
 
     val windowLayoutInfo by produceState<WindowLayoutInfo?>(
@@ -189,7 +193,7 @@ fun rememberAdaptiveLayoutInfo(activity: ComponentActivity): AdaptiveLayoutInfo 
     }
 
     val foldingFeature = remember(windowLayoutInfo) {
-        windowLayoutInfo?.displayFeatures?.filterIsInstance<FoldingFeature>()?.firstOrNull()
+        windowLayoutInfo?.displayFeatures?.firstNotNullOfOrNull { it as? FoldingFeature }
     }
 
     return remember(widthDp, heightDp, foldingFeature, density) {

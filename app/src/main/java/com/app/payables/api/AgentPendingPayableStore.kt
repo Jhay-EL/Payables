@@ -53,11 +53,9 @@ class AgentPendingPayableStore(
     private val _drafts = MutableStateFlow(loadFromPrefs())
     val drafts: StateFlow<List<PendingAgentPayableDraft>> = _drafts.asStateFlow()
 
-    fun getAll(): List<PendingAgentPayableDraft> = _drafts.value
-
     fun add(draft: PendingAgentPayableDraft): PendingAgentPayableDraft {
         synchronized(lock) {
-            val updated = listOf(draft) + _drafts.value.filterNot { it.id == draft.id }
+            val updated = listOf(draft) + _drafts.value.filterNot { (id) -> id == draft.id }
             persist(updated)
             return draft
         }
@@ -74,7 +72,7 @@ class AgentPendingPayableStore(
 
     fun remove(draftId: String) {
         synchronized(lock) {
-            val updated = _drafts.value.filterNot { it.id == draftId }
+            val updated = _drafts.value.filterNot { (id) -> id == draftId }
             persist(updated)
         }
     }
