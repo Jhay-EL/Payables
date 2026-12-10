@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,7 @@ import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.DetectedSubscription
 import com.app.payables.data.EmailAccountStore
 import com.app.payables.data.EmailAuthMode
@@ -53,6 +55,7 @@ import com.app.payables.ui.AddPayableScreen
 import com.app.payables.ui.PayableItemData
 import com.app.payables.util.BrandSearchOutcome
 import com.app.payables.util.CurrencyFormatter
+import com.app.payables.util.LocalizedLabelMapper
 import com.app.payables.util.LogoKitService
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.CancellationException
@@ -100,20 +103,20 @@ fun EmailScanReviewScreen(
     // Execute scan + AI extraction + Brandfetch logo/color enrichment pipeline
     LaunchedEffect(scanRunNonce) {
         if (geminiService == null || imapClient == null || payableRepository == null) {
-            progress = ScanProgress.Failed("Scanner services are unavailable.")
+            progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_services_unavailable))
             return@LaunchedEffect
         }
 
         val useOnDeviceNano = settingsManager.getEmailScannerAiEngine() == SettingsManager.AI_ENGINE_ON_DEVICE
         val apiKey = settingsManager.getGeminiApiKey()
         if (!useOnDeviceNano && apiKey.isBlank()) {
-            progress = ScanProgress.Failed("Missing Gemini API key. Configure it in AI Email Scanner settings or switch to On-Device Gemini Nano.")
+            progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_missing_api_key_detail))
             return@LaunchedEffect
         }
 
         val enabledAccounts = EmailAccountStore.loadAccounts(settingsManager).filter { it.enabled }
         if (enabledAccounts.isEmpty()) {
-            progress = ScanProgress.Failed("No enabled email accounts found. Add an account first.")
+            progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_no_accounts))
             return@LaunchedEffect
         }
 
@@ -154,7 +157,7 @@ fun EmailScanReviewScreen(
                                 onMatchedProgress = onProgress,
                             )
                         } else {
-                            ImapFetchResult.Error("Gmail client unavailable.")
+                            ImapFetchResult.Error(context.getString(R.string.scan_rev_error_gmail_unavailable))
                         }
                     }
                     EmailAuthMode.MICROSOFT_OAUTH -> {
@@ -166,7 +169,7 @@ fun EmailScanReviewScreen(
                                 onMatchedProgress = onProgress,
                             )
                         } else {
-                            ImapFetchResult.Error("Outlook client unavailable.")
+                            ImapFetchResult.Error(context.getString(R.string.scan_rev_error_outlook_unavailable))
                         }
                     }
                     EmailAuthMode.IMAP_PASSWORD -> {
@@ -208,7 +211,7 @@ fun EmailScanReviewScreen(
 
             val extractionResult = if (useOnDeviceNano) {
                 if (geminiNanoService == null) {
-                    GeminiResult.NetworkError("On-device Gemini Nano service unavailable.")
+                    GeminiResult.NetworkError(context.getString(R.string.scan_rev_error_nano_unavailable))
                 } else {
                     geminiNanoService.extractSubscriptions(
                         emails = allCandidates,
@@ -278,22 +281,28 @@ fun EmailScanReviewScreen(
                     )
                 }
                 is GeminiResult.MissingApiKey ->
-                    progress = ScanProgress.Failed("Missing Gemini API key.")
+                    progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_missing_api_key))
                 is GeminiResult.InvalidApiKey ->
-                    progress = ScanProgress.Failed(extractionResult.detail ?: "Invalid Gemini API key.")
+                    progress = ScanProgress.Failed(extractionResult.detail ?: context.getString(R.string.scan_rev_error_invalid_api_key))
                 is GeminiResult.RateLimitExceeded ->
-                    progress = ScanProgress.Failed("Gemini rate limit exceeded. Wait a moment and try again.")
+                    progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_rate_limit))
                 is GeminiResult.HttpError ->
-                    progress = ScanProgress.Failed("Gemini API error (${extractionResult.statusCode}): ${extractionResult.detail.orEmpty()}")
+                    progress = ScanProgress.Failed(
+                        context.getString(R.string.scan_rev_error_http, extractionResult.statusCode, extractionResult.detail.orEmpty()),
+                    )
                 is GeminiResult.NetworkError ->
-                    progress = ScanProgress.Failed("Network error contacting Gemini: ${extractionResult.message.orEmpty()}")
+                    progress = ScanProgress.Failed(
+                        context.getString(R.string.scan_rev_error_network, extractionResult.message.orEmpty()),
+                    )
                 is GeminiResult.ParseError ->
-                    progress = ScanProgress.Failed("Could not parse Gemini response: ${extractionResult.message.orEmpty()}")
+                    progress = ScanProgress.Failed(
+                        context.getString(R.string.scan_rev_error_parse, extractionResult.message.orEmpty()),
+                    )
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            progress = ScanProgress.Failed(e.message ?: "Email scan failed.")
+            progress = ScanProgress.Failed(e.message ?: context.getString(R.string.scan_rev_error_generic))
         }
     }
 
@@ -329,7 +338,7 @@ fun EmailScanReviewScreen(
             if (pair != null) {
                 val (editIdx, editItem) = pair
                 val draftItemData = remember(editItem.detected) {
-                    editItem.detected.toDraftPayableItemData()
+                    editItem.detected.toDraftPayableItemData(context)
                 }
                 AddPayableScreen(
                     onBack = { editingItemIndex = null },
@@ -353,7 +362,7 @@ fun EmailScanReviewScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             TopAppBar(
-                title = { Text("Email Scan Results") },
+                title = { Text(stringResource(R.string.scan_rev_title)) },
                 navigationIcon = {
                     AppTopBarBackButton(onClick = onBack)
                 },
@@ -363,7 +372,7 @@ fun EmailScanReviewScreen(
                             onClick = { scanRunNonce++ },
                             shapes = IconButtonDefaults.shapes(),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Rescan")
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.scan_rev_rescan_cd))
                         }
                     }
                 },
@@ -414,7 +423,7 @@ fun EmailScanReviewScreen(
                             )
                             Spacer(modifier = Modifier.height(spacing.md))
                             Text(
-                                text = "Scan Failed",
+                                text = stringResource(R.string.scan_rev_failed_title),
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             Spacer(modifier = Modifier.height(spacing.xs))
@@ -429,10 +438,10 @@ fun EmailScanReviewScreen(
                                     onClick = onBack,
                                     shapes = ButtonDefaults.shapes(),
                                 ) {
-                                    Text("Back")
+                                    Text(stringResource(R.string.scan_rev_back))
                                 }
                                 AppButton(onClick = { scanRunNonce++ }) {
-                                    Text("Retry")
+                                    Text(stringResource(R.string.scan_rev_retry))
                                 }
                             }
                         }
@@ -455,18 +464,22 @@ fun EmailScanReviewScreen(
                                 )
                                 Spacer(modifier = Modifier.height(spacing.md))
                                 Text(
-                                    text = "No Subscriptions Found",
+                                    text = stringResource(R.string.scan_rev_empty_title),
                                     style = MaterialTheme.typography.titleLarge,
                                 )
                                 Spacer(modifier = Modifier.height(spacing.xs))
                                 Text(
-                                    text = "Scanned ${current.summary.accountsScanned} account(s) and analyzed ${current.summary.emailsAnalyzed} billing emails. Try widening your scan range to 12 months.",
+                                    text = stringResource(
+                                        R.string.scan_rev_empty_message,
+                                        current.summary.accountsScanned,
+                                        current.summary.emailsAnalyzed,
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Spacer(modifier = Modifier.height(spacing.lg))
                                 AppButton(onClick = onBack) {
-                                    Text("Back to Settings")
+                                    Text(stringResource(R.string.scan_rev_back_to_settings))
                                 }
                             }
                         } else {
@@ -488,7 +501,19 @@ fun EmailScanReviewScreen(
                                         verticalArrangement = Arrangement.spacedBy(spacing.xs),
                                     ) {
                                         Text(
-                                            text = "Found ${reviewItems.size} subscription${if (reviewItems.size == 1) "" else "s"} from ${current.summary.emailsAnalyzed} billing emails",
+                                            text = if (reviewItems.size == 1) {
+                                                stringResource(
+                                                    R.string.scan_rev_summary_found_one,
+                                                    reviewItems.size,
+                                                    current.summary.emailsAnalyzed,
+                                                )
+                                            } else {
+                                                stringResource(
+                                                    R.string.scan_rev_summary_found_many,
+                                                    reviewItems.size,
+                                                    current.summary.emailsAnalyzed,
+                                                )
+                                            },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -621,9 +646,9 @@ fun EmailScanReviewScreen(
                                             }
                                             val finalNotes = d.notes.ifBlank {
                                                 if (d.sourceSubject.isNotBlank()) {
-                                                    "Imported via AI Email Scanner (${d.sourceSubject})"
+                                                    context.getString(R.string.scan_rev_imported_note_with_subject, d.sourceSubject)
                                                 } else {
-                                                    "Imported via AI Email Scanner"
+                                                    context.getString(R.string.scan_rev_imported_note)
                                                 }
                                             }
                                             payableRepository.insertPayable(
@@ -651,11 +676,20 @@ fun EmailScanReviewScreen(
                                         }
                                     }
                                     isImporting = false
-                                    importResultMessage = buildString {
-                                        if (inserted > 0) append("Imported $inserted subscription${if (inserted == 1) "" else "s"}")
-                                        if (inserted > 0 && updated > 0) append(" and ")
-                                        if (updated > 0) append("updated $updated price${if (updated == 1) "" else "s"}")
-                                    }.ifBlank { "No changes applied" }
+                                    importResultMessage = when {
+                                        inserted > 0 && updated > 0 ->
+                                            context.getString(R.string.scan_rev_import_result_both, inserted, updated)
+                                        inserted == 1 ->
+                                            context.getString(R.string.scan_rev_import_result_inserted_one, inserted)
+                                        inserted > 1 ->
+                                            context.getString(R.string.scan_rev_import_result_inserted_many, inserted)
+                                        updated == 1 ->
+                                            context.getString(R.string.scan_rev_import_result_updated_one, updated)
+                                        updated > 1 ->
+                                            context.getString(R.string.scan_rev_import_result_updated_many, updated)
+                                        else ->
+                                            context.getString(R.string.scan_rev_import_result_none)
+                                    }
                                 }
                             },
                             enabled = selectedCount > 0 && !isImporting,
@@ -667,9 +701,9 @@ fun EmailScanReviewScreen(
                                     strokeWidth = 2.dp,
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Importing…")
+                                Text(stringResource(R.string.scan_rev_importing))
                             } else {
-                                Text("Import Selected ($selectedCount)")
+                                Text(stringResource(R.string.scan_rev_import_selected, selectedCount))
                             }
                         }
                     }
@@ -687,7 +721,7 @@ fun EmailScanReviewScreen(
                 importResultMessage = null
                 onImportComplete()
             },
-            title = { Text("Import Complete") },
+            title = { Text(stringResource(R.string.scan_rev_import_complete_title)) },
             text = { Text(msg) },
             confirmButton = {
                 AppTextButton(
@@ -697,7 +731,7 @@ fun EmailScanReviewScreen(
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Done")
+                    Text(stringResource(R.string.scan_rev_done))
                 }
             },
         )
@@ -805,7 +839,7 @@ private fun colorToHex(color: Color): String {
     )
 }
 
-private fun DetectedSubscription.toDraftPayableItemData(): PayableItemData {
+private fun DetectedSubscription.toDraftPayableItemData(context: Context): PayableItemData {
     val parsedBillingDate = runCatching { LocalDate.parse(billingDate.take(10)) }
         .getOrElse { LocalDate.now() }
     val parsedEndDate = endDate?.takeIf { it.isNotBlank() }?.let {
@@ -813,7 +847,11 @@ private fun DetectedSubscription.toDraftPayableItemData(): PayableItemData {
     }
     val resolvedColor = parseBrandColor(brandColorHex) ?: Color(0xFF2196F3)
     val effectiveNotes = notes.ifBlank {
-        if (sourceSubject.isNotBlank()) "Imported via AI Email Scanner ($sourceSubject)" else ""
+        if (sourceSubject.isNotBlank()) {
+            context.getString(R.string.scan_rev_imported_note_with_subject, sourceSubject)
+        } else {
+            ""
+        }
     }
     val draftPayable = Payable.create(
         id = id,
@@ -872,25 +910,29 @@ private fun ScanInProgressContent(
 ) {
     val (spacing) = LocalAppDimensions.current
     val statusTitle = when (progress) {
-        is ScanProgress.Idle -> "Preparing scan…"
-        is ScanProgress.Connecting -> "Connecting to ${progress.accountLabel} (${progress.accountIndex}/${progress.totalAccounts})…"
-        is ScanProgress.Fetching -> "Scanning ${progress.accountLabel}…"
+        is ScanProgress.Idle -> stringResource(R.string.scan_rev_status_preparing)
+        is ScanProgress.Connecting -> stringResource(
+            R.string.scan_rev_status_connecting,
+            progress.accountLabel,
+            progress.accountIndex,
+            progress.totalAccounts,
+        )
+        is ScanProgress.Fetching -> stringResource(R.string.scan_rev_status_fetching, progress.accountLabel)
         is ScanProgress.Analyzing -> {
-            val unit = if (progress.totalBatches == progress.totalCandidates && progress.totalCandidates > 1) {
-                "email"
+            if (progress.totalBatches == progress.totalCandidates && progress.totalCandidates > 1) {
+                stringResource(R.string.scan_rev_status_analyzing_email, progress.batchIndex, progress.totalBatches)
             } else {
-                "batch"
+                stringResource(R.string.scan_rev_status_analyzing_batch, progress.batchIndex, progress.totalBatches)
             }
-            "Analyzing with Gemini ($unit ${progress.batchIndex}/${progress.totalBatches})…"
         }
-        is ScanProgress.Enriching -> "Fetching official logos & brand colors (${progress.completed}/${progress.total})…"
+        is ScanProgress.Enriching -> stringResource(R.string.scan_rev_status_enriching, progress.completed, progress.total)
         else -> ""
     }
     val statusDetail = when (progress) {
-        is ScanProgress.Fetching -> "Found ${progress.matchedCount} billing emails so far"
-        is ScanProgress.Analyzing -> "Reviewing ${progress.totalCandidates} redacted billing snippets"
-        is ScanProgress.Enriching -> "Matching merchant icons, colors, and websites"
-        else -> "Searching your inbox for receipts, renewals, and invoices"
+        is ScanProgress.Fetching -> stringResource(R.string.scan_rev_detail_fetching, progress.matchedCount)
+        is ScanProgress.Analyzing -> stringResource(R.string.scan_rev_detail_analyzing, progress.totalCandidates)
+        is ScanProgress.Enriching -> stringResource(R.string.scan_rev_detail_enriching)
+        else -> stringResource(R.string.scan_rev_detail_default)
     }
 
     Column(
@@ -941,7 +983,7 @@ private fun ScanInProgressContent(
             onClick = onCancel,
             shapes = ButtonDefaults.shapes(),
         ) {
-            Text("Cancel")
+            Text(stringResource(R.string.scan_rev_cancel))
         }
     }
 }
@@ -966,17 +1008,17 @@ private fun ReviewedSubscriptionCard(
 
     val (badgeLabel, badgeBg, badgeFg) = when (item.status) {
         SubscriptionMatchStatus.NEW -> Triple(
-            "New",
+            stringResource(R.string.scan_rev_badge_new),
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer,
         )
         SubscriptionMatchStatus.PRICE_CHANGED -> Triple(
-            "Price Update",
+            stringResource(R.string.scan_rev_badge_price_update),
             MaterialTheme.colorScheme.tertiaryContainer,
             MaterialTheme.colorScheme.onTertiaryContainer,
         )
         SubscriptionMatchStatus.ALREADY_TRACKED -> Triple(
-            "Already Tracked",
+            stringResource(R.string.scan_rev_badge_already_tracked),
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1010,7 +1052,7 @@ private fun ReviewedSubscriptionCard(
                 if (!d.customIconUri.isNullOrBlank()) {
                     AsyncImage(
                         model = d.customIconUri.toUri(),
-                        contentDescription = "${d.title} logo",
+                        contentDescription = stringResource(R.string.scan_rev_logo_cd, d.title),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
@@ -1052,23 +1094,38 @@ private fun ReviewedSubscriptionCard(
                     }
                 }
 
+                val cycleLabel = if (d.isRecurring) {
+                    LocalizedLabelMapper.billingCycleLabel(d.billingCycle)
+                } else {
+                    LocalizedLabelMapper.billingCycleLabel("One-time")
+                }
+                val categoryLabel = if (d.suggestedCategory != "Not set") {
+                    LocalizedLabelMapper.categoryLabel(d.suggestedCategory)
+                } else {
+                    null
+                }
                 AppHoldMarqueeText(
                     text = buildString {
                         append(formattedPrice)
                         append(" · ")
-                        append(if (d.isRecurring) d.billingCycle else "One-time")
-                        if (d.suggestedCategory != "Not set") {
+                        append(cycleLabel)
+                        if (categoryLabel != null) {
                             append(" · ")
-                            append(d.suggestedCategory)
+                            append(categoryLabel)
                         }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
+                val localizedPaymentMethod = if (d.paymentMethod.isNotBlank() && !d.paymentMethod.equals("Not set", ignoreCase = true)) {
+                    LocalizedLabelMapper.paymentMethodLabel(d.paymentMethod)
+                } else {
+                    null
+                }
                 val detailsLine = buildList {
-                    if (d.paymentMethod.isNotBlank() && !d.paymentMethod.equals("Not set", ignoreCase = true)) {
-                        add(d.paymentMethod)
+                    if (localizedPaymentMethod != null) {
+                        add(localizedPaymentMethod)
                     }
                     if (d.website.isNotBlank()) {
                         add(d.website)
@@ -1090,11 +1147,14 @@ private fun ReviewedSubscriptionCard(
                             currencyCode = item.matchedPayableCurrency ?: d.currency,
                             locale = locale,
                         )
-                        "Tracked at $oldPrice -> $formattedPrice"
+                        stringResource(R.string.scan_rev_meta_price_changed, oldPrice, formattedPrice)
                     }
                     else -> {
-                        val receiptsNote = if (d.receiptCount > 1) " · ${d.receiptCount} receipts" else ""
-                        "Last charge ${d.billingDate}$receiptsNote"
+                        if (d.receiptCount > 1) {
+                            stringResource(R.string.scan_rev_meta_last_charge_receipts, d.billingDate, d.receiptCount)
+                        } else {
+                            stringResource(R.string.scan_rev_meta_last_charge, d.billingDate)
+                        }
                     }
                 }
                 AppHoldMarqueeText(
@@ -1110,7 +1170,7 @@ private fun ReviewedSubscriptionCard(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Edit,
-                    contentDescription = "Edit ${d.title}",
+                    contentDescription = stringResource(R.string.scan_rev_edit_cd, d.title),
                 )
             }
         }

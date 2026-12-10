@@ -22,12 +22,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.GeminiResult
 import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
@@ -104,7 +106,7 @@ fun AiEngineSettingsScreen(
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
             }
         } else {
-            nanoAvailability = NanoAvailability.Unavailable("On-Device Gemini Nano is not supported on this device.")
+            nanoAvailability = NanoAvailability.Unavailable(context.getString(R.string.ai_eng_nano_not_supported))
             if (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE) {
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
@@ -117,7 +119,7 @@ fun AiEngineSettingsScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             AppCollapsingTopBar(
-                title = "AI Engine",
+                title = stringResource(R.string.ai_eng_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -135,19 +137,19 @@ fun AiEngineSettingsScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "AI Engine",
+                text = stringResource(R.string.ai_eng_title),
                 titleTransitionState = titleTransitionState,
             )
 
             Text(
-                text = "Choose how Payables runs AI analysis for your Subscription Advisor and AI Email Scanner.",
+                text = stringResource(R.string.ai_eng_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.lg),
             )
 
             // 1. Engine Mode & Configuration
-            AppSectionHeader(text = "Inference Mode")
+            AppSectionHeader(text = stringResource(R.string.ai_eng_section_inference_mode))
             AppGroupedCard(
                 onClick = {},
                 enabled = false,
@@ -177,7 +179,7 @@ fun AiEngineSettingsScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
-                            label = { Text("Cloud (API Key)") },
+                            label = { Text(stringResource(R.string.ai_eng_mode_cloud)) },
                         )
                         FilterChip(
                             selected = isOnDeviceMode,
@@ -186,7 +188,7 @@ fun AiEngineSettingsScreen(
                                     coroutineScope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         snackbarHostState.showSnackbar(
-                                            message = "On-Device Gemini Nano is not supported on this device.",
+                                            message = context.getString(R.string.ai_eng_nano_not_supported),
                                             duration = SnackbarDuration.Short,
                                         )
                                     }
@@ -215,14 +217,14 @@ fun AiEngineSettingsScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
-                            label = { Text("On-Device Nano") },
+                            label = { Text(stringResource(R.string.ai_eng_mode_on_device_nano)) },
                         )
                     }
 
                     if (isOnDeviceMode) {
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                             Text(
-                                text = "Runs Gemini Nano locally through Android AICore — no API key required, works offline, and keeps all subscription and email data on your device.",
+                                text = stringResource(R.string.ai_eng_nano_description),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -239,7 +241,7 @@ fun AiEngineSettingsScreen(
                                                 strokeWidth = 2.dp,
                                             )
                                             Text(
-                                                text = "Checking Gemini Nano availability…",
+                                                text = stringResource(R.string.ai_eng_nano_checking),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -258,7 +260,7 @@ fun AiEngineSettingsScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = "Gemini Nano is ready on this device.",
+                                            text = stringResource(R.string.ai_eng_nano_ready),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
@@ -269,7 +271,7 @@ fun AiEngineSettingsScreen(
                                 -> {
                                     if (isDownloadingNano || status is NanoAvailability.Downloading) {
                                         Text(
-                                            text = "Downloading Gemini Nano via Android AICore…",
+                                            text = stringResource(R.string.ai_eng_nano_downloading),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -299,7 +301,7 @@ fun AiEngineSettingsScreen(
                                                         nanoAvailability = geminiNanoService.checkAvailability()
                                                     } else {
                                                         nanoStatusError = res.exceptionOrNull()?.message
-                                                            ?: "Could not download Gemini Nano."
+                                                            ?: context.getString(R.string.ai_eng_nano_download_error)
                                                     }
                                                 }
                                             },
@@ -311,7 +313,7 @@ fun AiEngineSettingsScreen(
                                                 modifier = Modifier.size(18.dp),
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Download Gemini Nano")
+                                            Text(stringResource(R.string.ai_eng_nano_download_button))
                                         }
                                     }
                                 }
@@ -356,11 +358,9 @@ fun AiEngineSettingsScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = if (hasKey) {
-                                    "Gemini API key configured in App API"
-                                } else {
-                                    "No Gemini API key set — add one in App API"
-                                },
+                                text = stringResource(
+                                    if (hasKey) R.string.ai_eng_key_configured else R.string.ai_eng_key_not_set,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (hasKey) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -375,7 +375,7 @@ fun AiEngineSettingsScreen(
                             val selectedModelLabel = SettingsManager.SUPPORTED_GEMINI_MODELS
                                 .firstOrNull { it.first == selectedModel }
                                 ?.second
-                                ?.let { "Gemini $it" }
+                                ?.let { stringResource(R.string.ai_eng_gemini_model_name, it) }
                                 ?: selectedModel
 
                             ExposedDropdownMenuBox(
@@ -388,7 +388,7 @@ fun AiEngineSettingsScreen(
                                     onValueChange = {},
                                     readOnly = true,
                                     singleLine = true,
-                                    label = { Text("Gemini Model") },
+                                    label = { Text(stringResource(R.string.ai_eng_model_label)) },
                                     shape = MaterialTheme.shapes.large,
                                     trailingIcon = {
                                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelDropdownExpanded)
@@ -406,7 +406,7 @@ fun AiEngineSettingsScreen(
                                             text = {
                                                 Column {
                                                     Text(
-                                                        text = "Gemini $label",
+                                                        text = stringResource(R.string.ai_eng_gemini_model_name, label),
                                                         style = MaterialTheme.typography.bodyLarge,
                                                     )
                                                     Text(
@@ -457,7 +457,11 @@ fun AiEngineSettingsScreen(
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (hasKey) "Manage in App API" else "Add Key in App API")
+                                    Text(
+                                        stringResource(
+                                            if (hasKey) R.string.ai_eng_manage_in_app_api else R.string.ai_eng_add_key_in_app_api,
+                                        ),
+                                    )
                                 }
                             } else {
                                 Spacer(modifier = Modifier.width(1.dp))
@@ -474,31 +478,38 @@ fun AiEngineSettingsScreen(
                                         when (val result = geminiService.validateApiKey(geminiApiKey, selectedModel)) {
                                             is GeminiResult.Success -> {
                                                 keyStatusSuccess = true
-                                                keyStatusMessage = "Gemini API key verified ($selectedModel)."
+                                                keyStatusMessage = context.getString(R.string.ai_eng_key_verified, selectedModel)
                                             }
                                             is GeminiResult.MissingApiKey -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = "Enter a Gemini API key first."
+                                                keyStatusMessage = context.getString(R.string.ai_eng_key_enter_first)
                                             }
                                             is GeminiResult.InvalidApiKey -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = result.detail ?: "Invalid Gemini API key."
+                                                keyStatusMessage = result.detail ?: context.getString(R.string.ai_eng_key_invalid)
                                             }
                                             is GeminiResult.RateLimitExceeded -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = "Rate limit exceeded. Try again shortly."
+                                                keyStatusMessage = context.getString(R.string.ai_eng_key_rate_limit)
                                             }
                                             is GeminiResult.HttpError -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = "API error (${result.statusCode}): ${result.detail ?: "Check model/key"}"
+                                                keyStatusMessage = context.getString(
+                                                    R.string.ai_eng_key_http_error,
+                                                    result.statusCode,
+                                                    result.detail ?: context.getString(R.string.ai_eng_key_check_model_key),
+                                                )
                                             }
                                             is GeminiResult.NetworkError -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = "Network error: ${result.message ?: "Check internet connection"}"
+                                                keyStatusMessage = context.getString(
+                                                    R.string.ai_eng_key_network_error,
+                                                    result.message ?: context.getString(R.string.ai_eng_key_check_internet),
+                                                )
                                             }
                                             is GeminiResult.ParseError -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = "Unexpected response from Gemini."
+                                                keyStatusMessage = context.getString(R.string.ai_eng_key_parse_error)
                                             }
                                         }
                                         isTestingKey = false
@@ -512,9 +523,9 @@ fun AiEngineSettingsScreen(
                                         strokeWidth = 2.dp,
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Testing…")
+                                    Text(stringResource(R.string.ai_eng_testing))
                                 } else {
-                                    Text("Test Key")
+                                    Text(stringResource(R.string.ai_eng_test_key))
                                 }
                             }
                         }
@@ -544,7 +555,7 @@ fun AiEngineSettingsScreen(
 
             if (onOpenAiAdvisor != null || onOpenEmailScanner != null) {
                 Spacer(modifier = Modifier.height(spacing.section))
-                AppSectionHeader(text = "Powered Features")
+                AppSectionHeader(text = stringResource(R.string.ai_eng_section_powered_features))
 
                 if (onOpenAiAdvisor != null) {
                     AppGroupedCard(
@@ -568,9 +579,9 @@ fun AiEngineSettingsScreen(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("AI Subscription Advisor", style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.ai_eng_feature_advisor_title), style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "Analyze spending, spot overlaps & simulate cancellation savings",
+                                    text = stringResource(R.string.ai_eng_feature_advisor_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -601,9 +612,9 @@ fun AiEngineSettingsScreen(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("AI Email Scanner", style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.ai_eng_feature_scanner_title), style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "Scan Gmail, Outlook, or IMAP inboxes for receipts & renewals",
+                                    text = stringResource(R.string.ai_eng_feature_scanner_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -636,16 +647,14 @@ fun AiEngineSettingsScreen(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Encrypted & Private",
+                            text = stringResource(R.string.ai_eng_privacy_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (isOnDeviceMode) {
-                                "On-Device Gemini Nano runs locally on your phone's NPU/GPU via Android AICore. No prompts or subscription data ever leave your device."
-                            } else {
-                                "Your Gemini API key is stored with AES-256 encryption on this device. Cloud requests go directly from your device to Google's Gemini API using your own key."
-                            },
+                            text = stringResource(
+                                if (isOnDeviceMode) R.string.ai_eng_privacy_on_device else R.string.ai_eng_privacy_cloud,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -658,19 +667,20 @@ fun AiEngineSettingsScreen(
     }
 }
 
+@Composable
 private fun geminiModelSupportNote(modelId: String): String = when (modelId) {
     SettingsManager.DEFAULT_GEMINI_MODEL ->
-        "Recommended default. Supported through your Google AI Studio API key (free or paid tier) — balanced speed and accuracy for email scanning, AI summaries, and advisor insights. Tap \"Test Key\" to confirm access."
+        stringResource(R.string.ai_eng_model_note_default)
     SettingsManager.GEMINI_MODEL_FLASH_LITE ->
-        "Lightweight & fast. Supported through your Google AI Studio API key — ideal for high-volume email scanning and quick summaries with lower quota usage. Tap \"Test Key\" to confirm access."
+        stringResource(R.string.ai_eng_model_note_flash_lite)
     SettingsManager.GEMINI_MODEL_38_FLASH ->
-        "Fast general-purpose model. Supported through your Google AI Studio API key — reliable quality for subscription analysis and Q&A. Tap \"Test Key\" to confirm access."
+        stringResource(R.string.ai_eng_model_note_38_flash)
     SettingsManager.GEMINI_MODEL_31_FLASH_LITE ->
-        "Legacy lightweight model. Supported through your Google AI Studio API key — use if your project specifically relies on the 3.1 Flash-Lite endpoint. Tap \"Test Key\" to confirm access."
+        stringResource(R.string.ai_eng_model_note_31_flash_lite)
     SettingsManager.GEMINI_MODEL_4_NEON ->
-        "Advanced reasoning model. Supported via Google AI Studio API key (may require a billing-enabled tier depending on region) — best for deeper spending insights and advisor Q&A. Tap \"Test Key\" to confirm access."
+        stringResource(R.string.ai_eng_model_note_4_neon)
     SettingsManager.GEMINI_MODEL_4_CARBON ->
-        "Flagship high-capability model. Supported via Google AI Studio API key (may require a paid/billing-enabled tier and uses higher quota) — best for maximum reasoning accuracy. Tap \"Test Key\" to confirm access."
+        stringResource(R.string.ai_eng_model_note_4_carbon)
     else ->
-        "Supported through your Google AI Studio API key. Tap \"Test Key\" below to verify that your key has access to this model."
+        stringResource(R.string.ai_eng_model_note_fallback)
 }

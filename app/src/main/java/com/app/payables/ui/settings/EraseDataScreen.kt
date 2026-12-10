@@ -11,9 +11,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.ImportedIconsStore
 import com.app.payables.theme.*
 import kotlinx.coroutines.launch
@@ -45,7 +47,7 @@ fun EraseDataScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Erase Data",
+                title = stringResource(R.string.erase_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -63,27 +65,27 @@ fun EraseDataScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "Erase Data",
+                text = stringResource(R.string.erase_title),
                 titleTransitionState = titleTransitionState,
             )
 
             Text(
-                text = "Select what to remove. This action cannot be undone.",
+                text = stringResource(R.string.erase_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.section),
             )
 
             Column {
-                SectionHeader("Subscriptions & Bills")
+                SectionHeader(stringResource(R.string.erase_section_subscriptions_bills))
                 EraseOptionCard(
-                    title = "Remove Active Payables",
-                    subtitle = "Delete all payables currently marked as Active.",
+                    title = stringResource(R.string.erase_active_title),
+                    subtitle = stringResource(R.string.erase_active_subtitle),
                     isFirst = true,
                     isLast = false,
                     onClick = {
-                        dialogTitle = "Remove Active Payables"
-                        dialogText = "Are you sure you want to remove all active payables? This action cannot be undone."
+                        dialogTitle = context.getString(R.string.erase_active_title)
+                        dialogText = context.getString(R.string.erase_active_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deleteActivePayables(categoryRepository)
@@ -93,13 +95,13 @@ fun EraseDataScreen(
                     },
                 )
                 EraseOptionCard(
-                    title = "Remove Finished Payables",
-                    subtitle = "Delete all payables marked as Finished/Completed.",
+                    title = stringResource(R.string.erase_finished_title),
+                    subtitle = stringResource(R.string.erase_finished_subtitle),
                     isFirst = false,
                     isLast = false,
                     onClick = {
-                        dialogTitle = "Remove Finished Payables"
-                        dialogText = "Are you sure you want to remove all finished payables? This action cannot be undone."
+                        dialogTitle = context.getString(R.string.erase_finished_title)
+                        dialogText = context.getString(R.string.erase_finished_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deleteFinishedPayables(categoryRepository)
@@ -109,13 +111,13 @@ fun EraseDataScreen(
                     },
                 )
                 EraseOptionCard(
-                    title = "Remove Paused Payables",
-                    subtitle = "Delete all payables currently paused.",
+                    title = stringResource(R.string.erase_paused_title),
+                    subtitle = stringResource(R.string.erase_paused_subtitle),
                     isFirst = false,
                     isLast = true,
                     onClick = {
-                        dialogTitle = "Remove Paused Payables"
-                        dialogText = "Are you sure you want to remove all paused payables? This action cannot be undone."
+                        dialogTitle = context.getString(R.string.erase_paused_title)
+                        dialogText = context.getString(R.string.erase_paused_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deletePausedPayables(categoryRepository)
@@ -127,15 +129,15 @@ fun EraseDataScreen(
 
                 Spacer(modifier = Modifier.height(spacing.section))
 
-                SectionHeader("Resources & Metadata")
+                SectionHeader(stringResource(R.string.erase_section_resources_metadata))
                 EraseOptionCard(
-                    title = "Remove payment methods",
-                    subtitle = "Delete all saved cards, banks, and other payment methods.",
+                    title = stringResource(R.string.erase_payment_methods_title),
+                    subtitle = stringResource(R.string.erase_payment_methods_subtitle),
                     isFirst = true,
                     isLast = false,
                     onClick = {
-                        dialogTitle = "Remove Payment Methods"
-                        dialogText = "Are you sure you want to remove all saved payment methods? This action cannot be undone."
+                        dialogTitle = context.getString(R.string.erase_payment_methods_dialog_title)
+                        dialogText = context.getString(R.string.erase_payment_methods_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.resetAllPaymentMethods()
@@ -146,13 +148,13 @@ fun EraseDataScreen(
                     },
                 )
                 EraseOptionCard(
-                    title = "Remove custom categories",
-                    subtitle = "Delete categories you created manually.",
+                    title = stringResource(R.string.erase_custom_categories_title),
+                    subtitle = stringResource(R.string.erase_custom_categories_subtitle),
                     isFirst = false,
                     isLast = false,
                     onClick = {
-                        dialogTitle = "Remove Custom Categories"
-                        dialogText = "Are you sure you want to remove all custom categories? This action cannot be undone."
+                        dialogTitle = context.getString(R.string.erase_custom_categories_dialog_title)
+                        dialogText = context.getString(R.string.erase_custom_categories_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 categoryRepository?.deleteAllCustomCategories()
@@ -162,13 +164,13 @@ fun EraseDataScreen(
                     },
                 )
                 EraseOptionCard(
-                    title = "Remove custom icons",
-                    subtitle = "Delete any custom icons you've added.",
+                    title = stringResource(R.string.erase_custom_icons_title),
+                    subtitle = stringResource(R.string.erase_custom_icons_subtitle),
                     isFirst = false,
                     isLast = true,
                     onClick = {
-                        dialogTitle = "Remove Custom Icons"
-                        dialogText = "Are you sure you want to remove all custom icons? This action cannot be undone."
+                        dialogTitle = context.getString(R.string.erase_custom_icons_dialog_title)
+                        dialogText = context.getString(R.string.erase_custom_icons_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 ImportedIconsStore.clearAllIcons(context)
@@ -180,15 +182,15 @@ fun EraseDataScreen(
 
                 Spacer(modifier = Modifier.height(spacing.section))
 
-                SectionHeader("Danger Zone")
+                SectionHeader(stringResource(R.string.erase_section_danger_zone))
                 EraseOptionCard(
-                    title = "Remove All Data",
-                    subtitle = "Delete EVERYTHING: payables, methods, categories, icons (irreversible).",
+                    title = stringResource(R.string.erase_all_title),
+                    subtitle = stringResource(R.string.erase_all_subtitle),
                     isFirst = true,
                     isLast = true,
                     onClick = {
-                        dialogTitle = "Remove All Data"
-                        dialogText = "Are you absolutely sure you want to remove ALL data from this app? This action cannot be undone."
+                        dialogTitle = context.getString(R.string.erase_all_title)
+                        dialogText = context.getString(R.string.erase_all_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deleteAllPayables(categoryRepository)
@@ -223,7 +225,7 @@ fun EraseDataScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Confirm")
+                    Text(stringResource(R.string.erase_confirm))
                 }
             },
             dismissButton = {
@@ -231,7 +233,7 @@ fun EraseDataScreen(
                     onClick = { showDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.erase_cancel))
                 }
             },
         )

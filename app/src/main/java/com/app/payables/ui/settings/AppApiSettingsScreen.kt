@@ -2,6 +2,7 @@
 
 package com.app.payables.ui.settings
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -26,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.BuildConfig
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.CurrencyApiService
 import com.app.payables.data.CurrencyFetchResult
 import com.app.payables.data.GeminiResult
@@ -78,7 +81,7 @@ fun AppApiSettingsScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "App API",
+                title = stringResource(R.string.app_api_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = { if (!isValidating) onBack() },
@@ -96,24 +99,24 @@ fun AppApiSettingsScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "App API",
+                text = stringResource(R.string.app_api_title),
                 titleTransitionState = titleTransitionState,
             )
 
             Text(
-                text = "Manage all API keys used across Payables. All keys are stored locally with AES-256 encryption. Leave Brandfetch or FreecurrencyAPI blank to use the built-in default.",
+                text = stringResource(R.string.app_api_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.lg),
             )
 
-            AppSectionHeader(text = "Google Gemini (AI)")
+            AppSectionHeader(text = stringResource(R.string.app_api_section_gemini))
             AppGroupedStaticCard(
                 isFirst = true,
                 isLast = true,
             ) {
                 ApiKeyConfigSection(
-                    description = "Powers Cloud AI for Subscription Advisor, AI Email Scanner, and AI Summaries.",
+                    description = stringResource(R.string.app_api_gemini_desc),
                     key = geminiKey,
                     onKeyChange = {
                         geminiKey = it
@@ -133,7 +136,7 @@ fun AppApiSettingsScreen(
                     ),
                     hasBuiltInDefault = false,
                     enabled = !isValidating,
-                    linkText = "Get a free key at aistudio.google.com",
+                    linkText = stringResource(R.string.app_api_gemini_link),
                     onLinkClick = { uriHandler.openUri("https://aistudio.google.com/apikey") },
                     modifier = Modifier.padding(spacing.card),
                 )
@@ -141,13 +144,13 @@ fun AppApiSettingsScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            AppSectionHeader(text = "Brandfetch (Logos)")
+            AppSectionHeader(text = stringResource(R.string.app_api_section_brandfetch))
             AppGroupedStaticCard(
                 isFirst = true,
                 isLast = true,
             ) {
                 ApiKeyConfigSection(
-                    description = "Used to search and download brand logos for your payables.",
+                    description = stringResource(R.string.app_api_brandfetch_desc),
                     key = brandfetchKey,
                     onKeyChange = {
                         brandfetchKey = it
@@ -167,7 +170,7 @@ fun AppApiSettingsScreen(
                     ),
                     hasBuiltInDefault = hasBuiltInBrandfetch,
                     enabled = !isValidating,
-                    linkText = "Get a free key at developers.brandfetch.com",
+                    linkText = stringResource(R.string.app_api_brandfetch_link),
                     onLinkClick = { uriHandler.openUri("https://developers.brandfetch.com/") },
                     modifier = Modifier.padding(spacing.card),
                 )
@@ -175,13 +178,13 @@ fun AppApiSettingsScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            AppSectionHeader(text = "FreecurrencyAPI (Rates)")
+            AppSectionHeader(text = stringResource(R.string.app_api_section_freecurrency))
             AppGroupedStaticCard(
                 isFirst = true,
                 isLast = true,
             ) {
                 ApiKeyConfigSection(
-                    description = "Used to convert currency values to your main currency.",
+                    description = stringResource(R.string.app_api_freecurrency_desc),
                     key = freecurrencyKey,
                     onKeyChange = {
                         freecurrencyKey = it
@@ -201,7 +204,7 @@ fun AppApiSettingsScreen(
                     ),
                     hasBuiltInDefault = hasBuiltInFreecurrency,
                     enabled = !isValidating,
-                    linkText = "Get a free key at freecurrencyapi.com",
+                    linkText = stringResource(R.string.app_api_freecurrency_link),
                     onLinkClick = { uriHandler.openUri("https://app.freecurrencyapi.com/register") },
                     modifier = Modifier.padding(spacing.card),
                 )
@@ -257,9 +260,9 @@ fun AppApiSettingsScreen(
                             Triple(geminiDeferred?.await(), bfDeferred?.await(), fcDeferred?.await())
                         }
 
-                        val nextGeminiError = geminiOutcome?.let(::mapGeminiValidationError)
-                        val nextBrandfetchError = bfOutcome?.let(::mapBrandfetchValidationError)
-                        val nextFreecurrencyError = fcOutcome?.let(::mapFreecurrencyValidationError)
+                        val nextGeminiError = geminiOutcome?.let { mapGeminiValidationError(context, it) }
+                        val nextBrandfetchError = bfOutcome?.let { mapBrandfetchValidationError(context, it) }
+                        val nextFreecurrencyError = fcOutcome?.let { mapFreecurrencyValidationError(context, it) }
 
                         if (nextGeminiError != null || nextBrandfetchError != null || nextFreecurrencyError != null) {
                             geminiError = nextGeminiError
@@ -281,7 +284,7 @@ fun AppApiSettingsScreen(
                             WidgetUtils.notifyAllWidgetsUpdated(context)
                             Toast.makeText(
                                 context,
-                                "API settings saved & rates updated",
+                                context.getString(R.string.app_api_toast_saved_rates_updated),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } else if (hadSavedFreecurrency) {
@@ -295,11 +298,15 @@ fun AppApiSettingsScreen(
                             }
                             Toast.makeText(
                                 context,
-                                "Reverted to default API settings",
+                                context.getString(R.string.app_api_toast_reverted_default),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } else {
-                            Toast.makeText(context, "API settings saved", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.app_api_toast_saved),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         }
 
                         isValidating = false
@@ -309,9 +316,9 @@ fun AppApiSettingsScreen(
                 if (isValidating) {
                     AppLoadingIndicator(modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Validating...")
+                    Text(stringResource(R.string.app_api_validating))
                 } else {
-                    Text("Save")
+                    Text(stringResource(R.string.app_api_save))
                 }
             }
 
@@ -353,9 +360,13 @@ private fun ApiKeyConfigSection(
         OutlinedTextField(
             value = key,
             onValueChange = onKeyChange,
-            label = { Text("API Key") },
+            label = { Text(stringResource(R.string.app_api_key_label)) },
             placeholder = {
-                Text(if (hasBuiltInDefault) "Using default (paste to override)" else "Paste your key here")
+                Text(
+                    stringResource(
+                        if (hasBuiltInDefault) R.string.app_api_key_placeholder_default else R.string.app_api_key_placeholder_empty,
+                    ),
+                )
             },
             singleLine = true,
             shape = MaterialTheme.shapes.large,
@@ -375,7 +386,7 @@ private fun ApiKeyConfigSection(
                             shapes = IconButtonDefaults.shapes(),
                             enabled = enabled,
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear API key")
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.app_api_clear_key_cd))
                         }
                     }
                     IconButton(
@@ -385,7 +396,9 @@ private fun ApiKeyConfigSection(
                     ) {
                         Icon(
                             imageVector = if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (showKey) "Hide API key" else "Show API key",
+                            contentDescription = stringResource(
+                                if (showKey) R.string.app_api_hide_key_cd else R.string.app_api_show_key_cd,
+                            ),
                         )
                     }
                 }
@@ -403,20 +416,19 @@ private fun ApiKeyConfigSection(
     }
 }
 
+@Composable
 private fun resolveApiKeyStatusText(
     currentKey: String,
     hadSavedCustomKey: Boolean,
     hasBuiltInDefault: Boolean,
 ): String {
     return when {
-        currentKey.isNotBlank() -> "Custom key configured"
-        hadSavedCustomKey -> if (hasBuiltInDefault) {
-            "Cleared — will revert to built-in default on Save"
-        } else {
-            "Cleared — custom key will be removed on Save"
-        }
-        hasBuiltInDefault -> "Using built-in default key"
-        else -> "No key configured — add a key to enable"
+        currentKey.isNotBlank() -> stringResource(R.string.app_api_status_custom)
+        hadSavedCustomKey -> stringResource(
+            if (hasBuiltInDefault) R.string.app_api_status_cleared_default else R.string.app_api_status_cleared_removed,
+        )
+        hasBuiltInDefault -> stringResource(R.string.app_api_status_using_default)
+        else -> stringResource(R.string.app_api_status_not_configured)
     }
 }
 
@@ -432,56 +444,60 @@ private fun resolveApiKeyStatusColor(
     }
 }
 
-private fun mapGeminiValidationError(result: GeminiResult<Unit>): String? {
+private fun mapGeminiValidationError(context: Context, result: GeminiResult<Unit>): String? {
     return when (result) {
         is GeminiResult.Success -> null
         is GeminiResult.MissingApiKey ->
-            "Gemini API key cannot be empty."
+            context.getString(R.string.app_api_error_gemini_empty)
         is GeminiResult.InvalidApiKey ->
-            result.detail ?: "Invalid Gemini API key (rejected by Google AI Studio)."
+            result.detail ?: context.getString(R.string.app_api_error_gemini_invalid)
         is GeminiResult.RateLimitExceeded ->
-            "Rate limit reached for this Gemini API key. Try again shortly."
+            context.getString(R.string.app_api_error_gemini_rate_limit)
         is GeminiResult.HttpError ->
-            "Gemini verification failed (HTTP ${result.statusCode}): ${result.detail ?: "Check key/model"}"
+            context.getString(
+                R.string.app_api_error_gemini_http,
+                result.statusCode,
+                result.detail ?: context.getString(R.string.app_api_error_gemini_check_key_model),
+            )
         is GeminiResult.NetworkError ->
-            "Could not verify Gemini key (network error). Check your internet connection."
+            context.getString(R.string.app_api_error_gemini_network)
         is GeminiResult.ParseError ->
-            "Unexpected response from Gemini API."
+            context.getString(R.string.app_api_error_gemini_parse)
     }
 }
 
-private fun mapBrandfetchValidationError(outcome: BrandSearchOutcome): String? {
+private fun mapBrandfetchValidationError(context: Context, outcome: BrandSearchOutcome): String? {
     return when (outcome) {
         is BrandSearchOutcome.Success,
         is BrandSearchOutcome.NotFound -> null
         is BrandSearchOutcome.InvalidApiKey ->
-            "Invalid Brandfetch API key (rejected by server). Check your key or clear it to use default."
+            context.getString(R.string.app_api_error_brandfetch_invalid)
         is BrandSearchOutcome.RateLimitExceeded ->
-            "Rate limit reached (429) for this Brandfetch key. Try again later or clear to use default."
+            context.getString(R.string.app_api_error_brandfetch_rate_limit)
         is BrandSearchOutcome.NetworkError ->
-            "Could not verify Brandfetch key (network error). Check your internet connection."
+            context.getString(R.string.app_api_error_brandfetch_network)
         is BrandSearchOutcome.HttpError ->
-            "Brandfetch verification failed (HTTP ${outcome.statusCode})."
+            context.getString(R.string.app_api_error_brandfetch_http, outcome.statusCode)
         is BrandSearchOutcome.MissingApiKey ->
-            "Brandfetch API key cannot be empty."
+            context.getString(R.string.app_api_error_brandfetch_empty)
     }
 }
 
-private fun mapFreecurrencyValidationError(result: CurrencyFetchResult): String? {
+private fun mapFreecurrencyValidationError(context: Context, result: CurrencyFetchResult): String? {
     return when (result) {
         is CurrencyFetchResult.Success -> null
         is CurrencyFetchResult.InvalidApiKey ->
-            "Invalid FreecurrencyAPI key (rejected by server). Check your key or clear it to use default."
+            context.getString(R.string.app_api_error_freecurrency_invalid)
         is CurrencyFetchResult.RateLimitExceeded ->
-            "Rate limit reached (429) for this FreecurrencyAPI key. Try again later or clear to use default."
+            context.getString(R.string.app_api_error_freecurrency_rate_limit)
         is CurrencyFetchResult.NetworkError ->
-            "Could not verify FreecurrencyAPI key (network error). Check your internet connection."
+            context.getString(R.string.app_api_error_freecurrency_network)
         is CurrencyFetchResult.HttpError ->
-            "FreecurrencyAPI verification failed (HTTP ${result.statusCode})."
+            context.getString(R.string.app_api_error_freecurrency_http, result.statusCode)
         is CurrencyFetchResult.UnsupportedCurrency ->
-            "Validation failed: currency ${result.currencyCode} is unsupported."
+            context.getString(R.string.app_api_error_freecurrency_unsupported_currency, result.currencyCode)
         is CurrencyFetchResult.MissingApiKey ->
-            "FreecurrencyAPI key cannot be empty."
+            context.getString(R.string.app_api_error_freecurrency_empty)
     }
 }
 

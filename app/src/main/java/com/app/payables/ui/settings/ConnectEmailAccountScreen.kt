@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.EmailAccountConfig
 import com.app.payables.data.EmailAccountStore
 import com.app.payables.data.EmailAuthMode
@@ -158,7 +160,7 @@ fun ConnectEmailAccountScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Connect Email",
+                title = stringResource(R.string.connect_email_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -176,26 +178,26 @@ fun ConnectEmailAccountScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "Connect Email",
+                text = stringResource(R.string.connect_email_title),
                 titleTransitionState = titleTransitionState,
             )
 
             Text(
-                text = "Choose your email provider to sign in and approve read-only access for detecting subscriptions and bills.",
+                text = stringResource(R.string.connect_email_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.lg),
             )
 
             // 1. Provider Selection Section
-            AppSectionHeader(text = "Choose Provider")
+            AppSectionHeader(text = stringResource(R.string.connect_email_section_provider))
             val providers = EmailProvider.entries
             providers.forEachIndexed { index, provider ->
                 val isSelected = selectedProvider == provider
                 val subtitle = when (provider) {
-                    EmailProvider.GMAIL -> "Direct Google Sign-In · Read-only Gmail access"
-                    EmailProvider.OUTLOOK -> "Direct Microsoft Sign-In · Outlook & Hotmail"
-                    EmailProvider.CUSTOM_IMAP -> "Yahoo, iCloud, or any custom IMAP SSL server"
+                    EmailProvider.GMAIL -> stringResource(R.string.connect_email_provider_gmail_subtitle)
+                    EmailProvider.OUTLOOK -> stringResource(R.string.connect_email_provider_outlook_subtitle)
+                    EmailProvider.CUSTOM_IMAP -> stringResource(R.string.connect_email_provider_imap_subtitle)
                 }
 
                 AppGroupedCard(
@@ -253,7 +255,7 @@ fun ConnectEmailAccountScreen(
                             } else {
                                 Icons.Filled.RadioButtonUnchecked
                             },
-                            contentDescription = if (isSelected) "Selected" else null,
+                            contentDescription = if (isSelected) stringResource(R.string.connect_email_selected_cd) else null,
                             tint = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -267,7 +269,11 @@ fun ConnectEmailAccountScreen(
             Spacer(modifier = Modifier.height(spacing.section))
 
             // 2. Provider Setup & Authentication Section
-            AppSectionHeader(text = if (showImapForm) "IMAP Credentials" else "Direct Sign-In")
+            AppSectionHeader(
+                text = stringResource(
+                    if (showImapForm) R.string.connect_email_section_imap else R.string.connect_email_section_direct_signin,
+                ),
+            )
 
             AnimatedContent(
                 targetState = Pair(selectedProvider, showImapForm),
@@ -298,17 +304,14 @@ fun ConnectEmailAccountScreen(
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        text = "Official Google Account Sign-In",
+                                        text = stringResource(R.string.connect_email_google_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
 
                                 Text(
-                                    text = "• Opens Google's official sign-in & consent screen.\n" +
-                                        "• Requests read-only Gmail access (gmail.readonly) — Payables can never send, modify, or delete emails.\n" +
-                                        "• No password is typed or stored in the app.\n" +
-                                        "• You can revoke access anytime from your Google Account security settings.",
+                                    text = stringResource(R.string.connect_email_google_bullets),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -317,7 +320,7 @@ fun ConnectEmailAccountScreen(
                                     onClick = {
                                         if (gmailClient == null) {
                                             statusSuccess = false
-                                            statusMessage = "Google Sign-In is unavailable on this device."
+                                            statusMessage = context.getString(R.string.connect_email_google_unavailable)
                                             return@AppButton
                                         }
                                         isConnecting = true
@@ -336,7 +339,7 @@ fun ConnectEmailAccountScreen(
                                             strokeWidth = 2.dp,
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Opening Google Sign-In…")
+                                        Text(stringResource(R.string.connect_email_opening_google))
                                     } else {
                                         Icon(
                                             imageVector = Icons.Filled.Email,
@@ -344,7 +347,7 @@ fun ConnectEmailAccountScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Continue with Google")
+                                        Text(stringResource(R.string.connect_email_continue_google))
                                     }
                                 }
 
@@ -356,7 +359,7 @@ fun ConnectEmailAccountScreen(
                                     shapes = ButtonDefaults.shapes(),
                                     modifier = Modifier.align(Alignment.End),
                                 ) {
-                                    Text("Use App Password instead")
+                                    Text(stringResource(R.string.connect_email_use_app_password))
                                 }
                             }
                         }
@@ -383,16 +386,14 @@ fun ConnectEmailAccountScreen(
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        text = "Official Microsoft Account Sign-In",
+                                        text = stringResource(R.string.connect_email_microsoft_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
 
                                 Text(
-                                    text = "• Microsoft requires OAuth 2.0 for personal Outlook/Hotmail accounts (App Passwords are no longer supported for IMAP).\n" +
-                                        "• Opens Microsoft's official login page in your browser and requests read-only Mail.Read access.\n" +
-                                        "• Tokens are encrypted locally on your device and refreshed automatically.",
+                                    text = stringResource(R.string.connect_email_microsoft_bullets),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -403,10 +404,10 @@ fun ConnectEmailAccountScreen(
                                         onValueChange = { outlookClientId = it },
                                         modifier = Modifier.fillMaxWidth(),
                                         singleLine = true,
-                                        label = { Text("Microsoft App Client ID") },
-                                        placeholder = { Text("Paste Application (client) ID") },
+                                        label = { Text(stringResource(R.string.connect_email_ms_client_id_label)) },
+                                        placeholder = { Text(stringResource(R.string.connect_email_ms_client_id_placeholder)) },
                                         supportingText = {
-                                            Text("Free Azure App Registration -> Mobile & desktop redirect URI: com.app.payables://oauth/outlook")
+                                            Text(stringResource(R.string.connect_email_ms_client_id_support))
                                         },
                                     )
                                     AppTextButton(
@@ -428,7 +429,7 @@ fun ConnectEmailAccountScreen(
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Open Azure App Registrations")
+                                        Text(stringResource(R.string.connect_email_open_azure))
                                     }
                                 }
 
@@ -442,11 +443,11 @@ fun ConnectEmailAccountScreen(
                                                 .onFailure {
                                                     isConnecting = false
                                                     statusSuccess = false
-                                                    statusMessage = "Could not open browser for Microsoft sign-in."
+                                                    statusMessage = context.getString(R.string.connect_email_ms_browser_error)
                                                 }
                                         } else {
                                             statusSuccess = false
-                                            statusMessage = "Microsoft Sign-In is unavailable."
+                                            statusMessage = context.getString(R.string.connect_email_ms_unavailable)
                                         }
                                     },
                                     enabled = outlookClientId.trim().isNotEmpty() && !isConnecting,
@@ -458,7 +459,7 @@ fun ConnectEmailAccountScreen(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Continue with Microsoft")
+                                    Text(stringResource(R.string.connect_email_continue_microsoft))
                                 }
                             }
                         }
@@ -483,7 +484,7 @@ fun ConnectEmailAccountScreen(
                                         },
                                         shapes = ButtonDefaults.shapes(),
                                     ) {
-                                        Text("Switch back to direct OAuth sign-in")
+                                        Text(stringResource(R.string.connect_email_switch_to_oauth))
                                     }
                                 }
 
@@ -499,7 +500,7 @@ fun ConnectEmailAccountScreen(
                                     )
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
-                                            text = "How to connect ${provider.displayName}",
+                                            text = stringResource(R.string.connect_email_how_to_connect, provider.displayName),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                         )
@@ -519,7 +520,7 @@ fun ConnectEmailAccountScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
-                                    label = { Text("Email Address") },
+                                    label = { Text(stringResource(R.string.connect_email_address_label)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 )
 
@@ -531,7 +532,7 @@ fun ConnectEmailAccountScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
-                                    label = { Text("App Password") },
+                                    label = { Text(stringResource(R.string.connect_email_app_password_label)) },
                                     visualTransformation = if (showPassword) {
                                         VisualTransformation.None
                                     } else {
@@ -544,7 +545,9 @@ fun ConnectEmailAccountScreen(
                                         ) {
                                             Icon(
                                                 imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                                contentDescription = if (showPassword) "Hide password" else "Show password",
+                                                contentDescription = stringResource(
+                                                    if (showPassword) R.string.connect_email_hide_password_cd else R.string.connect_email_show_password_cd,
+                                                ),
                                             )
                                         }
                                     },
@@ -560,7 +563,7 @@ fun ConnectEmailAccountScreen(
                                             onValueChange = { customHost = it },
                                             modifier = Modifier.weight(2f),
                                             singleLine = true,
-                                            label = { Text("IMAP Host") },
+                                            label = { Text(stringResource(R.string.connect_email_imap_host_label)) },
                                             placeholder = { Text("imap.example.com") },
                                         )
                                         OutlinedTextField(
@@ -568,7 +571,7 @@ fun ConnectEmailAccountScreen(
                                             onValueChange = { customPort = it.filter(Char::isDigit).take(5) },
                                             modifier = Modifier.weight(1f),
                                             singleLine = true,
-                                            label = { Text("Port") },
+                                            label = { Text(stringResource(R.string.connect_email_imap_port_label)) },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         )
                                     }
@@ -598,7 +601,7 @@ fun ConnectEmailAccountScreen(
                                                 when (val res = imapClient.testConnection(candidate)) {
                                                     is ImapConnectionResult.Success -> {
                                                         statusSuccess = true
-                                                        statusMessage = "Connection verified (${res.inboxMessageCount} messages in Inbox)."
+                                                        statusMessage = context.getString(R.string.connect_email_connection_verified, res.inboxMessageCount)
                                                     }
                                                     is ImapConnectionResult.AuthenticationFailed -> {
                                                         statusSuccess = false
@@ -621,9 +624,9 @@ fun ConnectEmailAccountScreen(
                                                 strokeWidth = 2.dp,
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Testing…")
+                                            Text(stringResource(R.string.connect_email_testing))
                                         } else {
-                                            Text("Test Connection")
+                                            Text(stringResource(R.string.connect_email_test_connection))
                                         }
                                     }
 
@@ -644,7 +647,7 @@ fun ConnectEmailAccountScreen(
                                         },
                                         enabled = canSaveImap && !isTestingImap,
                                     ) {
-                                        Text("Connect Account")
+                                        Text(stringResource(R.string.connect_email_connect_account))
                                     }
                                 }
                             }

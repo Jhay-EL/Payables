@@ -3,6 +3,7 @@
 package com.app.payables.ui.settings
 
 import android.app.Activity
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,10 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.BackupData
 import com.app.payables.data.BackupRestoreManager
 import com.app.payables.data.ConflictResolution
@@ -95,7 +98,7 @@ fun RestoreScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             retry?.invoke()
         } else {
-            Toast.makeText(context, "Google Drive permission was not granted", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.restore_drive_permission_denied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -122,7 +125,7 @@ fun RestoreScreen(
             }
             is GoogleDriveManager.BackupInfoResult.NeedsConsent -> {
                 lastBackupInfo = null
-                driveStatusError = "Additional Google Drive permission required"
+                driveStatusError = context.getString(R.string.restore_drive_additional_permission)
                 pendingConsentRetry = {
                     coroutineScope.launch { refreshBackupInfo() }
                 }
@@ -150,7 +153,7 @@ fun RestoreScreen(
                     isSignedIn = true
                     signedInEmail = signInResult.account.email
                     refreshBackupInfo()
-                    Toast.makeText(context, "Signed in as ${signInResult.account.email}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.restore_signed_in_as, signInResult.account.email), Toast.LENGTH_SHORT).show()
                 }
                 is GoogleDriveManager.SignInResult.Failure -> {
                     Toast.makeText(context, signInResult.message, Toast.LENGTH_LONG).show()
@@ -161,7 +164,7 @@ fun RestoreScreen(
 
     suspend fun runRestore(backupData: BackupData, sourceLabel: String) {
         if (backupData.isEmpty()) {
-            Toast.makeText(context, "Backup file contains no data", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.restore_backup_empty), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -177,11 +180,11 @@ fun RestoreScreen(
         }.await()
 
         if (summary == null) {
-            Toast.makeText(context, "Restore cancelled", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.restore_cancelled), Toast.LENGTH_SHORT).show()
             return
         }
 
-        val message = formatRestoreSummaryToast(summary, sourceLabel)
+        val message = formatRestoreSummaryToast(context, summary, sourceLabel)
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
@@ -195,7 +198,7 @@ fun RestoreScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Restore",
+                title = stringResource(R.string.restore_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -213,19 +216,19 @@ fun RestoreScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "Restore",
+                text = stringResource(R.string.restore_title),
                 titleTransitionState = titleTransitionState,
             )
 
             Text(
-                text = "Restore your payables data from Google Drive or a local .JSON file.",
+                text = stringResource(R.string.restore_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.section),
             )
 
             // ===== Google Drive Section =====
-            AppSectionHeader(text = "Google Drive")
+            AppSectionHeader(text = stringResource(R.string.restore_section_google_drive))
 
             // Google Account Status Card
             AppGroupedStaticCard(
@@ -254,12 +257,12 @@ fun RestoreScreen(
                             .padding(start = 16.dp),
                     ) {
                         Text(
-                            text = if (isSignedIn) "Google Account" else "Not signed in",
+                            text = if (isSignedIn) stringResource(R.string.restore_google_account) else stringResource(R.string.restore_not_signed_in),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = signedInEmail ?: "Sign in to restore from cloud",
+                            text = signedInEmail ?: stringResource(R.string.restore_sign_in_prompt),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -275,13 +278,13 @@ fun RestoreScreen(
                                     signedInEmail = null
                                     lastBackupInfo = null
                                     driveStatusError = null
-                                    Toast.makeText(context, "Signed out", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.restore_signed_out), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             enabled = !isRestoring,
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text("Sign out")
+                            Text(stringResource(R.string.restore_sign_out))
                         }
                     } else {
                         AppButton(
@@ -291,7 +294,7 @@ fun RestoreScreen(
                             enabled = !isRestoring,
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text("Sign in")
+                            Text(stringResource(R.string.restore_sign_in))
                         }
                     }
                 }
@@ -310,31 +313,31 @@ fun RestoreScreen(
                                         BackupData.fromJsonOrNull(downloadResult.jsonData)
                                     }
                                     if (backupData == null) {
-                                        Toast.makeText(context, "Invalid backup file", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.restore_invalid_backup_file), Toast.LENGTH_SHORT).show()
                                     } else {
-                                        runRestore(backupData, "Google Drive")
+                                        runRestore(backupData, context.getString(R.string.restore_source_google_drive))
                                     }
                                 }
                                 is GoogleDriveManager.DownloadResult.NotFound -> {
                                     lastBackupInfo = null
-                                    Toast.makeText(context, "No backup found on Google Drive", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.restore_no_backup_on_drive), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.DownloadResult.NotSignedIn -> {
                                     isSignedIn = false
                                     signedInEmail = null
                                     lastBackupInfo = null
-                                    Toast.makeText(context, "Please sign in to Google Drive again", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.restore_drive_sign_in_again), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.DownloadResult.NeedsConsent -> {
                                     pendingConsentRetry = { triggerCloudRestore() }
                                     consentLauncher.launch(downloadResult.intent)
                                 }
                                 is GoogleDriveManager.DownloadResult.Failure -> {
-                                    Toast.makeText(context, "Restore failed: ${downloadResult.message}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, context.getString(R.string.restore_failed_with_reason, downloadResult.message), Toast.LENGTH_LONG).show()
                                 }
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, "Restore failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.restore_failed_with_reason, e.message), Toast.LENGTH_SHORT).show()
                         } finally {
                             isRestoring = false
                         }
@@ -344,13 +347,16 @@ fun RestoreScreen(
 
             val platformLocale = LocalLocale.current.platformLocale
             RestoreOptionCard(
-                title = "Restore from Google Drive",
+                title = stringResource(R.string.restore_from_google_drive),
                 subtitle = when {
                     lastBackupInfo != null ->
-                        "Last backup: ${SimpleDateFormat("MMM dd, yyyy HH:mm", platformLocale).format(Date(lastBackupInfo!!.modifiedTime))}"
+                        stringResource(
+                            R.string.restore_last_backup,
+                            SimpleDateFormat("MMM dd, yyyy HH:mm", platformLocale).format(Date(lastBackupInfo!!.modifiedTime)),
+                        )
                     driveStatusError != null -> driveStatusError!!
-                    isSignedIn -> "No backups found"
-                    else -> "Sign in to see available backups"
+                    isSignedIn -> stringResource(R.string.restore_no_backups_found)
+                    else -> stringResource(R.string.restore_sign_in_to_see_backups)
                 },
                 icon = {
                     if (isRestoring) {
@@ -388,12 +394,19 @@ fun RestoreScreen(
                                 }
                             }
                             if (backupData == null) {
-                                Toast.makeText(context, "Invalid or unsupported backup file", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.restore_invalid_or_unsupported), Toast.LENGTH_SHORT).show()
                             } else {
-                                runRestore(backupData, "local backup")
+                                runRestore(backupData, context.getString(R.string.restore_source_local_backup))
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, "Failed to restore backup: ${e.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    R.string.restore_failed_backup_reason,
+                                    e.localizedMessage ?: context.getString(R.string.restore_unknown_error),
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         } finally {
                             isRestoring = false
                         }
@@ -402,8 +415,8 @@ fun RestoreScreen(
             }
 
             RestoreOptionCard(
-                title = "JSON Restore",
-                subtitle = if (isRestoring) "Restoring backup..." else "Select a .json file",
+                title = stringResource(R.string.restore_json_title),
+                subtitle = if (isRestoring) stringResource(R.string.restore_in_progress) else stringResource(R.string.restore_json_subtitle),
                 icon = {
                     if (isRestoring) {
                         AppLoadingIndicator(
@@ -437,15 +450,15 @@ fun RestoreScreen(
                     title = {
                         Text(
                             if (activeConflict.remainingConflicts > 1) {
-                                "Conflict Detected (${activeConflict.remainingConflicts} left)"
+                                stringResource(R.string.restore_conflict_title_remaining, activeConflict.remainingConflicts)
                             } else {
-                                "Conflict Detected"
+                                stringResource(R.string.restore_conflict_title)
                             },
                         )
                     },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("A ${activeConflict.item.label} already exists. Overwrite?")
+                            Text(stringResource(R.string.restore_conflict_message, activeConflict.item.label))
                             if (activeConflict.remainingConflicts > 1) {
                                 Row(
                                     modifier = Modifier
@@ -458,7 +471,7 @@ fun RestoreScreen(
                                         onCheckedChange = { applyToAll = it },
                                     )
                                     Text(
-                                        text = "Apply to all ${activeConflict.remainingConflicts} conflicts",
+                                        text = stringResource(R.string.restore_conflict_apply_all, activeConflict.remainingConflicts),
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.padding(start = 4.dp),
                                     )
@@ -474,7 +487,7 @@ fun RestoreScreen(
                             },
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text("Overwrite")
+                            Text(stringResource(R.string.restore_conflict_overwrite))
                         }
                     },
                     dismissButton = {
@@ -485,7 +498,7 @@ fun RestoreScreen(
                             },
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text("Skip")
+                            Text(stringResource(R.string.restore_conflict_skip))
                         }
                     },
                 )
@@ -496,21 +509,21 @@ fun RestoreScreen(
     }
 }
 
-private fun formatRestoreSummaryToast(summary: RestoreSummary, sourceLabel: String): String {
+private fun formatRestoreSummaryToast(context: Context, summary: RestoreSummary, sourceLabel: String): String {
     val restoredTotal = summary.payablesRestored + summary.categoriesRestored + summary.paymentMethodsRestored
     return when {
         (restoredTotal == 0) && (summary.iconsRestored == 0) && (summary.skippedCount > 0) ->
-            "Nothing restored (${summary.skippedCount} skipped)"
+            context.getString(R.string.restore_summary_nothing_restored, summary.skippedCount)
         summary.skippedCount > 0 ->
-            "Restored from $sourceLabel (${summary.payablesRestored} payables, ${summary.skippedCount} skipped)"
+            context.getString(R.string.restore_summary_with_skipped, sourceLabel, summary.payablesRestored, summary.skippedCount)
         else ->
-            "Restore completed from $sourceLabel (${summary.payablesRestored} payables)"
+            context.getString(R.string.restore_summary_completed, sourceLabel, summary.payablesRestored)
     }
 }
 
 @Composable
 private fun SectionHeader() {
-    AppSectionHeader(text = "Local restore")
+    AppSectionHeader(text = stringResource(R.string.restore_section_local_restore))
 }
 
 @Composable

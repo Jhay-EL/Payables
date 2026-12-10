@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.EmailAccountConfig
 import com.app.payables.data.EmailAccountStore
 import com.app.payables.data.EmailAuthMode
@@ -118,7 +120,7 @@ fun EmailScannerSettingsScreen(
         val targetId = pendingConsentAccountId
         pendingConsentAccountId = null
         if (targetId != null) {
-            accountStatusById = accountStatusById + (targetId to (true to "Permission approved. Tap Test Connection to verify."))
+            accountStatusById = accountStatusById + (targetId to (true to context.getString(R.string.email_scan_permission_approved)))
         }
     }
 
@@ -126,7 +128,7 @@ fun EmailScannerSettingsScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "AI Email Scanner",
+                title = stringResource(R.string.email_scan_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -144,19 +146,19 @@ fun EmailScannerSettingsScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "AI Email Scanner",
+                text = stringResource(R.string.email_scan_title),
                 titleTransitionState = titleTransitionState,
             )
 
             Text(
-                text = "Connect your email accounts to scan receipts and renewals using your configured AI Engine.",
+                text = stringResource(R.string.email_scan_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.lg),
             )
 
             // 1. Active AI Engine Summary Card (links to standalone AI Engine page)
-            AppSectionHeader(text = "AI Engine")
+            AppSectionHeader(text = stringResource(R.string.email_scan_section_ai_engine))
             AppGroupedCard(
                 onClick = onOpenAiEngine,
                 isFirst = true,
@@ -194,9 +196,9 @@ fun EmailScannerSettingsScreen(
                         )
                         Text(
                             text = when {
-                                isAiReady -> "Ready · Tap to switch engine or model"
-                                isOnDeviceMode -> "Gemini Nano not ready · Tap to configure"
-                                else -> "API key not set · Tap to add key or switch to Nano"
+                                isAiReady -> stringResource(R.string.email_scan_engine_ready)
+                                isOnDeviceMode -> stringResource(R.string.email_scan_engine_nano_not_ready)
+                                else -> stringResource(R.string.email_scan_engine_key_not_set)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isAiReady) {
@@ -208,7 +210,7 @@ fun EmailScannerSettingsScreen(
                     }
                     Icon(
                         imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = "Configure AI Engine",
+                        contentDescription = stringResource(R.string.email_scan_configure_ai_engine_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -217,7 +219,7 @@ fun EmailScannerSettingsScreen(
             Spacer(modifier = Modifier.height(spacing.section))
 
             // 2. Connected Email Accounts Section
-            AppSectionHeader(text = "Email Accounts")
+            AppSectionHeader(text = stringResource(R.string.email_scan_section_accounts))
             if (accounts.isEmpty()) {
                 AppGroupedCard(
                     onClick = onOpenConnectAccount,
@@ -241,11 +243,11 @@ fun EmailScannerSettingsScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Add Email Account",
+                                text = stringResource(R.string.email_scan_add_account),
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = "Gmail, Outlook, or Custom IMAP",
+                                text = stringResource(R.string.email_scan_add_account_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -316,15 +318,15 @@ fun EmailScannerSettingsScreen(
                                             val entry: Pair<Boolean, String> = when (account.authMode) {
                                                 EmailAuthMode.GOOGLE_OAUTH -> {
                                                     if (gmailClient == null) {
-                                                        false to "Gmail client unavailable."
+                                                        false to context.getString(R.string.email_scan_gmail_unavailable)
                                                     } else {
                                                         when (val res = gmailClient.testConnection(account.email)) {
                                                             is GmailTestResult.Success ->
-                                                                true to "Connected via Google (${res.totalMessages} messages)"
+                                                                true to context.getString(R.string.email_scan_connected_google, res.totalMessages)
                                                             is GmailTestResult.NeedsConsent -> {
                                                                 pendingConsentAccountId = account.id
                                                                 gmailConsentLauncher.launch(res.intent)
-                                                                false to "Please approve Gmail read-only permission…"
+                                                                false to context.getString(R.string.email_scan_approve_gmail_permission)
                                                             }
                                                             is GmailTestResult.Failure ->
                                                                 false to res.message
@@ -333,11 +335,11 @@ fun EmailScannerSettingsScreen(
                                                 }
                                                 EmailAuthMode.MICROSOFT_OAUTH -> {
                                                     if (outlookClient == null) {
-                                                        false to "Outlook client unavailable."
+                                                        false to context.getString(R.string.email_scan_outlook_unavailable)
                                                     } else {
                                                         when (val res = outlookClient.testConnection(account, settingsManager)) {
                                                             is ImapConnectionResult.Success ->
-                                                                true to "Connected via Microsoft (${res.inboxMessageCount} messages in Inbox)"
+                                                                true to context.getString(R.string.email_scan_connected_microsoft, res.inboxMessageCount)
                                                             is ImapConnectionResult.AuthenticationFailed ->
                                                                 false to res.message
                                                             is ImapConnectionResult.ConnectionError ->
@@ -347,11 +349,11 @@ fun EmailScannerSettingsScreen(
                                                 }
                                                 EmailAuthMode.IMAP_PASSWORD -> {
                                                     if (imapClient == null) {
-                                                        false to "IMAP client unavailable."
+                                                        false to context.getString(R.string.email_scan_imap_unavailable)
                                                     } else {
                                                         when (val res = imapClient.testConnection(account)) {
                                                             is ImapConnectionResult.Success ->
-                                                                true to "Connected (${res.inboxMessageCount} messages in Inbox)"
+                                                                true to context.getString(R.string.email_scan_connected_imap, res.inboxMessageCount)
                                                             is ImapConnectionResult.AuthenticationFailed ->
                                                                 false to res.message
                                                             is ImapConnectionResult.ConnectionError ->
@@ -373,9 +375,9 @@ fun EmailScannerSettingsScreen(
                                             strokeWidth = 2.dp,
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Testing…")
+                                        Text(stringResource(R.string.email_scan_testing))
                                     } else {
-                                        Text("Test Connection")
+                                        Text(stringResource(R.string.email_scan_test_connection))
                                     }
                                 }
 
@@ -385,7 +387,7 @@ fun EmailScannerSettingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Delete,
-                                        contentDescription = "Remove ${account.email}",
+                                        contentDescription = stringResource(R.string.email_scan_remove_account_cd, account.email),
                                         tint = MaterialTheme.colorScheme.error,
                                     )
                                 }
@@ -425,7 +427,7 @@ fun EmailScannerSettingsScreen(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Add another email account",
+                            text = stringResource(R.string.email_scan_add_another_account),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -436,7 +438,7 @@ fun EmailScannerSettingsScreen(
             Spacer(modifier = Modifier.height(spacing.section))
 
             // 3. Scan Window Section
-            AppSectionHeader(text = "Scan Range")
+            AppSectionHeader(text = stringResource(R.string.email_scan_section_scan_range))
             AppGroupedCard(
                 onClick = {},
                 enabled = false,
@@ -450,7 +452,7 @@ fun EmailScannerSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
                     Text(
-                        text = "How far back to search for receipts & renewals",
+                        text = stringResource(R.string.email_scan_range_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -458,14 +460,18 @@ fun EmailScannerSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                     ) {
-                        listOf(3 to "3 Months", 6 to "6 Months", 12 to "12 Months").forEach { (months, label) ->
+                        listOf(
+                            3 to R.string.email_scan_range_3_months,
+                            6 to R.string.email_scan_range_6_months,
+                            12 to R.string.email_scan_range_12_months,
+                        ).forEach { (months, labelRes) ->
                             FilterChip(
                                 selected = scanWindowMonths == months,
                                 onClick = {
                                     scanWindowMonths = months
                                     settingsManager.setEmailScanWindowMonths(months)
                                 },
-                                label = { Text(label) },
+                                label = { Text(stringResource(labelRes)) },
                             )
                         }
                     }
@@ -496,16 +502,14 @@ fun EmailScannerSettingsScreen(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Private & On-Device",
+                            text = stringResource(R.string.email_scan_privacy_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (isOnDeviceMode) {
-                                "Your email credentials are encrypted locally on this device. With On-Device Gemini Nano enabled, matched billing snippets are analyzed 100% locally via Android AICore. Nothing is added without your approval."
-                            } else {
-                                "Your email credentials and API key are encrypted locally on this device. Only matched billing snippets (with card numbers, IBANs, and OTP codes redacted) are sent to Gemini using your own key. Nothing is added without your approval."
-                            },
+                            text = stringResource(
+                                if (isOnDeviceMode) R.string.email_scan_privacy_on_device else R.string.email_scan_privacy_cloud,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -527,7 +531,7 @@ fun EmailScannerSettingsScreen(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Scan Emails for Subscriptions")
+                Text(stringResource(R.string.email_scan_start_button))
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
@@ -538,10 +542,9 @@ fun EmailScannerSettingsScreen(
 
             if (!isAiReady || !hasEnabledAccount) {
                 Text(
-                    text = when {
-                        !isAiReady -> "Configure your AI Engine above to enable scanning."
-                        else -> "Add and enable at least one email account to start scanning."
-                    },
+                    text = stringResource(
+                        if (!isAiReady) R.string.email_scan_hint_configure_ai else R.string.email_scan_hint_add_account,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = spacing.xs),
@@ -555,8 +558,8 @@ fun EmailScannerSettingsScreen(
     accountPendingDelete?.let { target ->
         AppAlertDialog(
             onDismissRequest = { accountPendingDelete = null },
-            title = { Text("Remove Email Account") },
-            text = { Text("Remove ${target.email} from AI Email Scanner? Your imported payables will not be deleted.") },
+            title = { Text(stringResource(R.string.email_scan_remove_dialog_title)) },
+            text = { Text(stringResource(R.string.email_scan_remove_dialog_message, target.email)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -568,7 +571,7 @@ fun EmailScannerSettingsScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Remove")
+                    Text(stringResource(R.string.email_scan_remove_confirm))
                 }
             },
             dismissButton = {
@@ -576,7 +579,7 @@ fun EmailScannerSettingsScreen(
                     onClick = { accountPendingDelete = null },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.email_scan_cancel))
                 }
             },
         )

@@ -49,11 +49,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.app.payables.R
 import com.app.payables.theme.*
 import com.app.payables.util.AppIconManager
 import com.app.payables.util.AppIconOption
@@ -97,7 +99,7 @@ fun AppearanceScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Appearance",
+                title = stringResource(R.string.appear_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -115,19 +117,19 @@ fun AppearanceScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "Appearance",
+                text = stringResource(R.string.appear_title),
                 titleTransitionState = titleTransitionState,
             )
 
             // Description
             Text(
-                text = "Choose how the app looks, including theme mode, background gradient, color palette, and frosted glass surfaces.",
+                text = stringResource(R.string.appear_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.section),
             )
 
-            SectionHeader(text = "Theme")
+            SectionHeader(text = stringResource(R.string.appear_section_theme))
 
             val useDarkTheme = when (selectedTheme) {
                 AppThemeChoice.Light -> false
@@ -137,8 +139,8 @@ fun AppearanceScreen(
             val iconBackgroundColor = optionBadgeBackgroundColor(MaterialTheme.colorScheme, useDarkTheme)
 
             ThemeOptionCard(
-                title = "Light Mode",
-                subtitle = "Use a light appearance",
+                title = stringResource(R.string.appear_theme_light_title),
+                subtitle = stringResource(R.string.appear_theme_light_subtitle),
                 icon = { Icon(Icons.Filled.LightMode, null, tint = MaterialTheme.colorScheme.primary) },
                 selected = selectedTheme == AppThemeChoice.Light,
                 onSelect = { onSelectTheme(AppThemeChoice.Light) },
@@ -147,8 +149,8 @@ fun AppearanceScreen(
                 isLast = false,
             )
             ThemeOptionCard(
-                title = "Dark Mode",
-                subtitle = "Use a dark appearance",
+                title = stringResource(R.string.appear_theme_dark_title),
+                subtitle = stringResource(R.string.appear_theme_dark_subtitle),
                 icon = { Icon(Icons.Filled.Brightness3, null, tint = MaterialTheme.colorScheme.tertiary) },
                 selected = selectedTheme == AppThemeChoice.Dark,
                 onSelect = { onSelectTheme(AppThemeChoice.Dark) },
@@ -157,8 +159,8 @@ fun AppearanceScreen(
                 isLast = false,
             )
             ThemeOptionCard(
-                title = "System",
-                subtitle = "Match your device setting",
+                title = stringResource(R.string.appear_theme_system_title),
+                subtitle = stringResource(R.string.appear_theme_system_subtitle),
                 icon = { Icon(Icons.Filled.SettingsBrightness, null, tint = MaterialTheme.colorScheme.secondary) },
                 selected = selectedTheme == AppThemeChoice.System,
                 onSelect = { onSelectTheme(AppThemeChoice.System) },
@@ -169,7 +171,7 @@ fun AppearanceScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            SectionHeader(text = "Background")
+            SectionHeader(text = stringResource(R.string.appear_section_background))
 
             GradientBackgroundCard(
                 checked = useGradientBackground,
@@ -182,7 +184,7 @@ fun AppearanceScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            SectionHeader(text = "Color Palette")
+            SectionHeader(text = stringResource(R.string.appear_section_color_palette))
 
             val effectivePaletteMode = if (
                 (colorPaletteMode == AppColorPaletteMode.System) && !dynamicColorSupported
@@ -206,7 +208,7 @@ fun AppearanceScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            SectionHeader(text = "Frosted Glass Design")
+            SectionHeader(text = stringResource(R.string.appear_section_frosted_glass))
 
             FrostedGlassDesignSection(
                 config = frostedGlassConfig,
@@ -219,7 +221,7 @@ fun AppearanceScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            SectionHeader(text = "App Icon")
+            SectionHeader(text = stringResource(R.string.appear_section_app_icon))
 
             val context = LocalContext.current
             var selectedAppIcon by remember {
@@ -237,13 +239,13 @@ fun AppearanceScreen(
                         selectedAppIcon = option
                         Toast.makeText(
                             context,
-                            "App icon updated to ${option.displayName}",
+                            context.getString(R.string.appear_app_icon_updated, option.displayName),
                             Toast.LENGTH_SHORT,
                         ).show()
                     } else {
                         Toast.makeText(
                             context,
-                            "Could not change app icon on this device",
+                            context.getString(R.string.appear_app_icon_failed),
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -292,12 +294,12 @@ private fun AppIconPickerCard(
                         .padding(start = 16.dp),
                 ) {
                     Text(
-                        text = "Launcher Icon",
+                        text = stringResource(R.string.appear_launcher_icon_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = colorScheme.onSurface,
                     )
                     Text(
-                        text = "Active: ${selectedIcon.displayName}",
+                        text = stringResource(R.string.appear_active_format, selectedIcon.displayName),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colorScheme.primary,
                         modifier = Modifier.padding(top = 2.dp),
@@ -327,7 +329,7 @@ private fun AppIconPickerCard(
                                 ) {
                                     Image(
                                         painter = painterResource(id = option.previewRes),
-                                        contentDescription = "${option.displayName} app icon",
+                                        contentDescription = stringResource(R.string.appear_app_icon_cd, option.displayName),
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -353,7 +355,7 @@ private fun AppIconPickerCard(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Check,
-                                                contentDescription = "Selected",
+                                                contentDescription = stringResource(R.string.appear_selected_cd),
                                                 tint = colorScheme.onPrimary,
                                                 modifier = Modifier.size(12.dp),
                                             )
@@ -380,7 +382,7 @@ private fun AppIconPickerCard(
             }
 
             Text(
-                text = "Your home screen launcher may take a few seconds to refresh the new icon.",
+                text = stringResource(R.string.appear_launcher_refresh_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = colorScheme.onSurfaceVariant,
             )
@@ -419,21 +421,24 @@ private fun ColorPaletteCard(
     }
     val activeLabel = when (mode) {
         AppColorPaletteMode.System -> if (supported) {
-            "Active: Android Material You"
+            stringResource(R.string.appear_palette_active_material_you)
         } else {
-            "Active: Payables Default"
+            stringResource(R.string.appear_palette_active_default)
         }
-        AppColorPaletteMode.Default -> "Active: Payables Default"
-        AppColorPaletteMode.Custom -> "Active: ${matchingPreset?.displayName ?: customHexLabel}"
+        AppColorPaletteMode.Default -> stringResource(R.string.appear_palette_active_default)
+        AppColorPaletteMode.Custom -> stringResource(
+            R.string.appear_active_format,
+            matchingPreset?.displayName ?: customHexLabel,
+        )
     }
     val subtitle = when (mode) {
         AppColorPaletteMode.System -> if (supported) {
-            "Match the Material color palette configured in Android settings"
+            stringResource(R.string.appear_palette_subtitle_system)
         } else {
-            "System dynamic palette requires Android 12 or higher"
+            stringResource(R.string.appear_palette_subtitle_system_unsupported)
         }
-        AppColorPaletteMode.Default -> "Use Payables' signature Cobalt & Emerald color scheme"
-        AppColorPaletteMode.Custom -> "Personalize the app's Material 3 light & dark palette from any seed color"
+        AppColorPaletteMode.Default -> stringResource(R.string.appear_palette_subtitle_default)
+        AppColorPaletteMode.Custom -> stringResource(R.string.appear_palette_subtitle_custom)
     }
 
     AppGroupedStaticCard(
@@ -463,7 +468,7 @@ private fun ColorPaletteCard(
                         .padding(start = 16.dp, end = 12.dp),
                 ) {
                     Text(
-                        text = "App Color Palette",
+                        text = stringResource(R.string.appear_palette_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = colorScheme.onSurface,
                     )
@@ -531,7 +536,7 @@ private fun ColorPaletteCard(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "Seed Color",
+                        text = stringResource(R.string.appear_seed_color_title),
                         style = MaterialTheme.typography.labelLarge,
                         color = colorScheme.onSurfaceVariant,
                     )
@@ -584,19 +589,19 @@ private fun ColorPaletteCard(
                                 .padding(horizontal = 12.dp),
                         ) {
                             Text(
-                                text = "Custom Color Picker",
+                                text = stringResource(R.string.appear_custom_color_picker_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colorScheme.onSurface,
                             )
                             Text(
-                                text = "Choose any color ($customHexLabel)",
+                                text = stringResource(R.string.appear_custom_color_picker_subtitle, customHexLabel),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                             )
                         }
                         Icon(
                             imageVector = Icons.Filled.Colorize,
-                            contentDescription = "Open custom color picker",
+                            contentDescription = stringResource(R.string.appear_custom_color_picker_cd),
                             tint = colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
@@ -682,9 +687,13 @@ private fun GradientBackgroundCard(
     }
 
     AppearanceToggleCard(
-        title = "Gradient Background",
-        subtitle = "Show an atmospheric radial gradient behind screens",
-        activeLabel = if (checked) "Active: ${selectedPreset.activeLabel}" else "Active: Solid Surface",
+        title = stringResource(R.string.appear_gradient_title),
+        subtitle = stringResource(R.string.appear_gradient_subtitle),
+        activeLabel = if (checked) {
+            stringResource(R.string.appear_active_format, selectedPreset.activeLabel)
+        } else {
+            stringResource(R.string.appear_gradient_active_solid)
+        },
         icon = {
             Icon(
                 imageVector = Icons.Filled.Gradient,
@@ -766,15 +775,15 @@ private fun FrostedGlassDesignSection(
     }
 
     val activeLabel = when {
-        !config.enabled -> "Active: Solid Material 3"
-        config.enabledRoleCount == 5 -> "Active: All Surfaces"
-        else -> "Active: ${config.enabledRoleCount} of 5 Surfaces"
+        !config.enabled -> stringResource(R.string.appear_frosted_active_solid)
+        config.enabledRoleCount == 5 -> stringResource(R.string.appear_frosted_active_all)
+        else -> stringResource(R.string.appear_frosted_active_partial, config.enabledRoleCount, 5)
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         AppearanceToggleCard(
-            title = "Frosted Glass Design",
-            subtitle = "Apply translucent acrylic glass across cards, card icons, buttons, menus, and sheets",
+            title = stringResource(R.string.appear_section_frosted_glass),
+            subtitle = stringResource(R.string.appear_frosted_subtitle),
             activeLabel = activeLabel,
             icon = {
                 Icon(
@@ -843,40 +852,40 @@ private fun FrostedGlassDesignSection(
         ) {
             val roleItems = listOf(
                 FrostedGlassRoleToggle(
-                    title = "Cards",
-                    subtitle = "Grouped cards, lists, and search bar",
+                    title = stringResource(R.string.appear_frosted_role_cards_title),
+                    subtitle = stringResource(R.string.appear_frosted_role_cards_subtitle),
                     icon = Icons.Filled.ViewAgenda,
                     iconTint = colorScheme.primary,
                     checked = config.cards,
                     testTag = "frosted_glass_cards_switch",
                 ) { onUpdateConfig(config.copy(cards = it)) },
                 FrostedGlassRoleToggle(
-                    title = "Card Icons",
-                    subtitle = "Leading icon badges inside cards and settings",
+                    title = stringResource(R.string.appear_frosted_role_card_icons_title),
+                    subtitle = stringResource(R.string.appear_frosted_role_card_icons_subtitle),
                     icon = Icons.Filled.Category,
                     iconTint = colorScheme.tertiary,
                     checked = config.cardIcons,
                     testTag = "frosted_glass_card_icons_switch",
                 ) { onUpdateConfig(config.copy(cardIcons = it)) },
                 FrostedGlassRoleToggle(
-                    title = "Buttons",
-                    subtitle = "Action pills, toggles, and icon buttons",
+                    title = stringResource(R.string.appear_frosted_role_buttons_title),
+                    subtitle = stringResource(R.string.appear_frosted_role_buttons_subtitle),
                     icon = Icons.Filled.SmartButton,
                     iconTint = colorScheme.secondary,
                     checked = config.buttons,
                     testTag = "frosted_glass_buttons_switch",
                 ) { onUpdateConfig(config.copy(buttons = it)) },
                 FrostedGlassRoleToggle(
-                    title = "Menus",
-                    subtitle = "Overflow and dropdown option menus",
+                    title = stringResource(R.string.appear_frosted_role_menus_title),
+                    subtitle = stringResource(R.string.appear_frosted_role_menus_subtitle),
                     icon = Icons.Filled.MoreVert,
                     iconTint = colorScheme.tertiary,
                     checked = config.menus,
                     testTag = "frosted_glass_menus_switch",
                 ) { onUpdateConfig(config.copy(menus = it)) },
                 FrostedGlassRoleToggle(
-                    title = "Sheets & Dialogs",
-                    subtitle = "Bottom sheets, alerts, and pickers",
+                    title = stringResource(R.string.appear_frosted_role_sheets_title),
+                    subtitle = stringResource(R.string.appear_frosted_role_sheets_subtitle),
                     icon = Icons.Filled.Layers,
                     iconTint = colorScheme.primary,
                     checked = config.sheetsAndDialogs,

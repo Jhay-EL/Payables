@@ -32,11 +32,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.Currency
 import com.app.payables.data.CurrencyList
 import com.app.payables.theme.*
@@ -80,7 +82,7 @@ fun CurrencyScreen(
         scrollBehavior = scrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Currency",
+                title = stringResource(R.string.curr_title),
                 titleTransitionState = titleTransitionState,
                 forceTitleVisible = isSearchActive,
                 scrollBehavior = scrollBehavior,
@@ -100,7 +102,11 @@ fun CurrencyScreen(
                     ) {
                         Icon(
                             imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = if (isSearchActive) "Close search" else "Search currency",
+                            contentDescription = if (isSearchActive) {
+                                stringResource(R.string.curr_close_search_cd)
+                            } else {
+                                stringResource(R.string.curr_search_cd)
+                            },
                         )
                     }
                 },
@@ -143,18 +149,18 @@ fun CurrencyScreen(
                     item(key = "currency_header") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             AppHeroTitle(
-                                text = "Currency",
+                                text = stringResource(R.string.curr_title),
                                 titleTransitionState = titleTransitionState,
                             )
 
                             Text(
-                                text = "Choose the default currency used for totals and conversions.",
+                                text = stringResource(R.string.curr_description),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = spacing.section),
                             )
 
-                            AppSectionHeader(text = "All currencies")
+                            AppSectionHeader(text = stringResource(R.string.curr_section_all))
                         }
                     }
                 }
@@ -175,12 +181,12 @@ fun CurrencyScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
                             Text(
-                                text = "No currencies found",
+                                text = stringResource(R.string.curr_empty_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = "Try searching by code, name, or symbol",
+                                text = stringResource(R.string.curr_empty_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                             )
@@ -271,7 +277,7 @@ private fun CurrencySearchBar(
         ) {
             Icon(
                 Icons.Default.Search,
-                contentDescription = "Search",
+                contentDescription = stringResource(R.string.curr_search_icon_cd),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             BasicTextField(
@@ -297,7 +303,7 @@ private fun CurrencySearchBar(
                     ) {
                         if (query.isEmpty()) {
                             Text(
-                                text = "Search currency…",
+                                text = stringResource(R.string.curr_search_placeholder),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -315,7 +321,7 @@ private fun CurrencySearchBar(
                 ) {
                     Icon(
                         Icons.Default.Clear,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.curr_clear_search_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -329,7 +335,7 @@ private fun CurrencySearchBar(
                 ) {
                     Icon(
                         Icons.Default.Close,
-                        contentDescription = "Close search",
+                        contentDescription = stringResource(R.string.curr_close_search_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -380,7 +386,7 @@ private fun CurrencyRow(
             {
                 Icon(
                     imageVector = Icons.Default.Check,
-                    contentDescription = "Selected currency",
+                    contentDescription = stringResource(R.string.curr_selected_cd),
                 )
             }
         } else {

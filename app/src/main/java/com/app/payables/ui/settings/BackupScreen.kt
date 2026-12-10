@@ -30,8 +30,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.BackupRestoreManager
 import com.app.payables.theme.*
 import com.app.payables.util.GoogleDriveManager
@@ -82,7 +84,7 @@ fun BackupScreen(
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             retry?.invoke()
         } else {
-            Toast.makeText(context, "Google Drive permission was not granted", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.backup_drive_permission_denied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -95,7 +97,7 @@ fun BackupScreen(
                 is GoogleDriveManager.SignInResult.Success -> {
                     isSignedIn = true
                     signedInEmail = signInResult.account.email
-                    Toast.makeText(context, "Signed in as ${signInResult.account.email}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.backup_signed_in_as, signInResult.account.email), Toast.LENGTH_SHORT).show()
                 }
                 is GoogleDriveManager.SignInResult.Failure -> {
                     Toast.makeText(context, signInResult.message, Toast.LENGTH_LONG).show()
@@ -114,7 +116,7 @@ fun BackupScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Backup",
+                title = stringResource(R.string.backup_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -132,20 +134,20 @@ fun BackupScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "Backup",
+                text = stringResource(R.string.backup_title),
                 titleTransitionState = titleTransitionState,
             )
 
             // Description
             Text(
-                text = "Export your payables data. Choose Excel, JSON, PDF, or sync to Google Drive.",
+                text = stringResource(R.string.backup_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.section),
             )
 
             // ===== Google Drive Section =====
-            AppSectionHeader(text = "Google Drive")
+            AppSectionHeader(text = stringResource(R.string.backup_section_google_drive))
 
             // Google Account Status Card
             AppGroupedStaticCard(
@@ -174,12 +176,12 @@ fun BackupScreen(
                             .padding(start = 16.dp),
                     ) {
                         Text(
-                            text = if (isSignedIn) "Google Account" else "Not signed in",
+                            text = if (isSignedIn) stringResource(R.string.backup_google_account) else stringResource(R.string.backup_not_signed_in),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = signedInEmail ?: "Sign in to enable cloud backup",
+                            text = signedInEmail ?: stringResource(R.string.backup_sign_in_prompt),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -193,12 +195,12 @@ fun BackupScreen(
                                     googleDriveManager.signOut()
                                     isSignedIn = false
                                     signedInEmail = null
-                                    Toast.makeText(context, "Signed out", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.backup_signed_out), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text("Sign out")
+                            Text(stringResource(R.string.backup_sign_out))
                         }
                     } else {
                         AppButton(
@@ -207,7 +209,7 @@ fun BackupScreen(
                             },
                             shapes = ButtonDefaults.shapes(),
                         ) {
-                            Text("Sign in")
+                            Text(stringResource(R.string.backup_sign_in))
                         }
                     }
                 }
@@ -232,7 +234,7 @@ fun BackupScreen(
                                     val now = System.currentTimeMillis()
                                     settingsManager.setLastCloudBackup(now)
                                     lastBackupTime = now
-                                    Toast.makeText(context, "Backup saved to Google Drive", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.backup_drive_saved), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.UploadResult.NeedsConsent -> {
                                     pendingCloudRetry = { triggerCloudBackup() }
@@ -241,14 +243,14 @@ fun BackupScreen(
                                 is GoogleDriveManager.UploadResult.NotSignedIn -> {
                                     isSignedIn = false
                                     signedInEmail = null
-                                    Toast.makeText(context, "Please sign in to Google Drive again", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.backup_drive_sign_in_again), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.UploadResult.Failure -> {
-                                    Toast.makeText(context, "Backup failed: ${uploadResult.message}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, context.getString(R.string.backup_failed_with_reason, uploadResult.message), Toast.LENGTH_LONG).show()
                                 }
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, "Backup failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.backup_failed_with_reason, e.message), Toast.LENGTH_SHORT).show()
                         } finally {
                             isBackingUp = false
                         }
@@ -259,11 +261,14 @@ fun BackupScreen(
 
             val platformLocale = LocalLocale.current.platformLocale
             ExportOptionCard(
-                title = "Backup to Google Drive",
+                title = stringResource(R.string.backup_to_google_drive),
                 subtitle = if (lastBackupTime > 0) {
-                    "Last backup: ${SimpleDateFormat("MMM dd, yyyy HH:mm", platformLocale).format(Date(lastBackupTime))}"
+                    stringResource(
+                        R.string.backup_last_backup,
+                        SimpleDateFormat("MMM dd, yyyy HH:mm", platformLocale).format(Date(lastBackupTime)),
+                    )
                 } else {
-                    "No backups yet"
+                    stringResource(R.string.backup_no_backups_yet)
                 },
                 icon = {
                     if (isBackingUp) {
@@ -295,16 +300,16 @@ fun BackupScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
-                            text = "Backup frequency",
+                            text = stringResource(R.string.backup_frequency_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = if (isSignedIn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         )
                         Text(
                             text = when (backupFrequency) {
-                                SettingsManager.BACKUP_FREQUENCY_ON_CHANGE -> "Automatically backup when data changes"
-                                SettingsManager.BACKUP_FREQUENCY_DAILY -> "Automatically backup once a day"
-                                SettingsManager.BACKUP_FREQUENCY_WEEKLY -> "Automatically backup once a week"
-                                else -> "Automatic cloud backups are disabled"
+                                SettingsManager.BACKUP_FREQUENCY_ON_CHANGE -> stringResource(R.string.backup_frequency_desc_on_change)
+                                SettingsManager.BACKUP_FREQUENCY_DAILY -> stringResource(R.string.backup_frequency_desc_daily)
+                                SettingsManager.BACKUP_FREQUENCY_WEEKLY -> stringResource(R.string.backup_frequency_desc_weekly)
+                                else -> stringResource(R.string.backup_frequency_desc_never)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (isSignedIn) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
@@ -320,11 +325,11 @@ fun BackupScreen(
                         ) {
                             Text(
                                 text = when (backupFrequency) {
-                                    SettingsManager.BACKUP_FREQUENCY_NEVER -> "Never"
-                                    SettingsManager.BACKUP_FREQUENCY_ON_CHANGE -> "On change"
-                                    SettingsManager.BACKUP_FREQUENCY_DAILY -> "Daily"
-                                    SettingsManager.BACKUP_FREQUENCY_WEEKLY -> "Weekly"
-                                    else -> "Never"
+                                    SettingsManager.BACKUP_FREQUENCY_NEVER -> stringResource(R.string.backup_frequency_never)
+                                    SettingsManager.BACKUP_FREQUENCY_ON_CHANGE -> stringResource(R.string.backup_frequency_on_change_short)
+                                    SettingsManager.BACKUP_FREQUENCY_DAILY -> stringResource(R.string.backup_frequency_daily)
+                                    SettingsManager.BACKUP_FREQUENCY_WEEKLY -> stringResource(R.string.backup_frequency_weekly)
+                                    else -> stringResource(R.string.backup_frequency_never)
                                 },
                             )
                         }
@@ -335,7 +340,7 @@ fun BackupScreen(
                             shape = MaterialTheme.shapes.large,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Never") },
+                                text = { Text(stringResource(R.string.backup_frequency_never)) },
                                 onClick = {
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_NEVER
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_NEVER)
@@ -343,7 +348,7 @@ fun BackupScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("On every change") },
+                                text = { Text(stringResource(R.string.backup_frequency_on_every_change)) },
                                 onClick = {
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_ON_CHANGE
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_ON_CHANGE)
@@ -351,7 +356,7 @@ fun BackupScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Daily") },
+                                text = { Text(stringResource(R.string.backup_frequency_daily)) },
                                 onClick = {
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_DAILY
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_DAILY)
@@ -359,7 +364,7 @@ fun BackupScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Weekly") },
+                                text = { Text(stringResource(R.string.backup_frequency_weekly)) },
                                 onClick = {
                                     backupFrequency = SettingsManager.BACKUP_FREQUENCY_WEEKLY
                                     settingsManager.setCloudBackupFrequency(SettingsManager.BACKUP_FREQUENCY_WEEKLY)
@@ -385,7 +390,7 @@ fun BackupScreen(
                 if (granted) {
                     action?.invoke()
                 } else {
-                    Toast.makeText(context, "Storage permission is required to save to Downloads", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.backup_storage_permission_required), Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -419,12 +424,12 @@ fun BackupScreen(
                                 }
                             }
                             if (saved) {
-                                Toast.makeText(context, "Backup saved to Downloads", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.backup_saved_to_downloads), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "Failed to save backup", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.backup_save_failed), Toast.LENGTH_SHORT).show()
                             }
                         } catch (_: Exception) {
-                            Toast.makeText(context, "Failed to save backup", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.backup_save_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -452,12 +457,12 @@ fun BackupScreen(
                                 }
                             }
                             if (saved) {
-                                Toast.makeText(context, "Excel workbook exported to Downloads", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.backup_excel_exported), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "Failed to export Excel workbook", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.backup_excel_export_failed), Toast.LENGTH_SHORT).show()
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, "Failed to export Excel workbook: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.backup_excel_export_failed_reason, e.message), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -483,20 +488,20 @@ fun BackupScreen(
                             }
 
                             if (saved) {
-                                Toast.makeText(context, "PDF report exported to Downloads", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.backup_pdf_exported), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "Failed to export PDF", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.backup_pdf_export_failed), Toast.LENGTH_SHORT).show()
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, "Failed to export PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.backup_pdf_export_failed_reason, e.message), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }
 
             ExportOptionCard(
-                title = "JSON Export",
-                subtitle = "Download a .json file",
+                title = stringResource(R.string.backup_json_export_title),
+                subtitle = stringResource(R.string.backup_json_export_subtitle),
                 icon = {
                     Icon(Icons.Filled.Code, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                 },
@@ -505,8 +510,8 @@ fun BackupScreen(
                 isLast = false,
             )
             ExportOptionCard(
-                title = "Excel Export",
-                subtitle = "Download a formatted .xlsx workbook",
+                title = stringResource(R.string.backup_excel_export_title),
+                subtitle = stringResource(R.string.backup_excel_export_subtitle),
                 icon = {
                     Icon(Icons.Filled.GridOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 },
@@ -515,8 +520,8 @@ fun BackupScreen(
                 isLast = false,
             )
             ExportOptionCard(
-                title = "PDF Export",
-                subtitle = "Download a formatted .pdf report",
+                title = stringResource(R.string.backup_pdf_export_title),
+                subtitle = stringResource(R.string.backup_pdf_export_subtitle),
                 icon = {
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                 },
@@ -532,7 +537,7 @@ fun BackupScreen(
 
 @Composable
 private fun SectionHeader() {
-    AppSectionHeader(text = "Local export")
+    AppSectionHeader(text = stringResource(R.string.backup_section_local_export))
 }
 
 @Composable

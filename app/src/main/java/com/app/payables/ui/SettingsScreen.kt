@@ -11,8 +11,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.app.payables.theme.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.app.payables.R
+import com.app.payables.theme.*
+import com.app.payables.util.AppLanguageManager
 
 @Composable
 fun SettingsScreen(
@@ -21,6 +25,7 @@ fun SettingsScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     onOpenCurrency: () -> Unit = {},
+    onOpenLanguage: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
     onOpenAiEngine: () -> Unit = {},
     onOpenEmailScanner: () -> Unit = {},
@@ -31,6 +36,8 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit = {},
 ) {
     val (spacing) = LocalAppDimensions.current
+    val context = LocalContext.current
+    val currentLanguageLabel = AppLanguageManager.getDisplayLabelForCurrentSelection(context)
     val listState = rememberLazyListState()
     val titleTransitionState = rememberTitleTransitionState(lazyListState = listState)
     rememberTitleMagnetEffect(lazyListState = listState)
@@ -41,7 +48,7 @@ fun SettingsScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Settings",
+                title = stringResource(R.string.settings_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -65,15 +72,15 @@ fun SettingsScreen(
             // General section
             item {
                 AppHeroTitle(
-                    text = "Settings",
+                    text = stringResource(R.string.settings_title),
                     titleTransitionState = titleTransitionState,
                 )
 
-                SectionHeader(text = "General")
+                SectionHeader(text = stringResource(R.string.settings_section_general))
                 SettingsItemStack {
                     SettingsCard(
-                        title = "Notifications",
-                        subtitle = "Enable/Disable app notifications",
+                        title = stringResource(R.string.settings_notifications_title),
+                        subtitle = stringResource(R.string.settings_notifications_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.Notifications) },
                         trailing = {},
                         isFirst = true,
@@ -82,8 +89,8 @@ fun SettingsScreen(
                         onClick = onOpenNotifications,
                     )
                     SettingsCard(
-                        title = "Appearance",
-                        subtitle = "Change app color appearance",
+                        title = stringResource(R.string.settings_appearance_title),
+                        subtitle = stringResource(R.string.settings_appearance_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.Palette) },
                         trailing = {},
                         isFirst = false,
@@ -92,8 +99,8 @@ fun SettingsScreen(
                         onClick = onOpenAppearance,
                     )
                     SettingsCard(
-                        title = "Currency",
-                        subtitle = "Change default app currency",
+                        title = stringResource(R.string.settings_currency_title),
+                        subtitle = stringResource(R.string.settings_currency_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.AttachMoney) },
                         trailing = {},
                         isFirst = false,
@@ -102,8 +109,18 @@ fun SettingsScreen(
                         onClick = onOpenCurrency,
                     )
                     SettingsCard(
-                        title = "Widget",
-                        subtitle = "Customize home screen widgets",
+                        title = stringResource(R.string.settings_language_title),
+                        subtitle = currentLanguageLabel,
+                        leading = { SettingsLeadingBadge(icon = Icons.Filled.Language) },
+                        trailing = {},
+                        isFirst = false,
+                        isLast = false,
+                        selected = selectedItemKey == "Language",
+                        onClick = onOpenLanguage,
+                    )
+                    SettingsCard(
+                        title = stringResource(R.string.settings_widget_title),
+                        subtitle = stringResource(R.string.settings_widget_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.GridView) },
                         trailing = {},
                         isFirst = false,
@@ -118,11 +135,11 @@ fun SettingsScreen(
 
             // AI & Integrations section
             item {
-                SectionHeader(text = "AI & Integrations")
+                SectionHeader(text = stringResource(R.string.settings_section_ai_integrations))
                 SettingsItemStack {
                     SettingsCard(
-                        title = "AI Engine",
-                        subtitle = "Choose On-Device Gemini Nano or Cloud Gemini model",
+                        title = stringResource(R.string.settings_ai_engine_title),
+                        subtitle = stringResource(R.string.settings_ai_engine_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.Memory) },
                         trailing = {},
                         isFirst = true,
@@ -131,8 +148,8 @@ fun SettingsScreen(
                         onClick = onOpenAiEngine,
                     )
                     SettingsCard(
-                        title = "AI Email Scanner",
-                        subtitle = "Scan emails for subscriptions and bills",
+                        title = stringResource(R.string.settings_email_scanner_title),
+                        subtitle = stringResource(R.string.settings_email_scanner_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.AutoAwesome) },
                         trailing = {},
                         isFirst = false,
@@ -141,8 +158,8 @@ fun SettingsScreen(
                         onClick = onOpenEmailScanner,
                     )
                     SettingsCard(
-                        title = "AI Agents & External API",
-                        subtitle = "Manage access for on-device agents & 3rd-party apps",
+                        title = stringResource(R.string.settings_agent_api_title),
+                        subtitle = stringResource(R.string.settings_agent_api_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.Api) },
                         trailing = {},
                         isFirst = false,
@@ -151,8 +168,8 @@ fun SettingsScreen(
                         onClick = onOpenAgentApi,
                     )
                     SettingsCard(
-                        title = "App API",
-                        subtitle = "Configure API keys for Gemini AI, logos, and currency",
+                        title = stringResource(R.string.settings_app_api_title),
+                        subtitle = stringResource(R.string.settings_app_api_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.VpnKey) },
                         trailing = {},
                         isFirst = false,
@@ -167,11 +184,11 @@ fun SettingsScreen(
 
             // Data Management section
             item {
-                SectionHeader(text = "Data Management")
+                SectionHeader(text = stringResource(R.string.settings_section_data_management))
                 SettingsItemStack {
                     SettingsCard(
-                        title = "Backup",
-                        subtitle = "Backup all your payables",
+                        title = stringResource(R.string.settings_backup_title),
+                        subtitle = stringResource(R.string.settings_backup_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.CloudUpload) },
                         trailing = {},
                         isFirst = true,
@@ -180,8 +197,8 @@ fun SettingsScreen(
                         onClick = onOpenBackup,
                     )
                     SettingsCard(
-                        title = "Restore",
-                        subtitle = "Restore all your payables",
+                        title = stringResource(R.string.settings_restore_title),
+                        subtitle = stringResource(R.string.settings_restore_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.Restore) },
                         trailing = {},
                         isFirst = false,
@@ -196,11 +213,11 @@ fun SettingsScreen(
 
             // Support & Info
             item {
-                SectionHeader(text = "Support & Info")
+                SectionHeader(text = stringResource(R.string.settings_section_support_info))
                 SettingsItemStack {
                     SettingsCard(
-                        title = "About Payables",
-                        subtitle = "Information and privacy policy",
+                        title = stringResource(R.string.settings_about_title),
+                        subtitle = stringResource(R.string.settings_about_subtitle),
                         leading = { SettingsLeadingBadge(icon = Icons.Filled.Info) },
                         trailing = {},
                         isFirst = true,
@@ -264,6 +281,7 @@ private fun SettingsLeadingBadge(
         )
     }
 }
+
 @Composable
 private fun SettingsItemStack(content: @Composable ColumnScope.() -> Unit) {
     Column { content() }

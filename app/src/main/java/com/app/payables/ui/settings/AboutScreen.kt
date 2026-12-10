@@ -27,11 +27,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.app.payables.R
 import com.app.payables.theme.*
 
 @Composable
@@ -68,7 +70,7 @@ fun AboutScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "About Payables",
+                title = stringResource(R.string.about_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -86,7 +88,7 @@ fun AboutScreen(
                 )
         ) {
             AppHeroTitle(
-                text = "About Payables",
+                text = stringResource(R.string.about_title),
                 titleTransitionState = titleTransitionState,
             )
 
@@ -113,81 +115,81 @@ fun AboutScreen(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("Payables", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.about_app_name), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
-                Text("Version $versionName", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.about_version, versionName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // App description (no section label)
             Text(
-                text = "Payables is a privacy-first companion built to give you complete clarity and control over every recurring bill, subscription, and upcoming payment. Everything stays encrypted on your device while smart reminders, spending insights, and optional AI tools help you stay ahead of due dates and cut unnecessary costs.",
+                text = stringResource(R.string.about_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = dims.spacing.section)
             )
 
-            AppSectionHeader(text = "Key Features")
+            AppSectionHeader(text = stringResource(R.string.about_section_key_features))
             Column {
                 FeatureCard(
                     icon = Icons.Filled.ReceiptLong,
                     iconTint = MaterialTheme.colorScheme.primary,
-                    title = "Smart Bill & Subscription Tracking",
-                    description = "Manage recurring and one-time payables with price history, custom categories, payment methods, and brand logos.",
+                    title = stringResource(R.string.about_feature_tracking_title),
+                    description = stringResource(R.string.about_feature_tracking_desc),
                     isFirst = true,
                     isLast = false,
                 )
                 FeatureCard(
                     icon = Icons.Filled.AutoAwesome,
                     iconTint = MaterialTheme.colorScheme.tertiary,
-                    title = "AI Advisor & Email Scanner",
-                    description = "Discover subscriptions from Gmail, Outlook, or IMAP, spot overlaps, and simulate savings with On-Device Gemini Nano or Cloud Gemini.",
+                    title = stringResource(R.string.about_feature_ai_title),
+                    description = stringResource(R.string.about_feature_ai_desc),
                     isFirst = false,
                     isLast = false,
                 )
                 FeatureCard(
                     icon = Icons.Filled.NotificationsActive,
                     iconTint = MaterialTheme.colorScheme.secondary,
-                    title = "Flexible Alerts & AI Summaries",
-                    description = "Choose standard, urgent, or silent due-date notifications with Mark as Paid and Snooze actions, plus weekly and monthly AI recaps.",
+                    title = stringResource(R.string.about_feature_alerts_title),
+                    description = stringResource(R.string.about_feature_alerts_desc),
                     isFirst = false,
                     isLast = false,
                 )
                 FeatureCard(
                     icon = Icons.Filled.Insights,
                     iconTint = MaterialTheme.colorScheme.primary,
-                    title = "Spending Insights & Multi-Currency",
-                    description = "View monthly and yearly forecasts, category breakdowns, price changes, and automatic currency conversion.",
+                    title = stringResource(R.string.about_feature_insights_title),
+                    description = stringResource(R.string.about_feature_insights_desc),
                     isFirst = false,
                     isLast = false,
                 )
                 FeatureCard(
                     icon = Icons.Filled.Palette,
                     iconTint = MaterialTheme.colorScheme.tertiary,
-                    title = "Customizable Widgets & Themes",
-                    description = "Personalize home screen widgets, dynamic or custom color palettes, frosted glass styling, and light or dark mode.",
+                    title = stringResource(R.string.about_feature_widgets_title),
+                    description = stringResource(R.string.about_feature_widgets_desc),
                     isFirst = false,
                     isLast = false,
                 )
                 FeatureCard(
                     icon = Icons.Filled.CloudSync,
                     iconTint = MaterialTheme.colorScheme.secondary,
-                    title = "Backup & Formatted Exports",
-                    description = "Sync automatically with Google Drive or export locally to JSON, formatted Excel (.xlsx) workbooks, and PDF reports.",
+                    title = stringResource(R.string.about_feature_backup_title),
+                    description = stringResource(R.string.about_feature_backup_desc),
                     isFirst = false,
                     isLast = false,
                 )
                 FeatureCard(
                     icon = Icons.Filled.Shield,
                     iconTint = MaterialTheme.colorScheme.primary,
-                    title = "Privacy-First & Agent-Ready",
-                    description = "Encrypted local storage with zero tracking, plus opt-in access controls for on-device AI agents and 3rd-party apps.",
+                    title = stringResource(R.string.about_feature_privacy_title),
+                    description = stringResource(R.string.about_feature_privacy_desc),
                     isFirst = false,
                     isLast = true,
                 )
             }
             Spacer(Modifier.height(dims.spacing.section))
 
-            AppSectionHeader(text = "Developer & Privacy")
+            AppSectionHeader(text = stringResource(R.string.about_section_developer_privacy))
             Column {
                 StackedInfoCard(
                     isFirst = true,
@@ -197,9 +199,9 @@ fun AboutScreen(
                             Icon(Icons.Filled.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text("Developer", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Text(stringResource(R.string.about_developer_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(Modifier.height(4.dp))
-                                Text("Jhay EL", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.about_developer_name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     },
@@ -215,19 +217,19 @@ fun AboutScreen(
                             Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text("Privacy Policy", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Text(stringResource(R.string.about_privacy_policy_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(Modifier.height(4.dp))
-                                Text("We respect your privacy. Tap to read our policy.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.about_privacy_policy_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     Text(
-                                        text = "View Summary",
+                                        text = stringResource(R.string.about_view_summary),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.clickable { showPrivacyDialog = true }
                                     )
                                     Text(
-                                        text = "Full Policy ↗",
+                                        text = stringResource(R.string.about_full_policy),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.clickable { 
@@ -244,7 +246,7 @@ fun AboutScreen(
 
             Spacer(Modifier.height(dims.spacing.section))
 
-            AppSectionHeader(text = "Danger Zone")
+            AppSectionHeader(text = stringResource(R.string.about_section_danger_zone))
             AppSegmentedListItem(
                 onClick = onOpenEraseData,
                 isFirst = true,
@@ -261,13 +263,13 @@ fun AboutScreen(
                 trailingContent = {},
                 supportingContent = {
                     AppHoldMarqueeText(
-                        text = "Remove all data from the app",
+                        text = stringResource(R.string.about_erase_data_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 },
             ) {
                 Text(
-                    text = "Erase data",
+                    text = stringResource(R.string.about_erase_data_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -286,28 +288,11 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Data Protection & Privacy") },
+        title = { Text(stringResource(R.string.about_privacy_dialog_title)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    text = "Effective Date: $effectiveDate\n\n" +
-                            "Payables is built with a strict \"Privacy First\" and self-hosted philosophy. We do NOT collect, harvest, or send any of your personal or financial data to any developer server.\n\n" +
-                            "1. 100% Local Encrypted Storage\n" +
-                            "All payables, categories, payment methods, and preferences stay locally on your device. Sensitive settings, API keys, and email credentials are encrypted with AES-256-GCM.\n\n" +
-                            "2. Self-Hosted & Bring-Your-Own-Key (BYOK) Features\n" +
-                            "All AI and connected features are strictly opt-in and run directly from your device using your own keys or accounts — never through a Payables server:\n" +
-                            "- On-Device AI (Gemini Nano): Runs 100% locally via Android AICore; nothing leaves your device.\n" +
-                            "- Cloud AI & Summaries: Optional; connects directly to Google's Gemini API using your own API key.\n" +
-                            "- AI Email Scanner: Connects directly from your device to your Gmail, Outlook, or self-hosted IMAP inbox.\n" +
-                            "- App APIs (Logos & Currency): Sends only brand domains or currency codes, and supports your own API keys.\n" +
-                            "- Google Drive Backup: Saves backups directly to your personal Google Drive app folder.\n\n" +
-                            "3. On-Device Agents & 3rd-Party API\n" +
-                            "Disabled by default. When enabled, access is strictly local on-device and protected by custom permissions and granular read/write controls.\n\n" +
-                            "4. Zero Tracking & Source Transparency\n" +
-                            "No analytics, no ads, and no data brokers. You can audit the source code anytime on GitHub.\n\n" +
-                            "5. Your Rights (GDPR)\n" +
-                            "- Access & Portability: View or export your data locally as JSON, Excel (.xlsx), or PDF.\n" +
-                            "- Erasure: Delete individual items or wipe all data anytime via About Payables → Erase data.",
+                    text = stringResource(R.string.about_privacy_dialog_body, effectiveDate),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -317,7 +302,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                 onClick = onDismiss,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Close")
+                Text(stringResource(R.string.about_privacy_dialog_close))
             }
         },
         icon = { Icon(Icons.Filled.Lock, contentDescription = null) }
