@@ -3,10 +3,14 @@
 package com.app.payables.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -17,6 +21,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +31,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -40,13 +46,15 @@ import kotlinx.coroutines.launch
 /**
  * Dedicated settings screen controlling Payables' shared AI engine
  * (On-Device Gemini Nano via Android AICore vs. Cloud Gemini API Key).
- * Used across both AI Subscription Advisor and AI Email Scanner.
+ * Used across AI Subscription Advisor, AI Email Scanner, and Price Increase Tracker.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiEngineSettingsScreen(
     onBack: () -> Unit = {},
     onOpenEmailScanner: (() -> Unit)? = null,
     onOpenAiAdvisor: (() -> Unit)? = null,
+    onOpenPriceTracker: (() -> Unit)? = null,
     onOpenAppApi: (() -> Unit)? = null,
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
@@ -83,6 +91,7 @@ fun AiEngineSettingsScreen(
     var isDownloadingNano by remember { mutableStateOf(value = false) }
     var nanoDownloadProgress by remember { mutableFloatStateOf(0f) }
     var nanoStatusError by remember { mutableStateOf<String?>(null) }
+    var showPrivacyDisclosureSheet by remember { mutableStateOf(value = false) }
 
     val scrollState = rememberScrollState()
     val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
@@ -554,15 +563,54 @@ fun AiEngineSettingsScreen(
                 }
             }
 
-            if ((onOpenAiAdvisor != null) || (onOpenEmailScanner != null)) {
+            val poweredFeatures = buildList {
+                onOpenAiAdvisor?.let { openAdvisor ->
+                    add(
+                        PoweredFeatureEntry(
+                            titleRes = R.string.ai_eng_feature_advisor_title,
+                            subtitleRes = R.string.ai_eng_feature_advisor_subtitle,
+                            icon = Icons.Filled.AutoAwesome,
+                            badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                            badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = openAdvisor,
+                        ),
+                    )
+                }
+                onOpenEmailScanner?.let { openScanner ->
+                    add(
+                        PoweredFeatureEntry(
+                            titleRes = R.string.ai_eng_feature_scanner_title,
+                            subtitleRes = R.string.ai_eng_feature_scanner_subtitle,
+                            icon = Icons.Filled.Email,
+                            badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                            badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = openScanner,
+                        ),
+                    )
+                }
+                onOpenPriceTracker?.let { openTracker ->
+                    add(
+                        PoweredFeatureEntry(
+                            titleRes = R.string.ai_eng_feature_price_tracker_title,
+                            subtitleRes = R.string.ai_eng_feature_price_tracker_subtitle,
+                            icon = Icons.AutoMirrored.Filled.TrendingUp,
+                            badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                            badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                            onClick = openTracker,
+                        ),
+                    )
+                }
+            }
+
+            if (poweredFeatures.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(spacing.section))
                 AppSectionHeader(text = stringResource(R.string.ai_eng_section_powered_features))
 
-                onOpenAiAdvisor?.let { openAdvisor ->
+                poweredFeatures.forEachIndexed { index, feature ->
                     AppGroupedCard(
-                        onClick = openAdvisor,
-                        isFirst = true,
-                        isLast = onOpenEmailScanner == null,
+                        onClick = feature.onClick,
+                        isFirst = index == 0,
+                        isLast = index == poweredFeatures.lastIndex,
                     ) {
                         Row(
                             modifier = Modifier
@@ -571,51 +619,18 @@ fun AiEngineSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(spacing.md),
                         ) {
-                            AppIconBadge(backgroundColor = MaterialTheme.colorScheme.primaryContainer) {
+                            AppIconBadge(backgroundColor = feature.badgeContainer) {
                                 Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
+                                    imageVector = feature.icon,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = feature.badgeContent,
                                     modifier = Modifier.size(iconSizes.sm),
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.ai_eng_feature_advisor_title), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(feature.titleRes), style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = stringResource(R.string.ai_eng_feature_advisor_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                onOpenEmailScanner?.let { openScanner ->
-                    AppGroupedCard(
-                        onClick = openScanner,
-                        isFirst = onOpenAiAdvisor == null,
-                        isLast = true,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(spacing.card),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.md),
-                        ) {
-                            AppIconBadge(backgroundColor = MaterialTheme.colorScheme.secondaryContainer) {
-                                Icon(
-                                    imageVector = Icons.Filled.Email,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(iconSizes.sm),
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.ai_eng_feature_scanner_title), style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = stringResource(R.string.ai_eng_feature_scanner_subtitle),
+                                    text = stringResource(feature.subtitleRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -627,43 +642,310 @@ fun AiEngineSettingsScreen(
 
             Spacer(modifier = Modifier.height(spacing.section))
 
-            AppGroupedCard(
-                onClick = {},
-                enabled = false,
+            EncryptedAndPrivateCard(
+                isOnDeviceMode = isOnDeviceMode,
                 isFirst = true,
                 isLast = true,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(spacing.card),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.ai_eng_privacy_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = stringResource(
-                                if (isOnDeviceMode) R.string.ai_eng_privacy_on_device else R.string.ai_eng_privacy_cloud,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+                onClick = { showPrivacyDisclosureSheet = true },
+            )
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
+        }
+    }
+
+    if (showPrivacyDisclosureSheet) {
+        AppModalBottomSheet(
+            onDismissRequest = { showPrivacyDisclosureSheet = false },
+        ) {
+            AiPrivacyDisclosureSheetContent(
+                isOnDeviceMode = isOnDeviceMode,
+                activeEngineLabel = settingsManager.getActiveAiEngineDisplayName(),
+                onDismiss = { showPrivacyDisclosureSheet = false },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EncryptedAndPrivateCard(
+    isOnDeviceMode: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+) {
+    val (spacing, _, iconSizes) = LocalAppDimensions.current
+    AppGroupedCard(
+        onClick = onClick,
+        isFirst = isFirst,
+        isLast = isLast,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(iconSizes.sm),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_eng_privacy_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(
+                        if (isOnDeviceMode) R.string.ai_eng_privacy_on_device else R.string.ai_eng_privacy_cloud,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.ai_eng_privacy_tap_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AiPrivacyDisclosureSheetContent(
+    isOnDeviceMode: Boolean,
+    activeEngineLabel: String,
+    onDismiss: () -> Unit,
+) {
+    val (spacing, radii, iconSizes) = LocalAppDimensions.current
+    val sheetScrollState = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(sheetScrollState)
+            .padding(horizontal = spacing.md)
+            .padding(bottom = spacing.lg),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(backgroundColor = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(iconSizes.sm),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_eng_disclosure_title),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Box(
+                    modifier = Modifier
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            RoundedCornerShape(radii.badge),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = activeEngineLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(spacing.sm))
+
+        Text(
+            text = stringResource(R.string.ai_eng_disclosure_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(modifier = Modifier.height(spacing.lg))
+
+        // 1. Inference & Encryption
+        AppSectionHeader(
+            text = stringResource(R.string.ai_eng_disclosure_section_engine),
+            bottomPadding = spacing.sm,
+        )
+        DisclosureStepCard(
+            title = stringResource(R.string.ai_eng_disclosure_engine_nano_title),
+            body = stringResource(R.string.ai_eng_disclosure_engine_nano_body),
+            icon = Icons.Filled.PhoneAndroid,
+            badgeBg = if (isOnDeviceMode) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            },
+            badgeTint = if (isOnDeviceMode) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            isFirst = true,
+            isLast = false,
+        )
+        DisclosureStepCard(
+            title = stringResource(R.string.ai_eng_disclosure_engine_cloud_title),
+            body = stringResource(R.string.ai_eng_disclosure_engine_cloud_body),
+            icon = Icons.Filled.Cloud,
+            badgeBg = if (!isOnDeviceMode) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            },
+            badgeTint = if (!isOnDeviceMode) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            isFirst = false,
+            isLast = true,
+        )
+
+        Spacer(modifier = Modifier.height(spacing.lg))
+
+        // 2. Feature-by-Feature Data Processing
+        AppSectionHeader(
+            text = stringResource(R.string.ai_eng_disclosure_section_features),
+            bottomPadding = spacing.sm,
+        )
+        DisclosureStepCard(
+            title = stringResource(R.string.ai_eng_feature_advisor_title),
+            body = stringResource(R.string.ai_eng_disclosure_advisor_body),
+            icon = Icons.Filled.AutoAwesome,
+            badgeBg = MaterialTheme.colorScheme.primaryContainer,
+            badgeTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            isFirst = true,
+            isLast = false,
+        )
+        DisclosureStepCard(
+            title = stringResource(R.string.ai_eng_feature_scanner_title),
+            body = stringResource(R.string.ai_eng_disclosure_scanner_body),
+            icon = Icons.Filled.Email,
+            badgeBg = MaterialTheme.colorScheme.secondaryContainer,
+            badgeTint = MaterialTheme.colorScheme.onSecondaryContainer,
+            isFirst = false,
+            isLast = false,
+        )
+        DisclosureStepCard(
+            title = stringResource(R.string.ai_eng_feature_price_tracker_title),
+            body = stringResource(R.string.ai_eng_disclosure_price_tracker_body),
+            icon = Icons.AutoMirrored.Filled.TrendingUp,
+            badgeBg = MaterialTheme.colorScheme.tertiaryContainer,
+            badgeTint = MaterialTheme.colorScheme.onTertiaryContainer,
+            isFirst = false,
+            isLast = true,
+        )
+
+        Spacer(modifier = Modifier.height(spacing.lg))
+
+        // 3. Storage & Control
+        AppSectionHeader(
+            text = stringResource(R.string.ai_eng_disclosure_section_retention),
+            bottomPadding = spacing.sm,
+        )
+        DisclosureStepCard(
+            title = stringResource(R.string.ai_eng_privacy_title),
+            body = stringResource(R.string.ai_eng_disclosure_retention_body),
+            icon = Icons.Filled.Storage,
+            badgeBg = MaterialTheme.colorScheme.surfaceContainerHighest,
+            badgeTint = MaterialTheme.colorScheme.onSurfaceVariant,
+            isFirst = true,
+            isLast = true,
+        )
+
+        Spacer(modifier = Modifier.height(spacing.lg))
+
+        AppButton(
+            onClick = onDismiss,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            Text(stringResource(R.string.ai_eng_disclosure_close))
+        }
+    }
+}
+
+@Composable
+private fun DisclosureStepCard(
+    title: String,
+    body: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    badgeBg: androidx.compose.ui.graphics.Color,
+    badgeTint: androidx.compose.ui.graphics.Color,
+    isFirst: Boolean,
+    isLast: Boolean,
+) {
+    val (spacing, _, iconSizes) = LocalAppDimensions.current
+    AppGroupedStaticCard(
+        isFirst = isFirst,
+        isLast = isLast,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+            verticalAlignment = Alignment.Top,
+        ) {
+            AppIconBadge(backgroundColor = badgeBg) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = badgeTint,
+                    modifier = Modifier.size(iconSizes.sm),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -685,3 +967,12 @@ private fun geminiModelSupportNote(modelId: String): String = when (modelId) {
     else ->
         stringResource(R.string.ai_eng_model_note_fallback)
 }
+
+private data class PoweredFeatureEntry(
+    val titleRes: Int,
+    val subtitleRes: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val badgeContainer: androidx.compose.ui.graphics.Color,
+    val badgeContent: androidx.compose.ui.graphics.Color,
+    val onClick: () -> Unit,
+)

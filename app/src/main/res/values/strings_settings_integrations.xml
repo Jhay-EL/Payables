@@ -2,7 +2,7 @@
 <resources>
     <!-- AI Engine Settings -->
     <string name="ai_eng_title">AI Engine</string>
-    <string name="ai_eng_subtitle">Choose how Payables runs AI analysis for your Subscription Advisor and AI Email Scanner.</string>
+    <string name="ai_eng_subtitle">Choose how Payables runs AI analysis for your Subscription Advisor, AI Email Scanner, and Price Increase Tracker.</string>
     <string name="ai_eng_section_inference_mode">Inference Mode</string>
     <string name="ai_eng_mode_cloud">Cloud (API Key)</string>
     <string name="ai_eng_mode_on_device_nano">On-Device Nano</string>
@@ -35,9 +35,26 @@
     <string name="ai_eng_feature_advisor_subtitle">Analyze spending, spot overlaps &amp; simulate cancellation savings</string>
     <string name="ai_eng_feature_scanner_title">AI Email Scanner</string>
     <string name="ai_eng_feature_scanner_subtitle">Scan Gmail, Outlook, or IMAP inboxes for receipts &amp; renewals</string>
+    <string name="ai_eng_feature_price_tracker_title">Price Increase Tracker</string>
+    <string name="ai_eng_feature_price_tracker_subtitle">Scan Google News RSS &amp; verify subscription price hikes with AI</string>
     <string name="ai_eng_privacy_title">Encrypted &amp; Private</string>
     <string name="ai_eng_privacy_on_device">On-Device Gemini Nano runs locally on your phone\'s NPU/GPU via Android AICore. No prompts or subscription data ever leave your device.</string>
     <string name="ai_eng_privacy_cloud">Your Gemini API key is stored with AES-256 encryption on this device. Cloud requests go directly from your device to Google\'s Gemini API using your own key.</string>
+    <string name="ai_eng_privacy_tap_hint">Tap for full AI data &amp; privacy disclosure</string>
+    <string name="ai_eng_disclosure_title">AI Data &amp; Privacy Disclosure</string>
+    <string name="ai_eng_disclosure_subtitle">How Payables analyzes, minimizes, and protects your data across AI-powered features.</string>
+    <string name="ai_eng_disclosure_section_engine">Inference &amp; Encryption</string>
+    <string name="ai_eng_disclosure_engine_nano_title">On-Device Gemini Nano (Android AICore)</string>
+    <string name="ai_eng_disclosure_engine_nano_body">All prompts and responses run offline on your device\'s NPU/GPU through ML Kit GenAI &amp; Android AICore. Subscription details and email snippets never leave your phone.</string>
+    <string name="ai_eng_disclosure_engine_cloud_title">Cloud Gemini (Your Own API Key)</string>
+    <string name="ai_eng_disclosure_engine_cloud_body">Your Gemini API key is encrypted locally using AES-256 (Android Keystore / EncryptedSharedPreferences). Requests travel directly from your phone to Google\'s Gemini API over HTTPS — Payables operates no proxy or telemetry server.</string>
+    <string name="ai_eng_disclosure_section_features">Feature-by-Feature Data Processing</string>
+    <string name="ai_eng_disclosure_advisor_body">1. Math first: totals, category shares, and What-If cancellation savings are calculated locally in Kotlin.\n2. Minimal snapshot: only subscription names, plan labels, billing cycles, normalized amounts, categories, and recent price changes are included.\n3. Excluded: personal notes, URLs, and full card or account numbers are never sent.</string>
+    <string name="ai_eng_disclosure_scanner_body">1. Direct connection: connects straight from your device to Gmail/Outlook (OAuth) or IMAP.\n2. Local pre-filter: strips HTML/scripts, drops OTPs, password resets, and shipping noise, and caps body snippets (900 chars on Nano, 1,500 chars on Cloud).\n3. PII redaction: full card numbers (keeping only last 4 digits), IBANs, and verification codes are redacted locally before AI extraction.</string>
+    <string name="ai_eng_disclosure_price_tracker_body">1. Service query only: queries public Google News RSS using only cleaned subscription names (skipping generic personal bills like rent or utilities).\n2. Local keyword filter: restricts results to the last 60 days and price-hike keywords before AI runs.\n3. Local fallback: if no AI engine is active, Payables uses deterministic on-device pattern matching with zero AI calls.</string>
+    <string name="ai_eng_disclosure_section_retention">Storage &amp; Control</string>
+    <string name="ai_eng_disclosure_retention_body">AI Advisor reports, price hike alerts, and email accounts are stored locally in AES-256 encrypted preferences. You can switch between On-Device and Cloud AI anytime, or wipe all cached AI data in Settings → About → Erase Data.</string>
+    <string name="ai_eng_disclosure_close">Got It</string>
     <string name="ai_eng_model_note_default">Recommended default. Supported through your Google AI Studio API key (free or paid tier) — balanced speed and accuracy for email scanning, AI summaries, and advisor insights. Tap \"Test Key\" to confirm access.</string>
     <string name="ai_eng_model_note_flash_lite">Lightweight &amp; fast. Supported through your Google AI Studio API key — ideal for high-volume email scanning and quick summaries with lower quota usage. Tap \"Test Key\" to confirm access.</string>
     <string name="ai_eng_model_note_38_flash">Fast general-purpose model. Supported through your Google AI Studio API key — reliable quality for subscription analysis and Q&amp;A. Tap \"Test Key\" to confirm access.</string>

@@ -382,6 +382,7 @@ class MainActivity : AppCompatActivity() {
                                     onBack = { back() },
                                     onOpenEmailScanner = { selectSettingsDestination(AppRoute.EmailScanner) },
                                     onOpenAiAdvisor = { navigateTo(AppRoute.AiAdvisor) },
+                                    onOpenPriceTracker = { navigateTo(AppRoute.PriceIncreaseTracker) },
                                     onOpenAppApi = { selectSettingsDestination(AppRoute.AppApi) },
                                 )
                             AppRoute.EmailScanner ->
