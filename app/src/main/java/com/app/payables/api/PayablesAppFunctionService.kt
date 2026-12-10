@@ -1,11 +1,14 @@
 package com.app.payables.api
 
+import android.content.Intent
 import androidx.annotation.RequiresApi
 import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionSerializable
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
+import com.app.payables.MainActivity
 import com.app.payables.PayablesApplication
+import com.app.payables.util.AppNotificationManager
 
 @AppFunctionSerializable(isDescribedByKDoc = true)
 data class AgentSpendingSummary(
@@ -75,6 +78,30 @@ data class AgentActionResponse(
     val message: String,
     val payableTitle: String?,
     val nextDueDateIso: String?,
+)
+
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class AgentCreatePayableResponse(
+    /** True if the payable draft was validated and staged for user review. */
+    val success: Boolean,
+    /** Always true on success: the user must confirm the draft in Payables before it is saved to the database. */
+    val pendingReview: Boolean,
+    /** Human-readable status or validation error message to relay to the user. */
+    val message: String,
+    /** Unique ID of the staged draft awaiting review, if created. */
+    val draftId: String?,
+    /** Normalized title of the drafted payable. */
+    val title: String?,
+    /** Normalized amount formatted to two decimals. */
+    val amount: String?,
+    /** Resolved ISO 4217 currency code (e.g. EUR, USD). */
+    val currency: String?,
+    /** Resolved billing cycle (Weekly, Monthly, Quarterly, Yearly, or One-time). */
+    val billingCycle: String?,
+    /** Resolved billing / due date in YYYY-MM-DD format. */
+    val billingDateIso: String?,
+    /** Matched category name or "Not set". */
+    val category: String?,
 )
 
 /**
@@ -300,6 +327,77 @@ abstract class BasePayablesAppFunctionService : AppFunctionService() {
             message = outcome.message,
             payableTitle = outcome.payableTitle,
             nextDueDateIso = outcome.nextDueDateIso,
+        )
+    }
+
+    /**
+     * Drafts a new subscription or bill in Payables and opens a review screen so the user can
+     * inspect, edit, and confirm it before it is saved to the database.
+     * Always ask the user for the title, amount, billing/due date, and billing cycle if they did
+     * not provide them before calling this function.
+     * Requires the user to enable agent write actions in Payables Settings.
+     *
+     * @param title Name of the subscription or bill (e.g. "Netflix", "Spotify", "Rent").
+     * @param amount Numeric price/amount of the payable (must be greater than 0, e.g. 15.99).
+     * @param billingDateIso Due date or billing start date in ISO YYYY-MM-DD format (e.g. "2026-12-15").
+     * @param billingCycle Billing frequency: "Weekly", "Monthly", "Quarterly", or "Yearly". Ignored when isRecurring is false.
+     * @param currency Optional ISO 4217 currency code (e.g. "USD", "EUR"). Defaults to the user's main currency if omitted.
+     * @param category Optional category name (e.g. "Entertainment", "Utilities"). Defaults to "Not set" if omitted or unmatched.
+     * @param isRecurring Optional flag indicating whether this payable repeats (default true). Pass false for a one-time bill.
+     * @param description Optional short plan or billing description (e.g. "Standard Plan").
+     * @param notes Optional additional notes for the payable.
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun createPayable(
+        title: String,
+        amount: Double,
+        billingDateIso: String,
+        billingCycle: String,
+        currency: String?,
+        category: String?,
+        isRecurring: Boolean?,
+        description: String?,
+        notes: String?,
+    ): AgentCreatePayableResponse {
+        val outcome = queryService().stagePayableForReview(
+            title = title,
+            amount = amount,
+            billingDateIso = billingDateIso,
+            billingCycle = billingCycle,
+            currency = currency,
+            category = category,
+            isRecurring = isRecurring ?: true,
+            description = description,
+            notes = notes,
+        )
+        val draft = outcome.draft
+        if (outcome.success && draft != null) {
+            AppNotificationManager(applicationContext).sendAgentPayableReviewNotification(
+                payableTitle = draft.title,
+                amountText = "${draft.amount} ${draft.currency}",
+                billingCycle = draft.billingCycle,
+                dueDateIso = draft.billingDateIso,
+            )
+            // Best-effort launch directly into the review screen (Android may restrict background launches)
+            runCatching {
+                val reviewIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_OPEN_AGENT_REVIEW, true)
+                }
+                applicationContext.startActivity(reviewIntent)
+            }
+        }
+        return AgentCreatePayableResponse(
+            success = outcome.success,
+            pendingReview = outcome.pendingReview,
+            message = outcome.message,
+            draftId = draft?.id,
+            title = draft?.title,
+            amount = draft?.amount,
+            currency = draft?.currency,
+            billingCycle = draft?.billingCycle,
+            billingDateIso = draft?.billingDateIso,
+            category = draft?.category,
         )
     }
 

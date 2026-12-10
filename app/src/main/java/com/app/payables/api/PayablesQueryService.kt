@@ -3,6 +3,7 @@ package com.app.payables.api
 import com.app.payables.data.BreakdownDimension
 import com.app.payables.data.CategoryRepository
 import com.app.payables.data.CurrencyExchangeRepository
+import com.app.payables.data.CurrencyList
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.data.PayableRepository
@@ -81,6 +82,14 @@ data class AgentActionOutcomeDto(
     val nextDueDateIso: String? = null,
 )
 
+@Serializable
+data class AgentStagePayableOutcomeDto(
+    val success: Boolean,
+    val pendingReview: Boolean = false,
+    val message: String,
+    val draft: PendingAgentPayableDraft? = null,
+)
+
 /**
  * Shared facade powering both Jetpack AppFunctions (on-device OS AI agents)
  * and the read-only ContentProvider API (3rd-party Android apps & automations).
@@ -90,6 +99,7 @@ class PayablesQueryService(
     private val categoryRepository: CategoryRepository,
     private val currencyExchangeRepository: CurrencyExchangeRepository,
     private val settingsManager: SettingsManager,
+    private val pendingPayableStore: AgentPendingPayableStore? = null,
 ) {
 
     companion object {
@@ -268,6 +278,86 @@ class PayablesQueryService(
         }
 
         private fun round2(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0
+
+        internal fun normalizeBillingCycle(raw: String?, isRecurring: Boolean): String {
+            if (!isRecurring) return "One-time"
+            val cleaned = raw?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            return when {
+                cleaned.startsWith("week") -> "Weekly"
+                cleaned.startsWith("quarter") || cleaned == "3 months" || cleaned == "quarterly" -> "Quarterly"
+                cleaned.startsWith("year") || cleaned.startsWith("annual") -> "Yearly"
+                else -> "Monthly"
+            }
+        }
+
+        internal fun normalizeCurrencyCode(raw: String?, defaultCurrency: String): String {
+            val cleaned = raw?.trim()?.uppercase(Locale.ROOT).orEmpty()
+            if (cleaned.isNotEmpty() && CurrencyList.isSupported(cleaned)) return cleaned
+            return defaultCurrency.trim().uppercase(Locale.ROOT).ifEmpty { "EUR" }
+        }
+
+        internal fun parseBillingDateIso(raw: String?, today: LocalDate = LocalDate.now()): LocalDate? {
+            val cleaned = raw?.trim().orEmpty()
+            if (cleaned.isEmpty()) return today
+            return runCatching { LocalDate.parse(cleaned.take(10)) }.getOrNull()
+        }
+
+        internal fun buildPendingDraft(
+            title: String,
+            amount: Double,
+            billingDateIso: String?,
+            billingCycle: String?,
+            currency: String?,
+            category: String?,
+            isRecurring: Boolean,
+            description: String?,
+            paymentMethod: String?,
+            website: String?,
+            notes: String?,
+            defaultCurrency: String,
+            existingCategories: List<String>,
+            today: LocalDate = LocalDate.now(),
+        ): Pair<PendingAgentPayableDraft?, String?> {
+            val cleanTitle = title.trim()
+            if (cleanTitle.isEmpty()) {
+                return null to "Payable title is required. Please ask the user for the subscription or bill name."
+            }
+            if (!amount.isFinite() || amount <= 0.0) {
+                return null to "A valid positive amount is required. Please ask the user how much \"$cleanTitle\" costs."
+            }
+            val parsedDate = parseBillingDateIso(billingDateIso, today)
+                ?: return null to "Invalid due date \"$billingDateIso\". Please provide the date in YYYY-MM-DD format."
+
+            val resolvedCurrency = normalizeCurrencyCode(currency, defaultCurrency)
+            val resolvedCycle = normalizeBillingCycle(billingCycle, isRecurring)
+            val requestedCategory = category?.trim().orEmpty()
+            val resolvedCategory = if (requestedCategory.isEmpty()) {
+                "Not set"
+            } else {
+                existingCategories.firstOrNull { it.equals(requestedCategory, ignoreCase = true) }
+                    ?: existingCategories.firstOrNull {
+                        it.lowercase(Locale.ROOT).contains(requestedCategory.lowercase(Locale.ROOT)) ||
+                            requestedCategory.lowercase(Locale.ROOT).contains(it.lowercase(Locale.ROOT))
+                    }
+                    ?: "Not set"
+            }
+            val formattedAmount = String.format(Locale.US, "%.2f", round2(amount))
+
+            val draft = PendingAgentPayableDraft(
+                title = cleanTitle,
+                amount = formattedAmount,
+                currency = resolvedCurrency,
+                billingDateIso = parsedDate.toString(),
+                billingCycle = resolvedCycle,
+                isRecurring = isRecurring,
+                category = resolvedCategory,
+                description = description?.trim().orEmpty(),
+                paymentMethod = paymentMethod?.trim().orEmpty().ifBlank { "Not set" },
+                website = website?.trim().orEmpty(),
+                notes = notes?.trim().orEmpty(),
+            )
+            return draft to null
+        }
     }
 
     fun isApiEnabled(): Boolean = settingsManager.isExternalApiEnabled()
@@ -423,6 +513,76 @@ class PayablesQueryService(
             message = "Resumed \"${target.title}\".",
             payableId = target.id,
             payableTitle = target.title,
+        )
+    }
+
+    /**
+     * Validates and stages a new payable drafted by an external AI agent for user review.
+     * Does NOT insert into the Room database until the user confirms it on the review screen.
+     */
+    suspend fun stagePayableForReview(
+        title: String,
+        amount: Double,
+        billingDateIso: String? = null,
+        billingCycle: String? = "Monthly",
+        currency: String? = null,
+        category: String? = null,
+        isRecurring: Boolean = true,
+        description: String? = null,
+        paymentMethod: String? = null,
+        website: String? = null,
+        notes: String? = null,
+        today: LocalDate = LocalDate.now(),
+    ): AgentStagePayableOutcomeDto {
+        if (!isWriteEnabled()) {
+            return AgentStagePayableOutcomeDto(
+                success = false,
+                pendingReview = false,
+                message = "Agent write actions are disabled in Payables Settings -> AI Agents & External API.",
+            )
+        }
+        val store = pendingPayableStore
+            ?: return AgentStagePayableOutcomeDto(
+                success = false,
+                pendingReview = false,
+                message = "Pending review queue is unavailable.",
+            )
+
+        val existingCategories = runCatching {
+            categoryRepository.getAllCategories().first().map { it.name }
+        }.getOrDefault(emptyList())
+
+        val (draft, error) = buildPendingDraft(
+            title = title,
+            amount = amount,
+            billingDateIso = billingDateIso,
+            billingCycle = billingCycle,
+            currency = currency,
+            category = category,
+            isRecurring = isRecurring,
+            description = description,
+            paymentMethod = paymentMethod,
+            website = website,
+            notes = notes,
+            defaultCurrency = settingsManager.getDefaultCurrency(),
+            existingCategories = existingCategories,
+            today = today,
+        )
+
+        if (draft == null) {
+            return AgentStagePayableOutcomeDto(
+                success = false,
+                pendingReview = false,
+                message = error ?: "Invalid payable details.",
+            )
+        }
+
+        val savedDraft = store.add(draft)
+        return AgentStagePayableOutcomeDto(
+            success = true,
+            pendingReview = true,
+            message = "Staged \"${savedDraft.title}\" (${savedDraft.amount} ${savedDraft.currency}, ${savedDraft.billingCycle}, due ${savedDraft.billingDateIso}) for review in Payables. Please review and confirm it in the app to add it to your database.",
+            draft = savedDraft,
         )
     }
 

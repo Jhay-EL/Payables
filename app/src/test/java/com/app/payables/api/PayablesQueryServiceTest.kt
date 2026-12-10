@@ -100,4 +100,87 @@ class PayablesQueryServiceTest {
         assertEquals(10.0, result.projectedMonthlyTotal, 0.01)
         assertTrue(result.currentMonthlyTotal == 25.0)
     }
+
+    @Test
+    fun `buildPendingDraft validates inputs and normalizes currency cycle and category`() {
+        val (missingTitle, missingTitleErr) = PayablesQueryService.buildPendingDraft(
+            title = "  ",
+            amount = 15.99,
+            billingDateIso = "2026-12-15",
+            billingCycle = "Monthly",
+            currency = "USD",
+            category = "Entertainment",
+            isRecurring = true,
+            description = null,
+            paymentMethod = null,
+            website = null,
+            notes = null,
+            defaultCurrency = "EUR",
+            existingCategories = listOf("Entertainment", "Utilities"),
+            today = today,
+        )
+        assertTrue(missingTitle == null && missingTitleErr != null)
+
+        val (badAmount, badAmountErr) = PayablesQueryService.buildPendingDraft(
+            title = "Netflix",
+            amount = 0.0,
+            billingDateIso = "2026-12-15",
+            billingCycle = "Monthly",
+            currency = null,
+            category = null,
+            isRecurring = true,
+            description = null,
+            paymentMethod = null,
+            website = null,
+            notes = null,
+            defaultCurrency = "EUR",
+            existingCategories = listOf("Entertainment"),
+            today = today,
+        )
+        assertTrue(badAmount == null && badAmountErr != null)
+
+        val (badDate, badDateErr) = PayablesQueryService.buildPendingDraft(
+            title = "Netflix",
+            amount = 15.99,
+            billingDateIso = "not-a-date",
+            billingCycle = "Monthly",
+            currency = "USD",
+            category = null,
+            isRecurring = true,
+            description = null,
+            paymentMethod = null,
+            website = null,
+            notes = null,
+            defaultCurrency = "EUR",
+            existingCategories = listOf("Entertainment"),
+            today = today,
+        )
+        assertTrue(badDate == null && badDateErr != null)
+
+        val (draft, err) = PayablesQueryService.buildPendingDraft(
+            title = "Netflix",
+            amount = 15.99,
+            billingDateIso = "2026-12-15",
+            billingCycle = "annual",
+            currency = "INVALID",
+            category = "entertainment",
+            isRecurring = true,
+            description = "Standard Plan",
+            paymentMethod = null,
+            website = null,
+            notes = "Added via voice",
+            defaultCurrency = "EUR",
+            existingCategories = listOf("Entertainment", "Utilities"),
+            today = today,
+        )
+        assertTrue(err == null && draft != null)
+        assertEquals("Netflix", draft!!.title)
+        assertEquals("15.99", draft.amount)
+        assertEquals("EUR", draft.currency)
+        assertEquals("Yearly", draft.billingCycle)
+        assertEquals("2026-12-15", draft.billingDateIso)
+        assertEquals("Entertainment", draft.category)
+        assertEquals("Standard Plan", draft.description)
+        assertEquals("Added via voice", draft.notes)
+    }
 }

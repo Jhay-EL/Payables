@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.*
@@ -21,10 +23,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.api.PayablesApiContentProvider
 import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
@@ -34,14 +38,21 @@ import kotlinx.coroutines.launch
 @Composable
 fun AgentApiSettingsScreen(
     onBack: () -> Unit = {},
+    onOpenPendingReview: () -> Unit = {},
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
     val queryService = app?.payablesQueryService
+    val pendingStore = app?.agentPendingPayableStore
+    val pendingDrafts by (pendingStore?.drafts?.collectAsState() ?: remember { mutableStateOf(emptyList()) })
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        pendingStore?.reload()
+    }
 
     var apiEnabled by remember { mutableStateOf(settingsManager.isExternalApiEnabled()) }
     var shareDetails by remember { mutableStateOf(settingsManager.isExternalApiShareDetails()) }
@@ -60,7 +71,7 @@ fun AgentApiSettingsScreen(
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText(label, text))
         coroutineScope.launch {
-            snackbarHostState.showSnackbar("Copied $label")
+            snackbarHostState.showSnackbar(context.getString(R.string.agent_api_copied_snackbar, label))
         }
     }
 
@@ -69,7 +80,7 @@ fun AgentApiSettingsScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             AppCollapsingTopBar(
-                title = "AI Agents & API",
+                title = stringResource(R.string.agent_api_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -87,19 +98,65 @@ fun AgentApiSettingsScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "AI Agents & API",
+                text = stringResource(R.string.agent_api_title),
                 titleTransitionState = titleTransitionState,
             )
 
             Text(
-                text = "Control whether on-device OS AI agents (Android AppFunctions) and authorized 3rd-party apps can query your Payables data.",
+                text = stringResource(R.string.agent_api_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.lg),
             )
 
+            // Pending AI Agent Payable Reviews (shown when external agents have staged drafts)
+            AnimatedVisibility(visible = pendingDrafts.isNotEmpty()) {
+                Column(modifier = Modifier.padding(bottom = spacing.section)) {
+                    AppSectionHeader(text = stringResource(R.string.agent_api_section_pending_reviews))
+                    AppGroupedCard(
+                        onClick = onOpenPendingReview,
+                        isFirst = true,
+                        isLast = true,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(spacing.card),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                        ) {
+                            AppIconBadge(backgroundColor = MaterialTheme.colorScheme.primaryContainer) {
+                                Icon(
+                                    imageVector = Icons.Filled.PendingActions,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(iconSizes.sm),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.agent_api_pending_reviews_title, pendingDrafts.size),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.agent_api_pending_reviews_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
             // 1. Access & Privacy Controls
-            AppSectionHeader(text = "Access Controls")
+            AppSectionHeader(text = stringResource(R.string.agent_api_section_access_controls))
             AppGroupedCard(
                 onClick = {
                     val next = !apiEnabled
@@ -125,9 +182,9 @@ fun AgentApiSettingsScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Enable External API & AI Agents", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.agent_api_enable_title), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Allow on-device assistants and permitted apps to read Payables data",
+                            text = stringResource(R.string.agent_api_enable_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -170,13 +227,11 @@ fun AgentApiSettingsScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Allow Full Subscription List", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.agent_api_share_details_title), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = if (shareDetails) {
-                                "Shares individual titles, amounts, and due dates (notes stay private)"
-                            } else {
-                                "Totals-Only mode: shares monthly/yearly totals and counts only"
-                            },
+                            text = stringResource(
+                                if (shareDetails) R.string.agent_api_share_details_on else R.string.agent_api_share_details_off,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -220,9 +275,9 @@ fun AgentApiSettingsScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Allow Agent Write Actions", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.agent_api_allow_writes_title), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Let OS AI agents mark bills as paid, pause, or resume payables",
+                            text = stringResource(R.string.agent_api_allow_writes_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -241,7 +296,7 @@ fun AgentApiSettingsScreen(
             Spacer(modifier = Modifier.height(spacing.section))
 
             // 2. On-Device AI Agent Voice Examples (Android AppFunctions)
-            AppSectionHeader(text = "On-Device AI Agent Examples")
+            AppSectionHeader(text = stringResource(R.string.agent_api_section_examples))
             AppGroupedCard(
                 onClick = {},
                 enabled = false,
@@ -264,16 +319,13 @@ fun AgentApiSettingsScreen(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Android AppFunctions (Android 16+)",
+                            text = stringResource(R.string.agent_api_appfunctions_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                     Text(
-                        text = "• \"What is the total cost of my subscriptions this month in Payables?\"\n" +
-                            "• \"What bills are due in the next 7 days in Payables?\"\n" +
-                            "• \"How much will I save if I cancel Netflix and Spotify in Payables?\"\n" +
-                            "• \"Mark Discord as paid in Payables\" (when write actions are enabled)",
+                        text = stringResource(R.string.agent_api_appfunctions_examples),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -283,12 +335,12 @@ fun AgentApiSettingsScreen(
             Spacer(modifier = Modifier.height(spacing.section))
 
             // 3. 3rd-Party ContentProvider API Reference
-            AppSectionHeader(text = "3rd-Party App API (Read-Only)")
+            AppSectionHeader(text = stringResource(R.string.agent_api_section_third_party))
             val endpoints = listOf(
-                "Summary" to "content://${PayablesApiContentProvider.AUTHORITY}/v1/summary",
-                "Payables" to "content://${PayablesApiContentProvider.AUTHORITY}/v1/payables",
-                "Upcoming" to "content://${PayablesApiContentProvider.AUTHORITY}/v1/upcoming?days=30",
-                "Categories" to "content://${PayablesApiContentProvider.AUTHORITY}/v1/categories",
+                stringResource(R.string.agent_api_endpoint_summary) to "content://${PayablesApiContentProvider.AUTHORITY}/v1/summary",
+                stringResource(R.string.agent_api_endpoint_payables) to "content://${PayablesApiContentProvider.AUTHORITY}/v1/payables",
+                stringResource(R.string.agent_api_endpoint_upcoming) to "content://${PayablesApiContentProvider.AUTHORITY}/v1/upcoming?days=30",
+                stringResource(R.string.agent_api_endpoint_categories) to "content://${PayablesApiContentProvider.AUTHORITY}/v1/categories",
             )
             AppGroupedCard(
                 onClick = {},
@@ -303,7 +355,7 @@ fun AgentApiSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
                     Text(
-                        text = "Required Permission: com.app.payables.permission.READ_PAYABLES",
+                        text = stringResource(R.string.agent_api_required_permission, "com.app.payables.permission.READ_PAYABLES"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -327,7 +379,7 @@ fun AgentApiSettingsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = "Copy $label URI",
+                                    contentDescription = stringResource(R.string.agent_api_copy_uri_cd, label),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -354,7 +406,11 @@ fun AgentApiSettingsScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isLoadingPreview) "Loading Preview…" else "Preview API JSON Output")
+                        Text(
+                            stringResource(
+                                if (isLoadingPreview) R.string.agent_api_loading_preview else R.string.agent_api_preview_button,
+                            ),
+                        )
                     }
 
                     AnimatedVisibility(visible = !previewJson.isNullOrBlank()) {
@@ -376,15 +432,20 @@ fun AgentApiSettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "Live API Output",
+                                        text = stringResource(R.string.agent_api_live_output_title),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     AppTextButton(
-                                        onClick = { copyToClipboard("API JSON", previewJson.orEmpty()) },
+                                        onClick = {
+                                            copyToClipboard(
+                                                context.getString(R.string.agent_api_json_clip_label),
+                                                previewJson.orEmpty(),
+                                            )
+                                        },
                                         shapes = ButtonDefaults.shapes(),
                                     ) {
-                                        Text("Copy JSON")
+                                        Text(stringResource(R.string.agent_api_copy_json))
                                     }
                                 }
                                 Text(
