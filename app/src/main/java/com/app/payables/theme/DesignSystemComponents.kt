@@ -2190,10 +2190,20 @@ fun AppTimePickerDialog(
                 confirmButton()
             }
         },
-        title = title,
+        title = {
+            CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
+                title()
+            }
+        },
         modifier = with(dialogBackdrop) { modifier.applyModifier(shape) },
         properties = properties,
-        modeToggleButton = modeToggleButton,
+        modeToggleButton = modeToggleButton?.let { toggle ->
+            {
+                CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {
+                    toggle()
+                }
+            }
+        },
         dismissButton = dismissButton?.let { dismiss ->
             {
                 CompositionLocalProvider(LocalInFrostedOverlay provides frostedGlass) {

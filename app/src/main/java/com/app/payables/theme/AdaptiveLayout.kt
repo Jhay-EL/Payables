@@ -7,6 +7,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
+import kotlinx.coroutines.CancellationException
 
 // AdaptiveLayout.kt
 // Centralized window size class and Jetpack WindowManager folding posture detection.
@@ -74,10 +76,15 @@ data class AdaptiveLayoutInfo(
 ) {
     val isCompactWidth: Boolean get() = widthClass == AppWindowWidthClass.Compact
 
-    /** True when the screen can comfortably host a two-pane master-detail layout. */
+    /**
+     * True when the screen can comfortably host a two-pane master-detail layout (unfolded
+     * foldables and tablets). Excludes Compact-height windows such as regular phones in landscape.
+     */
     val isDualPane: Boolean
-        get() = (widthClass != AppWindowWidthClass.Compact) ||
-            (posture == FoldablePosture.Book && widthDp >= 500.dp)
+        get() = heightClass != AppWindowHeightClass.Compact && (
+            (widthClass != AppWindowWidthClass.Compact) ||
+                (posture == FoldablePosture.Book && widthDp >= 500.dp)
+            )
 
     val isExpandedWidth: Boolean get() = widthClass == AppWindowWidthClass.Expanded
 
@@ -153,17 +160,32 @@ fun computeAdaptiveLayoutInfo(
 @Composable
 fun rememberAdaptiveLayoutInfo(activity: ComponentActivity): AdaptiveLayoutInfo {
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
     val containerSize = LocalWindowInfo.current.containerSize
-    val widthDp = with(density) { containerSize.width.toDp() }
-    val heightDp = with(density) { containerSize.height.toDp() }
+    val widthDp = if (containerSize.width > 0) {
+        with(density) { containerSize.width.toDp() }
+    } else {
+        configuration.screenWidthDp.dp
+    }
+    val heightDp = if (containerSize.height > 0) {
+        with(density) { containerSize.height.toDp() }
+    } else {
+        configuration.screenHeightDp.dp
+    }
 
     val windowLayoutInfo by produceState<WindowLayoutInfo?>(
         initialValue = null,
         key1 = activity,
     ) {
-        WindowInfoTracker.getOrCreate(activity)
-            .windowLayoutInfo(activity)
-            .collect { info -> value = info }
+        try {
+            WindowInfoTracker.getOrCreate(activity)
+                .windowLayoutInfo(activity)
+                .collect { info -> value = info }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            value = null
+        }
     }
 
     val foldingFeature = remember(windowLayoutInfo) {

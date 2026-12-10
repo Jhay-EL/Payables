@@ -2,6 +2,8 @@
 
 package com.app.payables.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
@@ -30,12 +33,14 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.AiFlagType
 import com.app.payables.data.AiQuestionAnswer
 import com.app.payables.data.AiSubscriptionAdvisorService
@@ -62,6 +68,11 @@ private enum class AdvisorAnalysisUiState {
     Idle,
     Analyzing,
     Ready,
+}
+
+private enum class AdvisorSubScreen {
+    Overview,
+    Simulator,
 }
 
 @Suppress("UseDestructuring")
@@ -159,7 +170,8 @@ fun AiAdvisorScreen(
     var isAnalyzing by remember { mutableStateOf(value = false) }
     var analysisError by remember { mutableStateOf<String?>(null) }
 
-    // Interactive What-If Cancel Simulator state
+    // Interactive What-If Cancel Simulator state (shared with WhatIfSimulatorScreen)
+    var showSimulator by rememberSaveable { mutableStateOf(value = false) }
     var simulatedCancelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     @Suppress("UseDestructuring")
     val whatIfResult by remember(activePayables, simulatedCancelIds) {
@@ -167,28 +179,6 @@ fun AiAdvisorScreen(
             AiSubscriptionAdvisorService.calculateWhatIfSavings(activePayables, simulatedCancelIds)
         }
     }
-
-    // Animated simulator metrics for fluid feedback
-    val animatedMonthlySavings by animateFloatAsState(
-        targetValue = whatIfResult.monthlySavings.toFloat(),
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "whatIfMonthlySavings",
-    )
-    val animatedYearlySavings by animateFloatAsState(
-        targetValue = whatIfResult.yearlySavings.toFloat(),
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "whatIfYearlySavings",
-    )
-    val animatedProjectedTotal by animateFloatAsState(
-        targetValue = whatIfResult.projectedMonthlyTotal.toFloat(),
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "whatIfProjectedTotal",
-    )
-    val animatedReductionFraction by animateFloatAsState(
-        targetValue = (whatIfResult.percentReduction / 100.0).toFloat().coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "whatIfReductionFraction",
-    )
 
     // Ask AI Q&A state
     var questionText by remember { mutableStateOf("") }
@@ -229,17 +219,17 @@ fun AiAdvisorScreen(
                     }
                 }
                 is GeminiResult.MissingApiKey ->
-                    analysisError = "Configure your Gemini API key or switch to On-Device Nano in AI Engine settings."
+                    analysisError = context.getString(R.string.advisor_error_missing_api_key)
                 is GeminiResult.InvalidApiKey ->
-                    analysisError = res.detail ?: "Invalid Gemini API key."
+                    analysisError = res.detail ?: context.getString(R.string.advisor_error_invalid_api_key)
                 is GeminiResult.RateLimitExceeded ->
-                    analysisError = "Gemini rate limit reached. Try again shortly or switch model in AI Engine."
+                    analysisError = context.getString(R.string.advisor_error_rate_limit)
                 is GeminiResult.HttpError ->
-                    analysisError = "Gemini API error (${res.statusCode}): ${res.detail.orEmpty()}"
+                    analysisError = context.getString(R.string.advisor_error_http, res.statusCode, res.detail.orEmpty())
                 is GeminiResult.NetworkError ->
-                    analysisError = res.message ?: "Network error contacting AI engine."
+                    analysisError = res.message ?: context.getString(R.string.advisor_error_network)
                 is GeminiResult.ParseError ->
-                    analysisError = res.message ?: "Could not parse AI analysis response."
+                    analysisError = res.message ?: context.getString(R.string.advisor_error_parse)
             }
             isAnalyzing = false
         }
@@ -265,17 +255,17 @@ fun AiAdvisorScreen(
                     qaHistory = listOf(res.value) + qaHistory.take(4)
                 }
                 is GeminiResult.MissingApiKey ->
-                    askError = "Configure your AI Engine first."
+                    askError = context.getString(R.string.advisor_ask_error_missing_api_key)
                 is GeminiResult.InvalidApiKey ->
-                    askError = res.detail ?: "Invalid Gemini API key."
+                    askError = res.detail ?: context.getString(R.string.advisor_error_invalid_api_key)
                 is GeminiResult.RateLimitExceeded ->
-                    askError = "Rate limit exceeded. Try again shortly."
+                    askError = context.getString(R.string.advisor_ask_error_rate_limit)
                 is GeminiResult.HttpError ->
-                    askError = "API error (${res.statusCode}): ${res.detail.orEmpty()}"
+                    askError = context.getString(R.string.advisor_ask_error_http, res.statusCode, res.detail.orEmpty())
                 is GeminiResult.NetworkError ->
-                    askError = res.message ?: "Network error."
+                    askError = res.message ?: context.getString(R.string.advisor_ask_error_network)
                 is GeminiResult.ParseError ->
-                    askError = res.message ?: "Could not generate an answer."
+                    askError = res.message ?: context.getString(R.string.advisor_ask_error_parse)
             }
             isAsking = false
         }
@@ -299,11 +289,37 @@ fun AiAdvisorScreen(
         else -> AdvisorAnalysisUiState.Idle
     }
 
+    val activeSubScreen = if (showSimulator) AdvisorSubScreen.Simulator else AdvisorSubScreen.Overview
+
+    BackHandler(enabled = showSimulator) {
+        showSimulator = false
+    }
+
+    AnimatedContent(
+        targetState = activeSubScreen,
+        transitionSpec = AppTransitions.subScreenSharedAxisHorizontal(
+            isForward = { initial, target -> target.ordinal > initial.ordinal },
+        ),
+        label = "AiAdvisorSubScreenTransition",
+    ) { subScreen ->
+        when (subScreen) {
+            AdvisorSubScreen.Simulator -> {
+                WhatIfSimulatorScreen(
+                    activePayables = activePayables,
+                    activeRecurring = activeRecurring,
+                    mainCurrency = mainCurrency,
+                    simulatedCancelIds = simulatedCancelIds,
+                    aiFlaggedIds = aiFlaggedIds,
+                    onSimulatedCancelIdsChange = { simulatedCancelIds = it },
+                    onBack = { showSimulator = false },
+                )
+            }
+            AdvisorSubScreen.Overview -> {
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "AI Advisor",
+                title = stringResource(R.string.advisor_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -314,7 +330,7 @@ fun AiAdvisorScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Tune,
-                            contentDescription = "AI Engine Settings",
+                            contentDescription = stringResource(R.string.advisor_cd_ai_engine_settings),
                         )
                     }
                     if (isAiReady && activePayables.isNotEmpty()) {
@@ -326,7 +342,7 @@ fun AiAdvisorScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Refresh AI Analysis",
+                                contentDescription = stringResource(R.string.advisor_cd_refresh_analysis),
                             )
                         }
                     }
@@ -337,13 +353,13 @@ fun AiAdvisorScreen(
         val analysisContent: @Composable (Boolean) -> Unit = { showHeroTitle ->
             if (showHeroTitle) {
                 AppHeroTitle(
-                    text = "AI Advisor",
+                    text = stringResource(R.string.advisor_title),
                     titleTransitionState = titleTransitionState,
                 )
             }
 
             // 1. AI Spending Analysis
-            AppSectionHeader(text = "AI Spending Analysis")
+            AppSectionHeader(text = stringResource(R.string.advisor_section_spending_analysis))
 
             if (activePayables.isEmpty()) {
                 AppGroupedCard(
@@ -353,7 +369,7 @@ fun AiAdvisorScreen(
                     isLast = true,
                 ) {
                     Text(
-                        text = "Add at least one active subscription to unlock AI savings insights.",
+                        text = stringResource(R.string.advisor_empty_subscriptions),
                         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp),
@@ -407,7 +423,11 @@ fun AiAdvisorScreen(
                                             )
                                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    text = "Analyzing ${activePayables.size} subscriptions…",
+                                                    text = if (activePayables.size == 1) {
+                                                        stringResource(R.string.advisor_analyzing_one, activePayables.size)
+                                                    } else {
+                                                        stringResource(R.string.advisor_analyzing_other, activePayables.size)
+                                                    },
                                                     style = MaterialTheme.typography.titleMedium,
                                                 )
                                                 Text(
@@ -471,13 +491,13 @@ fun AiAdvisorScreen(
                                                 )
                                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(
-                                                        text = "Up to $monthlyStr / mo",
+                                                        text = stringResource(R.string.advisor_up_to_monthly, monthlyStr),
                                                         style = MaterialTheme.typography.headlineMedium,
                                                         color = MaterialTheme.colorScheme.primary,
                                                         fontWeight = FontWeight.SemiBold,
                                                     )
                                                     Text(
-                                                        text = "$yearlyStr potential annual savings",
+                                                        text = stringResource(R.string.advisor_potential_annual_savings, yearlyStr),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -506,7 +526,7 @@ fun AiAdvisorScreen(
                                         verticalArrangement = Arrangement.spacedBy(16.dp),
                                     ) {
                                         Text(
-                                            text = "Spot overlapping services, recent price hikes, and personalized ways to reduce your recurring spend.",
+                                            text = stringResource(R.string.advisor_idle_description),
                                             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -521,7 +541,7 @@ fun AiAdvisorScreen(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Set Up AI Engine")
+                                                Text(stringResource(R.string.advisor_setup_ai_engine))
                                             }
                                         } else {
                                             AppButton(
@@ -534,7 +554,7 @@ fun AiAdvisorScreen(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Analyze My Subscriptions")
+                                                Text(stringResource(R.string.advisor_analyze_subscriptions))
                                             }
                                         }
                                     }
@@ -568,7 +588,7 @@ fun AiAdvisorScreen(
             if (flags.isNotEmpty()) {
                 Column {
                     Spacer(modifier = Modifier.height(spacing.section + 4.dp))
-                    AppSectionHeader(text = "Subscriptions to Review")
+                    AppSectionHeader(text = stringResource(R.string.advisor_section_subscriptions_to_review))
                     for ((index, flag) in flags.withIndex()) {
                         val monthlyStr = CurrencyFormatter.formatCurrency(flag.monthlySavings, mainCurrency, platformLocale)
                         val yearlyStr = CurrencyFormatter.formatCurrency(flag.yearlySavings, mainCurrency, platformLocale)
@@ -647,7 +667,12 @@ fun AiAdvisorScreen(
                                             .padding(horizontal = 10.dp, vertical = 4.dp),
                                     ) {
                                         Text(
-                                            text = flag.flagType.label,
+                                            text = when (flag.flagType) {
+                                                AiFlagType.OVERLAP -> stringResource(R.string.advisor_flag_overlap)
+                                                AiFlagType.HIGH_COST -> stringResource(R.string.advisor_flag_high_cost)
+                                                AiFlagType.PRICE_HIKE -> stringResource(R.string.advisor_flag_price_hike)
+                                                AiFlagType.REVIEW -> stringResource(R.string.advisor_flag_review)
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                                         )
@@ -666,7 +691,7 @@ fun AiAdvisorScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "Saves $monthlyStr/mo · $yearlyStr/yr",
+                                        text = stringResource(R.string.advisor_saves_monthly_yearly, monthlyStr, yearlyStr),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium,
@@ -688,7 +713,11 @@ fun AiAdvisorScreen(
                                                 )
                                             }
                                             Text(
-                                                text = if (isSimulated) "In simulator" else "Simulate",
+                                                text = if (isSimulated) {
+                                                    stringResource(R.string.advisor_in_simulator)
+                                                } else {
+                                                    stringResource(R.string.advisor_simulate)
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = pillTextColor,
                                             )
@@ -706,7 +735,7 @@ fun AiAdvisorScreen(
             if (tips.isNotEmpty()) {
                 Column {
                     Spacer(modifier = Modifier.height(spacing.section + 4.dp))
-                    AppSectionHeader(text = "Ways to Save Money")
+                    AppSectionHeader(text = stringResource(R.string.advisor_section_ways_to_save))
                     tips.forEachIndexed { index, tip ->
                         AppGroupedCard(
                             onClick = {},
@@ -758,7 +787,7 @@ fun AiAdvisorScreen(
                                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                                         ) {
                                             Text(
-                                                text = "Est. ~$estStr / month",
+                                                text = stringResource(R.string.advisor_est_monthly_savings, estStr),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                             )
@@ -779,220 +808,94 @@ fun AiAdvisorScreen(
                 if (addLeadingSpacer) {
                     Spacer(modifier = Modifier.height(spacing.section + 4.dp))
                 }
-                AppSectionHeader(text = "What-If Cancellation Simulator")
+                AppSectionHeader(text = stringResource(R.string.advisor_section_simulator))
+
+                val savedMonthlyStr = CurrencyFormatter.formatCurrency(
+                    whatIfResult.monthlySavings,
+                    mainCurrency,
+                    platformLocale,
+                )
+                val savedYearlyStr = CurrencyFormatter.formatCurrency(
+                    whatIfResult.yearlySavings,
+                    mainCurrency,
+                    platformLocale,
+                )
+                val pctText = String.format(Locale.US, "%.0f%%", whatIfResult.percentReduction)
 
                 AppGroupedCard(
-                    onClick = {},
-                    enabled = false,
+                    onClick = { showSimulator = true },
                     isFirst = true,
-                    isLast = false,
+                    isLast = true,
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Savings,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    text = if (simulatedCancelIds.isEmpty()) {
-                                        "Tap subscriptions to simulate"
-                                    } else {
-                                        "Cancelling ${simulatedCancelIds.size} item${if (simulatedCancelIds.size == 1) "" else "s"}"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                            if (simulatedCancelIds.isNotEmpty()) {
-                                AppTextButton(
-                                    onClick = { simulatedCancelIds = emptySet() },
-                                    shapes = ButtonDefaults.shapes(),
-                                ) {
-                                    Text("Clear")
-                                }
-                            } else if (aiFlaggedIds.isNotEmpty()) {
-                                AppTextButton(
-                                    onClick = { simulatedCancelIds = aiFlaggedIds },
-                                    shapes = ButtonDefaults.shapes(),
-                                ) {
-                                    Text("AI Picks")
-                                }
-                            }
-                        }
-
-                        // Two-column minimal animated savings strip
-                        val savedMonthlyStr = CurrencyFormatter.formatCurrency(
-                            animatedMonthlySavings.toDouble(),
-                            mainCurrency,
-                            platformLocale,
-                        )
-                        val savedYearlyStr = CurrencyFormatter.formatCurrency(
-                            animatedYearlySavings.toDouble(),
-                            mainCurrency,
-                            platformLocale,
-                        )
-                        val projectedStr = CurrencyFormatter.formatCurrency(
-                            animatedProjectedTotal.toDouble(),
-                            mainCurrency,
-                            platformLocale,
-                        )
-                        val pctText = String.format(Locale.US, "%.0f%%", animatedReductionFraction * 100f)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "Monthly Savings",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = savedMonthlyStr,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "Yearly Savings",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = savedYearlyStr,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-
-                        // Animated reduction progress bar
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            LinearProgressIndicator(
-                                progress = { animatedReductionFraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(CircleShape),
+                        AppIconBadge(backgroundColor = MaterialTheme.colorScheme.primaryContainer) {
+                            Icon(
+                                imageVector = Icons.Filled.Savings,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(iconSizes.sm),
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = "Projected: $projectedStr / mo",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = "$pctText reduction",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
                         }
-                    }
-                }
-
-                activeRecurring.forEachIndexed { index, payable ->
-                    val isChecked = payable.id in simulatedCancelIds
-                    val isAiPick = payable.id in aiFlaggedIds
-                    val monthlyCost = SpendingInsightsCalculator.monthlyEquivalentCost(payable)
-                    val monthlyStr = CurrencyFormatter.formatCurrency(monthlyCost, mainCurrency, platformLocale)
-                    val yearlyStr = CurrencyFormatter.formatCurrency(monthlyCost * 12.0, mainCurrency, platformLocale)
-
-                    AppGroupedCard(
-                        onClick = {
-                            simulatedCancelIds = if (isChecked) {
-                                simulatedCancelIds - payable.id
-                            } else {
-                                simulatedCancelIds + payable.id
-                            }
-                        },
-                        selected = isChecked,
-                        isFirst = false,
-                        isLast = index == activeRecurring.lastIndex,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { checked ->
-                                    simulatedCancelIds = if (checked) {
-                                        simulatedCancelIds + payable.id
-                                    } else {
-                                        simulatedCancelIds - payable.id
-                                    }
+                            Text(
+                                text = if (simulatedCancelIds.isEmpty()) {
+                                    stringResource(R.string.advisor_section_simulator)
+                                } else if (simulatedCancelIds.size == 1) {
+                                    stringResource(R.string.advisor_simulator_cancelling_one, simulatedCancelIds.size)
+                                } else {
+                                    stringResource(R.string.advisor_simulator_cancelling_other, simulatedCancelIds.size)
                                 },
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    AppHoldMarqueeText(
-                                        text = payable.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        modifier = Modifier.weight(1f, fill = false),
+                            Text(
+                                text = if (simulatedCancelIds.isEmpty()) {
+                                    stringResource(R.string.advisor_simulator_prompt)
+                                } else {
+                                    stringResource(R.string.advisor_saves_monthly_yearly, savedMonthlyStr, savedYearlyStr)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (simulatedCancelIds.isEmpty()) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (simulatedCancelIds.isNotEmpty() && (whatIfResult.percentReduction > 0.0)) {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        RoundedCornerShape(radii.badge),
                                     )
-                                    if (isAiPick) {
-                                        Box(
-                                            modifier = Modifier
-                                                .background(
-                                                    MaterialTheme.colorScheme.primaryContainer,
-                                                    RoundedCornerShape(radii.badge),
-                                                )
-                                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                                        ) {
-                                            Text(
-                                                text = "AI Pick",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            )
-                                        }
-                                    }
-                                }
-                                AppHoldMarqueeText(
-                                    text = "$monthlyStr/mo · $yearlyStr/yr · ${payable.category}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "-$pctText",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                         }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -1000,7 +903,7 @@ fun AiAdvisorScreen(
             // 5. Ask AI About Your Payables
             if (activePayables.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(spacing.section + 4.dp))
-                AppSectionHeader(text = "Ask AI About Your Payables")
+                AppSectionHeader(text = stringResource(R.string.advisor_section_ask_ai))
                 AppGroupedCard(
                     onClick = {},
                     enabled = false,
@@ -1014,9 +917,9 @@ fun AiAdvisorScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         val quickPrompts = listOf(
-                            "Which subscriptions overlap?",
-                            "How can I cut 20% of my bill?",
-                            "What costs me the most this year?",
+                            stringResource(R.string.advisor_quick_prompt_overlap),
+                            stringResource(R.string.advisor_quick_prompt_cut_bill),
+                            stringResource(R.string.advisor_quick_prompt_most_expensive),
                         )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -1051,7 +954,7 @@ fun AiAdvisorScreen(
                                 singleLine = true,
                                 enabled = isAiReady && !isAsking,
                                 shape = RoundedCornerShape(24.dp),
-                                placeholder = { Text("Ask about your subscriptions…") },
+                                placeholder = { Text(stringResource(R.string.advisor_ask_placeholder)) },
                             )
                             FilledIconButton(
                                 onClick = { submitQuestion(questionText) },
@@ -1067,7 +970,7 @@ fun AiAdvisorScreen(
                                 } else {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = "Ask AI",
+                                        contentDescription = stringResource(R.string.advisor_cd_ask_ai),
                                     )
                                 }
                             }
@@ -1117,7 +1020,7 @@ fun AiAdvisorScreen(
             Spacer(modifier = Modifier.height(spacing.lg))
 
             Text(
-                text = "AI-generated insights and answers are for informational purposes only and do not constitute professional financial advice. Always verify subscription prices and billing terms directly.",
+                text = stringResource(R.string.advisor_disclaimer),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.padding(horizontal = spacing.xs),
@@ -1209,6 +1112,9 @@ fun AiAdvisorScreen(
                     analysisContent(true)
                     interactiveToolsContent(true)
                 }
+            }
+        }
+    }
             }
         }
     }

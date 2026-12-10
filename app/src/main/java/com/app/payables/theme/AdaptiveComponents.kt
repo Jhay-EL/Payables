@@ -47,8 +47,9 @@ fun AdaptiveTwoPaneLayout(
         (adaptiveInfo.widthDp - hinge.boundsDp.right) >= 240.dp
 
     if (useVerticalHingeSplit) {
-        val leftWidth = hinge.boundsDp.left.coerceAtLeast(240.dp)
         val hingeGap = hinge.widthDp.coerceAtLeast(16.dp)
+        val extraPad = ((hingeGap - hinge.widthDp) / 2f).coerceAtLeast(0.dp)
+        val leftWidth = (hinge.boundsDp.left - extraPad).coerceAtLeast(240.dp)
         Row(modifier = modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -124,8 +125,9 @@ fun AdaptiveTabletopLayout(
     showDivider: Boolean = true,
 ) {
     val hinge = adaptiveInfo.hinge
-    val topHeight = hinge.boundsDp.top.coerceAtLeast(160.dp)
     val hingeGap = hinge.heightDp.coerceAtLeast(16.dp)
+    val extraPad = ((hingeGap - hinge.heightDp) / 2f).coerceAtLeast(0.dp)
+    val topHeight = (hinge.boundsDp.top - extraPad).coerceAtLeast(160.dp)
 
     Column(modifier = modifier.fillMaxSize()) {
         Box(

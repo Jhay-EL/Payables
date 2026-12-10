@@ -1,6 +1,7 @@
 package com.app.payables.data
 
 import com.app.payables.ui.PayableItemData
+import com.app.payables.util.AppLanguageManager
 import com.app.payables.util.SettingsManager
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -60,19 +61,20 @@ class AiSubscriptionAdvisorService(
         }
 
         /**
-         * Stable fingerprint of active subscriptions + currency + active engine for cache validation.
+         * Stable fingerprint of active subscriptions + currency + active engine + language for cache validation.
          */
         fun computeFingerprint(
             activePayables: List<PayableItemData>,
             mainCurrency: String,
             engineLabel: String,
+            languageTag: String = AppLanguageManager.getEffectiveLanguageTag(),
         ): String {
             val itemsPart = activePayables
                 .sortedBy { it.id }
                 .joinToString("|") { p ->
                     "${p.id}:${p.name}:${p.price}:${p.currency}:${p.billingCycle}:${p.category}:${p.isRecurring}"
                 }
-            return "$mainCurrency#$engineLabel#$itemsPart".hashCode().toString()
+            return "$mainCurrency#$engineLabel#$languageTag#$itemsPart".hashCode().toString()
         }
 
         /**
@@ -277,6 +279,7 @@ class AiSubscriptionAdvisorService(
         val prompt = buildString {
             appendLine("You are a personal subscription & bill optimization advisor.")
             appendLine("Analyze the user's subscriptions below and return ONLY valid JSON.")
+            appendLine(AppLanguageManager.getAiOutputLanguageInstruction())
             appendLine("Goals:")
             appendLine("1. Write a concise 2-sentence executiveSummary mentioning total monthly/yearly cost and biggest saving opportunity.")
             appendLine("2. Set spendingVerdict to one of: 'Healthy', 'Moderate', 'Optimization Opportunity'.")
@@ -349,6 +352,7 @@ class AiSubscriptionAdvisorService(
 
         val prompt = buildString {
             appendLine("You are a helpful personal finance assistant inside the Payables app.")
+            appendLine(AppLanguageManager.getAiOutputLanguageInstruction())
             appendLine("Answer the user's question concisely (max 4-5 short bullet points or 1 short paragraph) using ONLY the subscription data below. Use $mainCurrency for totals.")
             appendLine()
             appendLine(snapshot)
