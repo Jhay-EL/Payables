@@ -45,9 +45,8 @@ import com.app.payables.data.AiSubscriptionAdvisorService
 import com.app.payables.data.SpendingInsightsCalculator
 import com.app.payables.theme.AdaptiveTabletopLayout
 import com.app.payables.theme.AdaptiveTwoPaneLayout
-import com.app.payables.theme.AppCollapsingTopBar
+import com.app.payables.theme.AppCompactTopAppBar
 import com.app.payables.theme.AppGroupedCard
-import com.app.payables.theme.AppHeroTitle
 import com.app.payables.theme.AppHoldMarqueeText
 import com.app.payables.theme.AppTextButton
 import com.app.payables.theme.AppTopBarScaffold
@@ -55,9 +54,6 @@ import com.app.payables.theme.LocalAdaptiveLayoutInfo
 import com.app.payables.theme.LocalAppDimensions
 import com.app.payables.theme.appBarScreenBottomPadding
 import com.app.payables.theme.rememberPinnedTopBarScrollBehavior
-import com.app.payables.theme.rememberTitleFlingBehavior
-import com.app.payables.theme.rememberTitleMagnetEffect
-import com.app.payables.theme.rememberTitleTransitionState
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.LocalizedLabelMapper
 import java.util.Locale
@@ -105,9 +101,6 @@ fun WhatIfSimulatorScreen(
     val scrollState = rememberScrollState()
     val secondaryScrollState = rememberScrollState()
     val adaptiveInfo = LocalAdaptiveLayoutInfo.current
-    val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
-    rememberTitleMagnetEffect(scrollState = scrollState)
-    val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     val summaryCardContent: @Composable (Boolean) -> Unit = { standalone ->
@@ -359,11 +352,10 @@ fun WhatIfSimulatorScreen(
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
-            AppCollapsingTopBar(
+            AppCompactTopAppBar(
                 title = stringResource(R.string.advisor_section_simulator),
-                titleTransitionState = titleTransitionState,
-                scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
+                scrollBehavior = topBarScrollBehavior,
             )
         },
     ) { paddingValues ->
@@ -412,15 +404,9 @@ fun WhatIfSimulatorScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = spacing.md)
-                                .verticalScroll(
-                                    state = scrollState,
-                                    flingBehavior = titleFlingBehavior,
-                                ),
+                                .verticalScroll(scrollState),
                         ) {
-                            AppHeroTitle(
-                                text = stringResource(R.string.advisor_section_simulator),
-                                titleTransitionState = titleTransitionState,
-                            )
+                            Spacer(modifier = Modifier.height(spacing.sm))
                             summaryCardContent(true)
                             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
                         }
@@ -432,7 +418,7 @@ fun WhatIfSimulatorScreen(
                                 .padding(horizontal = spacing.md)
                                 .verticalScroll(secondaryScrollState),
                         ) {
-                            Spacer(modifier = Modifier.height(spacing.md))
+                            Spacer(modifier = Modifier.height(spacing.sm))
                             checklistContent(true)
                             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
                         }
@@ -445,15 +431,9 @@ fun WhatIfSimulatorScreen(
                         .fillMaxSize()
                         .padding(top = paddingValues.calculateTopPadding())
                         .padding(horizontal = spacing.md)
-                        .verticalScroll(
-                            state = scrollState,
-                            flingBehavior = titleFlingBehavior,
-                        ),
+                        .verticalScroll(scrollState),
                 ) {
-                    AppHeroTitle(
-                        text = stringResource(R.string.advisor_section_simulator),
-                        titleTransitionState = titleTransitionState,
-                    )
+                    Spacer(modifier = Modifier.height(spacing.sm))
                     summaryCardContent(false)
                     if (activeRecurring.isNotEmpty()) {
                         checklistContent(false)
