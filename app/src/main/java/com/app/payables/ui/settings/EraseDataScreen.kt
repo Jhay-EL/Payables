@@ -17,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
 import com.app.payables.R
 import com.app.payables.data.ImportedIconsStore
+import com.app.payables.data.LocalLlmSubscriptionService
 import com.app.payables.theme.*
 import kotlinx.coroutines.launch
 
@@ -198,6 +199,8 @@ fun EraseDataScreen(
                                 customPaymentMethodRepository?.deleteAllCustomPaymentMethods()
                                 categoryRepository?.deleteAllCustomCategories()
                                 ImportedIconsStore.clearAllIcons(context)
+                                application?.localLlmSubscriptionService?.closeActiveEngine()
+                                LocalLlmSubscriptionService.clearAllImportedModels(context)
                                 application?.settingsManager?.clearEmailScannerData()
                             }
                         }

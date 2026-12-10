@@ -377,6 +377,7 @@ fun PriceIncreaseTrackerScreen(
                     ) {
                         val modeLabel = when (activeAnalysisMode) {
                             PriceIncreaseAnalysisMode.ON_DEVICE_NANO -> stringResource(R.string.price_tracker_mode_nano)
+                            PriceIncreaseAnalysisMode.ON_DEVICE_LOCAL_MODEL -> stringResource(R.string.price_tracker_mode_local_model)
                             PriceIncreaseAnalysisMode.CLOUD_GEMINI -> stringResource(R.string.price_tracker_mode_cloud)
                             PriceIncreaseAnalysisMode.LOCAL_HEURISTIC -> stringResource(R.string.price_tracker_mode_local)
                         }

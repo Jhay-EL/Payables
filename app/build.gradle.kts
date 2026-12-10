@@ -149,6 +149,9 @@ dependencies {
     // ML Kit GenAI Prompt API for on-device Gemini Nano inference via Android AICore
     implementation("com.google.mlkit:genai-prompt:1.0.0")
 
+    // LiteRT-LM for on-device local .litertlm model inference
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+
     // Jetpack AppFunctions for Android 16+/17 on-device AI agent tool calling
     implementation("androidx.appfunctions:appfunctions:1.0.0")
     ksp("androidx.appfunctions:appfunctions-compiler:1.0.0")

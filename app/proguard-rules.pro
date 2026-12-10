@@ -85,6 +85,10 @@
 # ==================== ML Kit GenAI (Gemini Nano) ====================
 -dontwarn com.google.mlkit.genai.**
 
+# ==================== LiteRT-LM (On-Device Local Models) ====================
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**
+
 # ==================== Jetpack AppFunctions & External API ====================
 -keep class com.app.payables.api.** { *; }
 -keep class androidx.appfunctions.** { *; }

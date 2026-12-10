@@ -2,7 +2,10 @@
 
 package com.app.payables.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -15,6 +18,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,6 +64,7 @@ import com.app.payables.data.GeminiResult
 import com.app.payables.data.NanoAvailability
 import com.app.payables.data.SpendingInsightsCalculator
 import com.app.payables.theme.*
+import com.app.payables.ui.settings.ProminentDisclosureDialog
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.flow.flowOf
@@ -74,6 +80,11 @@ private enum class AdvisorAnalysisUiState {
 private enum class AdvisorSubScreen {
     Overview,
     Simulator,
+}
+
+private sealed class AiReportTarget {
+    data object AdvisorReport : AiReportTarget()
+    data class QuestionAnswer(val item: AiQuestionAnswer) : AiReportTarget()
 }
 
 @Suppress("UseDestructuring")
@@ -97,7 +108,9 @@ fun AiAdvisorScreen(
     var mainCurrency by remember { mutableStateOf(settingsManager.getDefaultCurrency()) }
     var activeEngineLabel by remember { mutableStateOf(settingsManager.getActiveAiEngineDisplayName()) }
     var isOnDeviceMode by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
+    var isLocalModelMode by remember { mutableStateOf(settingsManager.isLocalModelAiEnabled()) }
     var hasApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
+    var localModelReady by remember { mutableStateOf(settingsManager.hasReadyLocalAiModel()) }
     var nanoReady by remember { mutableStateOf(value = false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -105,7 +118,9 @@ fun AiAdvisorScreen(
         mainCurrency = settingsManager.getDefaultCurrency()
         activeEngineLabel = settingsManager.getActiveAiEngineDisplayName()
         isOnDeviceMode = settingsManager.isOnDeviceAiEnabled()
+        isLocalModelMode = settingsManager.isLocalModelAiEnabled()
         hasApiKey = settingsManager.hasGeminiApiKey()
+        localModelReady = settingsManager.hasReadyLocalAiModel()
         if (isOnDeviceMode && (geminiNanoService != null)) {
             nanoReady = geminiNanoService.checkAvailability() is NanoAvailability.Available
         }
@@ -116,7 +131,9 @@ fun AiAdvisorScreen(
                 mainCurrency = settingsManager.getDefaultCurrency()
                 activeEngineLabel = settingsManager.getActiveAiEngineDisplayName()
                 isOnDeviceMode = settingsManager.isOnDeviceAiEnabled()
+                isLocalModelMode = settingsManager.isLocalModelAiEnabled()
                 hasApiKey = settingsManager.hasGeminiApiKey()
+                localModelReady = settingsManager.hasReadyLocalAiModel()
                 if (isOnDeviceMode && (geminiNanoService != null)) {
                     coroutineScope.launch {
                         nanoReady = geminiNanoService.checkAvailability() is NanoAvailability.Available
@@ -128,7 +145,11 @@ fun AiAdvisorScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val isAiReady = if (isOnDeviceMode) nanoReady else hasApiKey
+    val isAiReady = when {
+        isLocalModelMode -> localModelReady
+        isOnDeviceMode -> nanoReady
+        else -> hasApiKey
+    }
 
     val exchangeRates by remember(currencyExchangeRepository) {
         currencyExchangeRepository?.getAllRates() ?: flowOf(emptyList())
@@ -186,6 +207,23 @@ fun AiAdvisorScreen(
     var isAsking by remember { mutableStateOf(value = false) }
     var askError by remember { mutableStateOf<String?>(null) }
     var qaHistory by remember { mutableStateOf<List<AiQuestionAnswer>>(emptyList()) }
+
+    // Cloud AI consent & AI content reporting state
+    var showCloudConsentDialog by remember { mutableStateOf(value = false) }
+    var pendingCloudAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var reportTarget by remember { mutableStateOf<AiReportTarget?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    fun runWithCloudConsentIfNeeded(action: () -> Unit) {
+        val requiresConsent = !isOnDeviceMode && !isLocalModelMode &&
+            !settingsManager.hasCloudAiDisclosureConsent()
+        if (requiresConsent) {
+            pendingCloudAction = action
+            showCloudConsentDialog = true
+        } else {
+            action()
+        }
+    }
 
     LaunchedEffect(activePayables, mainCurrency, activeEngineLabel) {
         if ((advisorService != null) && activePayables.isNotEmpty() && (report == null)) {
@@ -317,6 +355,7 @@ fun AiAdvisorScreen(
             AdvisorSubScreen.Overview -> {
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             AppCollapsingTopBar(
                 title = stringResource(R.string.advisor_title),
@@ -336,7 +375,7 @@ fun AiAdvisorScreen(
                     if (isAiReady && activePayables.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(spacing.xs))
                         AppIconButton(
-                            onClick = { runAiAnalysis() },
+                            onClick = { runWithCloudConsentIfNeeded { runAiAnalysis() } },
                             enabled = !isAnalyzing,
                             shapes = IconButtonDefaults.shapes(),
                         ) {
@@ -460,21 +499,38 @@ fun AiAdvisorScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalArrangement = Arrangement.spacedBy(14.dp),
                                         ) {
-                                            // Minimal verdict pill
-                                            Box(
-                                                modifier = Modifier
-                                                    .background(
-                                                        MaterialTheme.colorScheme.primaryContainer,
-                                                        RoundedCornerShape(radii.badge),
-                                                    )
-                                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                            // Minimal verdict pill + Report AI output action
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Text(
-                                                    text = currentReport.spendingVerdict,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    fontWeight = FontWeight.Medium,
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .background(
+                                                            MaterialTheme.colorScheme.primaryContainer,
+                                                            RoundedCornerShape(radii.badge),
+                                                        )
+                                                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                                                ) {
+                                                    Text(
+                                                        text = currentReport.spendingVerdict,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { reportTarget = AiReportTarget.AdvisorReport },
+                                                    modifier = Modifier.size(32.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Flag,
+                                                        contentDescription = stringResource(R.string.advisor_cd_report_ai),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
                                             }
 
                                             // Hero potential savings callout
@@ -545,7 +601,7 @@ fun AiAdvisorScreen(
                                             }
                                         } else {
                                             AppButton(
-                                                onClick = { runAiAnalysis() },
+                                                onClick = { runWithCloudConsentIfNeeded { runAiAnalysis() } },
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
                                                 Icon(
@@ -929,7 +985,7 @@ fun AiAdvisorScreen(
                         ) {
                             quickPrompts.forEach { suggestion ->
                                 AssistChip(
-                                    onClick = { submitQuestion(suggestion) },
+                                    onClick = { runWithCloudConsentIfNeeded { submitQuestion(suggestion) } },
                                     enabled = isAiReady && !isAsking,
                                     shape = CircleShape,
                                     label = {
@@ -958,7 +1014,7 @@ fun AiAdvisorScreen(
                                 placeholder = { Text(stringResource(R.string.advisor_ask_placeholder)) },
                             )
                             FilledIconButton(
-                                onClick = { submitQuestion(questionText) },
+                                onClick = { runWithCloudConsentIfNeeded { submitQuestion(questionText) } },
                                 enabled = isAiReady && !isAsking && questionText.isNotBlank(),
                                 shapes = IconButtonDefaults.shapes(),
                                 modifier = Modifier.size(48.dp),
@@ -985,7 +1041,8 @@ fun AiAdvisorScreen(
                             )
                         }
 
-                        qaHistory.forEach { (question, answer, _) ->
+                        qaHistory.forEach { qa ->
+                            val (question, answer, _) = qa
                             key(question + answer.hashCode()) {
                                 Card(
                                     colors = CardDefaults.cardColors(
@@ -999,12 +1056,30 @@ fun AiAdvisorScreen(
                                             .padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            text = question,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = question,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            IconButton(
+                                                onClick = { reportTarget = AiReportTarget.QuestionAnswer(qa) },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Flag,
+                                                    contentDescription = stringResource(R.string.advisor_cd_report_ai),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(17.dp),
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = answer,
                                             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
@@ -1115,6 +1190,118 @@ fun AiAdvisorScreen(
                 }
             }
         }
+    }
+
+    if (showCloudConsentDialog) {
+        ProminentDisclosureDialog(
+            titleRes = R.string.cloud_ai_consent_title,
+            bodyRes = R.string.cloud_ai_consent_body,
+            agreeRes = R.string.cloud_ai_consent_agree,
+            cancelRes = R.string.cloud_ai_consent_cancel,
+            onAgree = {
+                settingsManager.setCloudAiDisclosureConsent(true)
+                showCloudConsentDialog = false
+                val action = pendingCloudAction
+                pendingCloudAction = null
+                action?.invoke()
+            },
+            onDismiss = {
+                showCloudConsentDialog = false
+                pendingCloudAction = null
+            },
+        )
+    }
+
+    reportTarget?.let { activeTarget ->
+        val reasonResIds = listOf(
+            R.string.advisor_report_reason_inaccurate,
+            R.string.advisor_report_reason_inappropriate,
+            R.string.advisor_report_reason_offtopic,
+        )
+        var selectedReasonRes by remember(activeTarget) { mutableIntStateOf(reasonResIds.first()) }
+        val selectedReasonLabel = stringResource(selectedReasonRes)
+
+        AppAlertDialog(
+            onDismissRequest = { reportTarget = null },
+            icon = { Icon(imageVector = Icons.Outlined.Flag, contentDescription = null) },
+            title = { Text(stringResource(R.string.advisor_report_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.advisor_report_dialog_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    reasonResIds.forEach { reasonRes ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedReasonRes = reasonRes },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selectedReasonRes == reasonRes,
+                                onClick = { selectedReasonRes = reasonRes },
+                            )
+                            Text(
+                                text = stringResource(reasonRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                    }
+                    AppTextButton(
+                        onClick = {
+                            val subject = resources.getString(R.string.advisor_report_email_subject, selectedReasonLabel)
+                            val body = resources.getString(R.string.advisor_report_email_body, selectedReasonLabel, activeEngineLabel)
+                            val mailto = "mailto:jl.temporary@outlook.it" +
+                                "?subject=" + Uri.encode(subject) +
+                                "&body=" + Uri.encode(body)
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_SENDTO, mailto.toUri()))
+                            }
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(R.string.advisor_report_email_dev))
+                    }
+                }
+            },
+            confirmButton = {
+                AppButton(
+                    onClick = {
+                        when (activeTarget) {
+                            AiReportTarget.AdvisorReport -> {
+                                settingsManager.clearAiAdvisorCache()
+                                report = null
+                            }
+                            is AiReportTarget.QuestionAnswer -> {
+                                qaHistory = qaHistory.filterNot { it === activeTarget.item }
+                            }
+                        }
+                        reportTarget = null
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = resources.getString(R.string.advisor_report_submitted_snackbar, selectedReasonLabel),
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.advisor_report_submit_hide))
+                }
+            },
+            dismissButton = {
+                AppTextButton(
+                    onClick = { reportTarget = null },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.advisor_report_cancel))
+                }
+            },
+        )
     }
             }
         }

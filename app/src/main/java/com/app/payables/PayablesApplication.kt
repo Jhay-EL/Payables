@@ -23,6 +23,7 @@ import com.app.payables.data.GeminiNanoSubscriptionService
 import com.app.payables.data.GeminiSubscriptionService
 import com.app.payables.data.GmailOAuthScannerClient
 import com.app.payables.data.ImapEmailScannerClient
+import com.app.payables.data.LocalLlmSubscriptionService
 import com.app.payables.data.OutlookOAuthScannerClient
 import com.app.payables.data.PayableRepository
 import com.app.payables.data.PriceIncreaseAlertStore
@@ -50,8 +51,13 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     val currencyApiService by lazy { CurrencyApiService() }
     val geminiSubscriptionService by lazy { GeminiSubscriptionService() }
     val geminiNanoSubscriptionService by lazy { GeminiNanoSubscriptionService() }
+    val localLlmSubscriptionService by lazy { LocalLlmSubscriptionService(this) }
     val aiSubscriptionAdvisorService by lazy {
-        AiSubscriptionAdvisorService(geminiSubscriptionService, geminiNanoSubscriptionService)
+        AiSubscriptionAdvisorService(
+            cloudService = geminiSubscriptionService,
+            nanoService = geminiNanoSubscriptionService,
+            localLlmService = localLlmSubscriptionService,
+        )
     }
     val priceIncreaseNewsClient by lazy { PriceIncreaseNewsClient() }
     val priceIncreaseAlertStore by lazy { PriceIncreaseAlertStore(settingsManager) }
@@ -61,6 +67,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
             cloudService = geminiSubscriptionService,
             nanoService = geminiNanoSubscriptionService,
             alertStore = priceIncreaseAlertStore,
+            localLlmService = localLlmSubscriptionService,
         )
     }
     val imapEmailScannerClient by lazy { ImapEmailScannerClient() }

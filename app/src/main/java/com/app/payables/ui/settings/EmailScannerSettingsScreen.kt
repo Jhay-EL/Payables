@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
@@ -60,8 +61,9 @@ fun EmailScannerSettingsScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var isOnDeviceMode by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
+    var isLocalModelMode by remember { mutableStateOf(settingsManager.isLocalModelAiEnabled()) }
     var activeEngineLabel by remember { mutableStateOf(settingsManager.getActiveAiEngineDisplayName()) }
-    var hasApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
+    var localModelReady by remember { mutableStateOf(settingsManager.hasReadyLocalAiModel()) }
     var nanoReady by remember { mutableStateOf(value = false) }
     var scanWindowMonths by remember { mutableIntStateOf(settingsManager.getEmailScanWindowMonths()) }
     var accounts by remember { mutableStateOf(EmailAccountStore.loadAccounts(settingsManager)) }
@@ -74,8 +76,9 @@ fun EmailScannerSettingsScreen(
     fun refreshStateFromPrefs() {
         accounts = EmailAccountStore.loadAccounts(settingsManager)
         isOnDeviceMode = settingsManager.isOnDeviceAiEnabled()
+        isLocalModelMode = settingsManager.isLocalModelAiEnabled()
         activeEngineLabel = settingsManager.getActiveAiEngineDisplayName()
-        hasApiKey = settingsManager.hasGeminiApiKey()
+        localModelReady = settingsManager.hasReadyLocalAiModel()
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -106,7 +109,11 @@ fun EmailScannerSettingsScreen(
     val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    val isAiReady = if (isOnDeviceMode) nanoReady else hasApiKey
+    val isAiReady = when {
+        isLocalModelMode -> localModelReady
+        isOnDeviceMode -> nanoReady
+        else -> false
+    }
     val hasEnabledAccount = accounts.any { it.enabled }
 
     fun persistAccounts(updated: List<EmailAccountConfig>) {
@@ -179,7 +186,11 @@ fun EmailScannerSettingsScreen(
                         },
                     ) {
                         Icon(
-                            imageVector = if (isOnDeviceMode) Icons.Filled.PhoneAndroid else Icons.Filled.Cloud,
+                            imageVector = when {
+                                isLocalModelMode -> Icons.Filled.Memory
+                                isOnDeviceMode -> Icons.Filled.PhoneAndroid
+                                else -> Icons.Filled.Cloud
+                            },
                             contentDescription = null,
                             tint = if (isAiReady) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
@@ -197,8 +208,9 @@ fun EmailScannerSettingsScreen(
                         Text(
                             text = when {
                                 isAiReady -> stringResource(R.string.email_scan_engine_ready)
+                                isLocalModelMode -> stringResource(R.string.email_scan_engine_local_model_not_ready)
                                 isOnDeviceMode -> stringResource(R.string.email_scan_engine_nano_not_ready)
-                                else -> stringResource(R.string.email_scan_engine_key_not_set)
+                                else -> stringResource(R.string.email_scan_engine_on_device_only)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isAiReady) {
@@ -508,7 +520,11 @@ fun EmailScannerSettingsScreen(
                         )
                         Text(
                             text = stringResource(
-                                if (isOnDeviceMode) R.string.email_scan_privacy_on_device else R.string.email_scan_privacy_cloud,
+                                if (isLocalModelMode) {
+                                    R.string.email_scan_privacy_local_model
+                                } else {
+                                    R.string.email_scan_privacy_on_device
+                                },
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -519,7 +535,7 @@ fun EmailScannerSettingsScreen(
 
             Spacer(modifier = Modifier.height(spacing.lg))
 
-            // 5. Primary Scan CTA
+            // 5. Primary Scan CTA (100% On-Device AI only)
             AppButton(
                 onClick = onStartScan,
                 enabled = isAiReady && hasEnabledAccount,
@@ -543,13 +559,26 @@ fun EmailScannerSettingsScreen(
             if (!isAiReady || !hasEnabledAccount) {
                 Text(
                     text = stringResource(
-                        if (!isAiReady) R.string.email_scan_hint_configure_ai else R.string.email_scan_hint_add_account,
+                        when {
+                            !isOnDeviceMode && !isLocalModelMode -> R.string.email_scan_hint_on_device_only
+                            !isAiReady -> R.string.email_scan_hint_configure_ai
+                            else -> R.string.email_scan_hint_add_account
+                        },
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = spacing.xs),
                 )
             }
+
+            Spacer(modifier = Modifier.height(spacing.md))
+
+            Text(
+                text = stringResource(R.string.email_scan_disclaimer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.padding(horizontal = spacing.xs),
+            )
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }

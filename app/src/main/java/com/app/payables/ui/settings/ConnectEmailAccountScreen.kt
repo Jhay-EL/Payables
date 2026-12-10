@@ -78,6 +78,7 @@ fun ConnectEmailAccountScreen(
     var isTestingImap by remember { mutableStateOf(value = false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusSuccess by remember { mutableStateOf<Boolean?>(null) }
+    var showGmailConsentDialog by remember { mutableStateOf(value = false) }
 
     val scrollState = rememberScrollState()
     val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
@@ -131,6 +132,16 @@ fun ConnectEmailAccountScreen(
         }
     }
 
+    fun launchGoogleOAuthPicker() {
+        val client = gmailClient ?: return
+        isConnecting = true
+        statusMessage = null
+        coroutineScope.launch {
+            val intent = client.prepareAccountPickerIntent()
+            googleSignInLauncher.launch(intent)
+        }
+    }
+
     // Listen for Microsoft OAuth PKCE redirect (com.app.payables://oauth/outlook)
     LaunchedEffect(outlookClient) {
         outlookClient?.redirectUris?.collect { uri ->
@@ -147,6 +158,22 @@ fun ConnectEmailAccountScreen(
                 }
             }
         }
+    }
+
+    if (showGmailConsentDialog) {
+        ProminentDisclosureDialog(
+            titleRes = R.string.gmail_oauth_consent_title,
+            bodyRes = R.string.gmail_oauth_consent_body,
+            agreeRes = R.string.gmail_oauth_consent_agree,
+            cancelRes = R.string.gmail_oauth_consent_cancel,
+            icon = Icons.Filled.Security,
+            onAgree = {
+                settingsManager.setGmailOAuthDisclosureConsent(true)
+                showGmailConsentDialog = false
+                launchGoogleOAuthPicker()
+            },
+            onDismiss = { showGmailConsentDialog = false },
+        )
     }
 
     val supportsDirectOAuth = selectedProvider == EmailProvider.GMAIL ||
@@ -323,11 +350,10 @@ fun ConnectEmailAccountScreen(
                                             statusMessage = resources.getString(R.string.connect_email_google_unavailable)
                                             return@AppButton
                                         }
-                                        isConnecting = true
-                                        statusMessage = null
-                                        coroutineScope.launch {
-                                            val intent = gmailClient.prepareAccountPickerIntent()
-                                            googleSignInLauncher.launch(intent)
+                                        if (!settingsManager.hasGmailOAuthDisclosureConsent()) {
+                                            showGmailConsentDialog = true
+                                        } else {
+                                            launchGoogleOAuthPicker()
                                         }
                                     },
                                     enabled = !isConnecting,

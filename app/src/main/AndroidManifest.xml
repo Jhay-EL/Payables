@@ -20,6 +20,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <package android:name="com.google.ai.edge.gallery" />
     </queries>
 
     <application
@@ -32,7 +33,12 @@
         android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Payables">
+        android:theme="@style/Theme.Payables"
+        tools:ignore="UnusedAttribute">
+
+        <!-- Optional OpenCL/VNDK native libraries for LiteRT-LM GPU acceleration -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -239,7 +245,8 @@
             android:name="com.app.payables.api.PayablesAppFunctionService"
             android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
             android:exported="true"
-            tools:ignore="MissingClass">
+            tools:ignore="MissingClass"
+            tools:targetApi="36">
             <property
                 android:name="android.app.appfunctions.schema"
                 android:value="app_functions_schema.xsd" />

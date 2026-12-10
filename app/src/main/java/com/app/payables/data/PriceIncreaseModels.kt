@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class PriceIncreaseAnalysisMode {
     ON_DEVICE_NANO,
+    ON_DEVICE_LOCAL_MODEL,
     CLOUD_GEMINI,
     LOCAL_HEURISTIC,
 }

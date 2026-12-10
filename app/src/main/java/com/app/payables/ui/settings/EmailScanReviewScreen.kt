@@ -88,8 +88,8 @@ fun EmailScanReviewScreen(
     val payableRepository = app?.payableRepository
     val categoryRepository = app?.categoryRepository
     val customPaymentMethodRepository = app?.customPaymentMethodRepository
-    val geminiService = app?.geminiSubscriptionService
     val geminiNanoService = app?.geminiNanoSubscriptionService
+    val localLlmService = app?.localLlmSubscriptionService
     val imapClient = app?.imapEmailScannerClient
     val gmailClient = app?.gmailOAuthScannerClient
     val outlookClient = app?.outlookOAuthScannerClient
@@ -104,17 +104,22 @@ fun EmailScanReviewScreen(
 
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
-    // Execute scan + AI extraction + Brandfetch logo/color enrichment pipeline
+    // Execute scan + on-device AI extraction + Brandfetch logo/color enrichment pipeline
     LaunchedEffect(scanRunNonce) {
-        if ((geminiService == null) || (imapClient == null) || (payableRepository == null)) {
+        if ((imapClient == null) || (payableRepository == null)) {
             progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_services_unavailable))
             return@LaunchedEffect
         }
 
-        val useOnDeviceNano = settingsManager.getEmailScannerAiEngine() == SettingsManager.AI_ENGINE_ON_DEVICE
-        val apiKey = settingsManager.getGeminiApiKey()
-        if (!useOnDeviceNano && apiKey.isBlank()) {
-            progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_missing_api_key_detail))
+        val activeEngine = settingsManager.getEmailScannerAiEngine()
+        val useOnDeviceNano = activeEngine == SettingsManager.AI_ENGINE_ON_DEVICE
+        val useLocalModel = activeEngine == SettingsManager.AI_ENGINE_LOCAL_MODEL
+        if (!useOnDeviceNano && !useLocalModel) {
+            progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_on_device_required))
+            return@LaunchedEffect
+        }
+        if (useLocalModel && (localLlmService?.isModelReady(settingsManager) != true)) {
+            progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_local_model_not_ready))
             return@LaunchedEffect
         }
 
@@ -125,7 +130,6 @@ fun EmailScanReviewScreen(
         }
 
         val windowMonths = settingsManager.getEmailScanWindowMonths()
-        val model = settingsManager.getGeminiModel()
         val defaultCurrency = settingsManager.getDefaultCurrency()
         val existingCategories = runCatching {
             categoryRepository?.getAllCategories()?.first()?.map(CategoryData::name).orEmpty()
@@ -205,7 +209,21 @@ fun EmailScanReviewScreen(
                 return@LaunchedEffect
             }
 
-            val extractionResult = if (useOnDeviceNano) {
+            val extractionResult = if (useLocalModel) {
+                localLlmService?.extractSubscriptions(
+                    emails = allCandidates,
+                    existingCategoryNames = existingCategories,
+                    settingsManager = settingsManager,
+                    existingPaymentMethods = existingPaymentMethods,
+                    defaultCurrency = defaultCurrency,
+                ) { emailIndex, totalEmails ->
+                    progress = ScanProgress.Analyzing(
+                        batchIndex = emailIndex,
+                        totalBatches = totalEmails,
+                        totalCandidates = allCandidates.size,
+                    )
+                } ?: GeminiResult.NetworkError(resources.getString(R.string.scan_rev_error_local_model_not_ready))
+            } else {
                 geminiNanoService?.extractSubscriptions(
                     emails = allCandidates,
                     existingCategoryNames = existingCategories,
@@ -218,21 +236,6 @@ fun EmailScanReviewScreen(
                         totalCandidates = allCandidates.size,
                     )
                 } ?: GeminiResult.NetworkError(resources.getString(R.string.scan_rev_error_nano_unavailable))
-            } else {
-                geminiService.extractSubscriptions(
-                    emails = allCandidates,
-                    existingCategoryNames = existingCategories,
-                    apiKey = apiKey,
-                    model = model,
-                    defaultCurrency = defaultCurrency,
-                    existingPaymentMethods = existingPaymentMethods,
-                ) { batchIndex, totalBatches ->
-                    progress = ScanProgress.Analyzing(
-                        batchIndex = batchIndex,
-                        totalBatches = totalBatches,
-                        totalCandidates = allCandidates.size,
-                    )
-                }
             }
 
             when (extractionResult) {

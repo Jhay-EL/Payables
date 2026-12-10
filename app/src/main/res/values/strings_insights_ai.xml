@@ -96,6 +96,18 @@
     <string name="advisor_ask_placeholder">Ask about your subscriptions…</string>
     <string name="advisor_cd_ask_ai">Ask AI</string>
     <string name="advisor_disclaimer">AI-generated insights and answers are for informational purposes only and do not constitute professional financial advice. Always verify subscription prices and billing terms directly.</string>
+    <string name="advisor_cd_report_ai">Report AI output</string>
+    <string name="advisor_report_dialog_title">Report AI Content</string>
+    <string name="advisor_report_dialog_subtitle">Help keep AI outputs safe and accurate. Reporting hides this response from your screen.</string>
+    <string name="advisor_report_reason_inaccurate">Inaccurate or misleading numbers</string>
+    <string name="advisor_report_reason_inappropriate">Inappropriate, offensive, or unsafe</string>
+    <string name="advisor_report_reason_offtopic">Off-topic or unhelpful</string>
+    <string name="advisor_report_submit_hide">Report &amp; Hide</string>
+    <string name="advisor_report_email_dev">Email Developer</string>
+    <string name="advisor_report_cancel">Cancel</string>
+    <string name="advisor_report_submitted_snackbar">AI response hidden and flagged locally (%1$s).</string>
+    <string name="advisor_report_email_subject">Payables AI Content Report (%1$s)</string>
+    <string name="advisor_report_email_body">Category: %1$s\nEngine: %2$s\n\nOptional notes (no personal data is attached automatically):\n</string>
     <string name="advisor_error_missing_api_key">Configure your Gemini API key or switch to On-Device Nano in AI Engine settings.</string>
     <string name="advisor_error_invalid_api_key">Invalid Gemini API key.</string>
     <string name="advisor_error_rate_limit">Gemini rate limit reached. Try again shortly or switch model in AI Engine.</string>
@@ -114,6 +126,7 @@
     <string name="price_tracker_section_scanner">News &amp; AI Scanner</string>
     <string name="price_tracker_empty_payables">Add at least one active recurring subscription to scan for price hike news and view YTD comparisons.</string>
     <string name="price_tracker_mode_nano">Google News RSS · Gemini Nano</string>
+    <string name="price_tracker_mode_local_model">Google News RSS · Local Model</string>
     <string name="price_tracker_mode_cloud">Google News RSS · Cloud Gemini</string>
     <string name="price_tracker_mode_local">Google News RSS · Local Analyzer</string>
     <string name="price_tracker_last_scanned">Last scanned %1$s</string>

@@ -239,16 +239,22 @@ class SettingsManager(context: Context) {
         const val KEY_CUSTOM_BRANDFETCH_KEY = "custom_brandfetch_key"
         const val KEY_CUSTOM_FREECURRENCY_KEY = "custom_freecurrency_key"
 
-        // AI Email Scanner Settings (BYOK Gemini & On-Device Gemini Nano)
+        // AI Email Scanner Settings (BYOK Gemini, On-Device Gemini Nano & Local LiteRT-LM Model)
         const val KEY_EMAIL_SCANNER_AI_ENGINE = "email_scanner_ai_engine"
         const val KEY_GEMINI_API_KEY = "gemini_api_key"
         const val KEY_GEMINI_MODEL = "gemini_model"
+        const val KEY_LOCAL_AI_MODEL_PATH = "local_ai_model_path"
+        const val KEY_LOCAL_AI_MODEL_NAME = "local_ai_model_name"
+        const val KEY_LOCAL_AI_MODEL_SIZE_BYTES = "local_ai_model_size_bytes"
+        const val KEY_LOCAL_AI_MODEL_BACKEND = "local_ai_model_backend"
         const val KEY_EMAIL_ACCOUNTS_JSON = "email_scanner_accounts_json"
         const val KEY_EMAIL_SCAN_WINDOW_MONTHS = "email_scanner_window_months"
 
-        // AI Subscription Advisor cache & External Agent API Settings
+        // AI Advisor cache, Consent & External Agent API Settings
         const val KEY_AI_ADVISOR_CACHE_JSON = "ai_advisor_cache_json"
         const val KEY_AI_ADVISOR_CACHE_FINGERPRINT = "ai_advisor_cache_fingerprint"
+        const val KEY_CLOUD_AI_CONSENT_ACCEPTED = "cloud_ai_disclosure_consent_accepted"
+        const val KEY_GMAIL_OAUTH_CONSENT_ACCEPTED = "gmail_oauth_disclosure_consent_accepted"
         const val KEY_EXTERNAL_API_ENABLED = "external_api_enabled"
         const val KEY_EXTERNAL_API_SHARE_DETAILS = "external_api_share_details"
         const val KEY_EXTERNAL_API_ALLOW_WRITES = "external_api_allow_writes"
@@ -276,6 +282,9 @@ class SettingsManager(context: Context) {
 
         const val AI_ENGINE_CLOUD = "cloud"
         const val AI_ENGINE_ON_DEVICE = "on_device"
+        const val AI_ENGINE_LOCAL_MODEL = "local_model"
+        const val LOCAL_AI_BACKEND_CPU = "cpu"
+        const val LOCAL_AI_BACKEND_GPU = "gpu"
         const val DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
         const val GEMINI_MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
         const val GEMINI_MODEL_38_FLASH = "gemini-3.8-flash"
@@ -703,7 +712,11 @@ class SettingsManager(context: Context) {
     }
 
     fun isAiEngineConfigured(): Boolean {
-        return isOnDeviceAiEnabled() || hasGeminiApiKey()
+        return when (getEmailScannerAiEngine()) {
+            AI_ENGINE_ON_DEVICE -> true
+            AI_ENGINE_LOCAL_MODEL -> hasReadyLocalAiModel()
+            else -> hasGeminiApiKey()
+        }
     }
 
     private fun notificationCyclePrefs(): SharedPreferences {
@@ -825,15 +838,61 @@ class SettingsManager(context: Context) {
 
     fun hasCustomFreecurrencyKey(): Boolean = getCustomFreecurrencyKey().isNotEmpty()
 
-    // AI Email Scanner Settings (BYOK Gemini & On-Device Gemini Nano, stored in EncryptedSharedPreferences)
+    // AI Email Scanner Settings (BYOK Gemini, On-Device Gemini Nano & Local LiteRT-LM Model, stored in EncryptedSharedPreferences)
     fun setEmailScannerAiEngine(engine: String) {
-        val normalized = if (engine == AI_ENGINE_ON_DEVICE) AI_ENGINE_ON_DEVICE else AI_ENGINE_CLOUD
+        val normalized = when (engine) {
+            AI_ENGINE_ON_DEVICE -> AI_ENGINE_ON_DEVICE
+            AI_ENGINE_LOCAL_MODEL -> AI_ENGINE_LOCAL_MODEL
+            else -> AI_ENGINE_CLOUD
+        }
         prefs.edit { putString(KEY_EMAIL_SCANNER_AI_ENGINE, normalized) }
     }
 
     fun getEmailScannerAiEngine(): String {
-        val stored = prefs.getString(KEY_EMAIL_SCANNER_AI_ENGINE, AI_ENGINE_CLOUD)
-        return if (stored == AI_ENGINE_ON_DEVICE) AI_ENGINE_ON_DEVICE else AI_ENGINE_CLOUD
+        return when (prefs.getString(KEY_EMAIL_SCANNER_AI_ENGINE, AI_ENGINE_CLOUD)) {
+            AI_ENGINE_ON_DEVICE -> AI_ENGINE_ON_DEVICE
+            AI_ENGINE_LOCAL_MODEL -> AI_ENGINE_LOCAL_MODEL
+            else -> AI_ENGINE_CLOUD
+        }
+    }
+
+    fun setLocalAiModel(path: String, displayName: String, sizeBytes: Long) {
+        prefs.edit {
+            putString(KEY_LOCAL_AI_MODEL_PATH, path)
+            putString(KEY_LOCAL_AI_MODEL_NAME, displayName)
+            putLong(KEY_LOCAL_AI_MODEL_SIZE_BYTES, sizeBytes.coerceAtLeast(0L))
+        }
+    }
+
+    fun clearLocalAiModel() {
+        prefs.edit {
+            remove(KEY_LOCAL_AI_MODEL_PATH)
+            remove(KEY_LOCAL_AI_MODEL_NAME)
+            remove(KEY_LOCAL_AI_MODEL_SIZE_BYTES)
+        }
+    }
+
+    fun getLocalAiModelPath(): String = prefs.getString(KEY_LOCAL_AI_MODEL_PATH, "") ?: ""
+
+    fun getLocalAiModelName(): String = prefs.getString(KEY_LOCAL_AI_MODEL_NAME, "") ?: ""
+
+    fun getLocalAiModelSizeBytes(): Long = prefs.getLong(KEY_LOCAL_AI_MODEL_SIZE_BYTES, 0L)
+
+    fun hasReadyLocalAiModel(): Boolean {
+        val path = getLocalAiModelPath()
+        if (path.isBlank()) return false
+        val file = java.io.File(path)
+        return file.isFile && file.length() > 0L
+    }
+
+    fun setLocalAiModelBackend(backend: String) {
+        val normalized = if (backend == LOCAL_AI_BACKEND_GPU) LOCAL_AI_BACKEND_GPU else LOCAL_AI_BACKEND_CPU
+        prefs.edit { putString(KEY_LOCAL_AI_MODEL_BACKEND, normalized) }
+    }
+
+    fun getLocalAiModelBackend(): String {
+        val stored = prefs.getString(KEY_LOCAL_AI_MODEL_BACKEND, LOCAL_AI_BACKEND_CPU)
+        return if (stored == LOCAL_AI_BACKEND_GPU) LOCAL_AI_BACKEND_GPU else LOCAL_AI_BACKEND_CPU
     }
 
     fun setGeminiApiKey(key: String) {
@@ -893,13 +952,24 @@ class SettingsManager(context: Context) {
 
     fun isOnDeviceAiEnabled(): Boolean = getEmailScannerAiEngine() == AI_ENGINE_ON_DEVICE
 
+    fun isLocalModelAiEnabled(): Boolean = getEmailScannerAiEngine() == AI_ENGINE_LOCAL_MODEL
+
+    fun isAnyOnDeviceAiEnabled(): Boolean = isOnDeviceAiEnabled() || isLocalModelAiEnabled()
+
     fun getActiveAiEngineDisplayName(): String {
-        return if (isOnDeviceAiEnabled()) {
-            "On-Device · Gemini Nano"
-        } else {
-            val model = getGeminiModel()
-            val label = SUPPORTED_GEMINI_MODELS.firstOrNull { it.first == model }?.second ?: model
-            "Cloud · Gemini $label"
+        return when (getEmailScannerAiEngine()) {
+            AI_ENGINE_ON_DEVICE -> "On-Device · Gemini Nano"
+            AI_ENGINE_LOCAL_MODEL -> {
+                val modelName = getLocalAiModelName()
+                    .removeSuffix(".litertlm")
+                    .ifBlank { "Local Model" }
+                "On-Device · $modelName"
+            }
+            else -> {
+                val model = getGeminiModel()
+                val label = SUPPORTED_GEMINI_MODELS.firstOrNull { it.first == model }?.second ?: model
+                "Cloud · Gemini $label"
+            }
         }
     }
 
@@ -920,6 +990,20 @@ class SettingsManager(context: Context) {
             remove(KEY_AI_ADVISOR_CACHE_JSON)
             remove(KEY_AI_ADVISOR_CACHE_FINGERPRINT)
         }
+    }
+
+    fun hasCloudAiDisclosureConsent(): Boolean =
+        prefs.getBoolean(KEY_CLOUD_AI_CONSENT_ACCEPTED, false)
+
+    fun setCloudAiDisclosureConsent(accepted: Boolean) {
+        prefs.edit { putBoolean(KEY_CLOUD_AI_CONSENT_ACCEPTED, accepted) }
+    }
+
+    fun hasGmailOAuthDisclosureConsent(): Boolean =
+        prefs.getBoolean(KEY_GMAIL_OAUTH_CONSENT_ACCEPTED, false)
+
+    fun setGmailOAuthDisclosureConsent(accepted: Boolean) {
+        prefs.edit { putBoolean(KEY_GMAIL_OAUTH_CONSENT_ACCEPTED, accepted) }
     }
 
     // External API & On-Device AI Agent Access Controls (Opt-in, OFF by default)
@@ -1002,10 +1086,16 @@ class SettingsManager(context: Context) {
             remove(KEY_EMAIL_SCANNER_AI_ENGINE)
             remove(KEY_GEMINI_API_KEY)
             remove(KEY_GEMINI_MODEL)
+            remove(KEY_LOCAL_AI_MODEL_PATH)
+            remove(KEY_LOCAL_AI_MODEL_NAME)
+            remove(KEY_LOCAL_AI_MODEL_SIZE_BYTES)
+            remove(KEY_LOCAL_AI_MODEL_BACKEND)
             remove(KEY_EMAIL_ACCOUNTS_JSON)
             remove(KEY_EMAIL_SCAN_WINDOW_MONTHS)
             remove(KEY_AI_ADVISOR_CACHE_JSON)
             remove(KEY_AI_ADVISOR_CACHE_FINGERPRINT)
+            remove(KEY_CLOUD_AI_CONSENT_ACCEPTED)
+            remove(KEY_GMAIL_OAUTH_CONSENT_ACCEPTED)
             remove(KEY_EXTERNAL_API_ENABLED)
             remove(KEY_EXTERNAL_API_SHARE_DETAILS)
             remove(KEY_EXTERNAL_API_ALLOW_WRITES)

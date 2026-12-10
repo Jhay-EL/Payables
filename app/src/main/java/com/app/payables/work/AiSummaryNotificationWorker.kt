@@ -114,11 +114,12 @@ class AiSummaryNotificationWorker(
         }
 
         // Verify AI engine is actually enabled and ready before generating summaries
+        val useLocalModel = settingsManager.isLocalModelAiEnabled()
         val useOnDevice = settingsManager.isOnDeviceAiEnabled()
-        val aiReady = if (useOnDevice) {
-            app.geminiNanoSubscriptionService.checkAvailability() is NanoAvailability.Available
-        } else {
-            settingsManager.hasGeminiApiKey()
+        val aiReady = when {
+            useLocalModel -> app.localLlmSubscriptionService.isModelReady(settingsManager)
+            useOnDevice -> app.geminiNanoSubscriptionService.checkAvailability() is NanoAvailability.Available
+            else -> settingsManager.hasGeminiApiKey()
         }
         if (!aiReady) {
             Log.d(TAG, "AI engine is not configured or ready; skipping AI summary notification")
@@ -352,10 +353,16 @@ class AiSummaryNotificationWorker(
             appendLine("If paidCount > 0 and remainingCount == 0, celebrate that they have paid all of their subscriptions ${stats.periodLabel}.")
         }
 
-        val aiResult = if (useOnDevice) {
-            app.geminiNanoSubscriptionService.generateText(prompt)
-        } else {
-            app.geminiSubscriptionService.generateText(
+        val aiResult = when {
+            settingsManager.isLocalModelAiEnabled() -> {
+                app.localLlmSubscriptionService.generateText(
+                    prompt = prompt,
+                    settingsManager = settingsManager,
+                    temperature = 0.5,
+                )
+            }
+            useOnDevice -> app.geminiNanoSubscriptionService.generateText(prompt)
+            else -> app.geminiSubscriptionService.generateText(
                 prompt = prompt,
                 apiKey = settingsManager.getGeminiApiKey(),
                 model = settingsManager.getGeminiModel(),

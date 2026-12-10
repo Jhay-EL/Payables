@@ -49,7 +49,8 @@ fun AboutScreen(
     val uriHandler = LocalUriHandler.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
-    val isOnDeviceMode = remember { settingsManager.isOnDeviceAiEnabled() }
+    val isOnDeviceMode = remember { settingsManager.isAnyOnDeviceAiEnabled() }
+    val activeEngine = remember { settingsManager.getEmailScannerAiEngine() }
     val activeEngineLabel = remember { settingsManager.getActiveAiEngineDisplayName() }
     val versionName = remember {
         try {
@@ -74,9 +75,9 @@ fun AboutScreen(
         ) {
             AiPrivacyDisclosureSheetContent(
                 isOnDeviceMode = isOnDeviceMode,
+                isLocalModelMode = activeEngine == SettingsManager.AI_ENGINE_LOCAL_MODEL,
                 activeEngineLabel = activeEngineLabel,
-                onDismiss = { showAiDisclosureSheet = false },
-            )
+            ) { showAiDisclosureSheet = false }
         }
     }
 
@@ -117,21 +118,21 @@ fun AboutScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = spacing.section + 30.dp)
+                    .padding(bottom = spacing.section + 30.dp),
             ) {
                 if (appIconDrawable != null) {
                     @Suppress("COMPOSE_APPLIER_CALL_MISMATCH")
                     AndroidView(
                         factory = { ctx -> ImageView(ctx).apply { setImageDrawable(appIconDrawable) } },
                         update = { it.setImageDrawable(appIconDrawable) },
-                        modifier = Modifier.size(iconSizes.aboutHeroIcon)
+                        modifier = Modifier.size(iconSizes.aboutHeroIcon),
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Filled.Info,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(iconSizes.aboutHeroIcon)
+                        modifier = Modifier.size(iconSizes.aboutHeroIcon),
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -145,7 +146,7 @@ fun AboutScreen(
                 text = stringResource(R.string.about_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = spacing.section)
+                modifier = Modifier.padding(bottom = spacing.section),
             )
 
             AppSectionHeader(text = stringResource(R.string.about_section_key_features))
@@ -235,7 +236,7 @@ fun AboutScreen(
                     },
                     onClick = {
                         uriHandler.openUri("https://github.com/Jhay-EL/Payables")
-                    }
+                    },
                 )
                 StackedInfoCard(
                     isFirst = false,
@@ -296,7 +297,7 @@ fun AboutScreen(
                             }
                         }
                     },
-                    onClick = null
+                    onClick = null,
                 )
             }
 
@@ -349,7 +350,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = stringResource(R.string.about_privacy_dialog_body, effectiveDate),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         },
@@ -361,7 +362,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.about_privacy_dialog_close))
             }
         },
-        icon = { Icon(Icons.Filled.Lock, contentDescription = null) }
+        icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
     )
 }
 

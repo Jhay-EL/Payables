@@ -47,31 +47,37 @@ All financial calculations in Payables run **100% locally in pure Kotlin** (`Spe
 
 ## 3. How AI Is Processed on the Device & Per Feature
 
-Payables supports two inference modes configured in **Settings → AI Engine**, plus a zero-AI local fallback for price-hike news:
+Payables supports three inference modes configured in **Settings → AI Engine**, plus a zero-AI local fallback for price-hike news:
 
 ### Inference Modes
 1. **On-Device Gemini Nano (Android AICore / ML Kit GenAI)**
    - Runs **100% locally** on your phone's NPU/GPU via Android AICore (`com.google.mlkit:genai-prompt`).
    - Requires **no API key**, works **offline**, and **never transmits prompts, emails, or subscription data off your device**.
-2. **Cloud Gemini (Bring Your Own Key — BYOK)**
-   - Opt-in using your own Google AI Studio API key stored locally with AES-256 encryption.
-   - HTTPS requests go **directly from your device** to Google's Gemini REST API (`generativelanguage.googleapis.com`) using your own key — Payables operates **no proxy or intermediary server**.
+2. **Local Model (Imported `.litertlm` via LiteRT-LM)**
+   - Runs **100% locally** inside Payables' private app storage using `com.google.ai.edge.litertlm:litertlm-android`.
+   - Model files (such as Gemma, Qwen, or Phi) are imported manually by you via Android's document picker (`OPEN_DOCUMENT`), require **no API key**, work **offline**, and **never send prompts, receipts, or subscription data off your device**.
+   - Payables checks package visibility solely for `com.google.ai.edge.gallery` (Google AI Edge Gallery) to offer a shortcut to open it if installed.
+3. **Cloud Gemini (Bring Your Own Key — BYOK)**
+   - Opt-in using your own Google AI Studio API key stored locally with AES-256 encryption, gated by an explicit in-app **Prominent Disclosure & Consent** dialog before data leaves your device.
+   - HTTPS requests go **directly from your device** to Google's Gemini REST API (`generativelanguage.googleapis.com`) using your own key with content `safetySettings` enabled — Payables operates **no proxy or intermediary server**.
 
 ### Feature-by-Feature Data Processing & Minimization
 
 #### A. AI Subscription Advisor & Q&A (`AiSubscriptionAdvisorService`)
 - **Local Math First:** Totals, category breakdowns, and recent price changes are computed locally before any prompt is built.
-- **Privacy-Safe Snapshot:** Only a compact summary is passed to the AI engine: subscription titles, plan labels, billing cycles, normalized amounts in your main currency, category names, and recent price changes (capped at 40 items).
+- **Privacy-Safe Snapshot:** Only a compact summary is passed to the AI engine: subscription titles, plan labels, billing cycles, normalized amounts in your main currency, category names, and recent price changes (capped at 45 items on Cloud or 20 on On-Device models).
 - **Excluded Fields:** Personal notes, website URLs, payment method card details, and sensitive identifiers are **never included** in advisor prompts.
+- **Safety & Reporting:** Advisor Q&A enforces topic-scope prompt guardrails, Cloud Gemini requests enforce `BLOCK_MEDIUM_AND_ABOVE` safety thresholds, and users can report/flag and hide any AI-generated report or Q&A answer directly in-app.
 - **Local Caching:** Generated advisor reports are cached locally in encrypted storage alongside a fingerprint hash so the AI engine isn't called redundantly when your subscriptions haven't changed.
 
 #### B. AI Email Scanner (`EmailPreFilter` + Gmail / Outlook / IMAP)
-- **Direct Device-to-Inbox Connection:** User-initiated scans connect straight from your device to Gmail (OAuth), Outlook (OAuth 2.0 PKCE), or your own IMAP server (`jakarta.mail`). Payables never sees your email password, tokens, or inbox contents.
-- **Local Pre-Filtering (`EmailPreFilter`):** Before AI touches anything, emails are filtered locally on-device:
+- **On-Device AI Only (Cloud AI Blocked):** To guarantee maximum inbox privacy, the AI Email Scanner **exclusively** uses **On-Device Gemini Nano** (Android AICore) or your imported **Local `.litertlm` Model** (LiteRT-LM). Cloud Gemini is strictly disabled for email scanning — your emails and snippets **never leave your device** to any AI service or developer server.
+- **Direct Device-to-Inbox Connection & Limited Use:** User-initiated scans connect straight from your device to Gmail (OAuth `gmail.readonly`, preceded by an in-app Prominent Disclosure), Outlook (OAuth 2.0 PKCE), or your own IMAP server (`jakarta.mail`). Payables complies with the **Google API Services User Data Policy (Limited Use)**: email content is never sold, used for advertising, transferred to external AI servers, or sent to any developer server.
+- **Local Pre-Filtering (`EmailPreFilter`):** Before local AI touches anything, emails are filtered locally on-device:
   - HTML scripts, styles, tracking URLs, and tags are stripped.
   - Non-billing noise (verification codes, OTPs, password resets, login alerts, shipping/delivery notices) is discarded.
   - Only messages matching billing keywords or monetary amounts within your chosen scan window (3, 6, or 12 months) proceed.
-- **Local PII Redaction & Truncation:** Full card numbers (preserving only the last 4 digits), IBANs, and OTP/verification codes are redacted locally, and email snippets are capped (up to 900 characters on Gemini Nano or 1,500 characters on Cloud Gemini).
+- **Local PII Redaction & Truncation:** Full card numbers (preserving only the last 4 digits), IBANs, and OTP/verification codes are redacted locally, and email snippets are capped at 900 characters.
 - **Local Deduplication:** Detected subscriptions are matched locally (`SubscriptionDeduplicator`) against existing payables and presented on a review screen before saving anything to your database.
 
 #### C. Subscription Price Increase Tracker (`PriceIncreaseNewsClient` & `PriceIncreaseTrackerService`)
@@ -128,7 +134,7 @@ You remain in complete control of your data at all times:
 - **Right to Access:** Inspect all stored payables, price history, categories, alerts, and settings directly inside the app.
 - **Right to Erasure:** Delete individual items, dismiss or clear price alerts, or wipe **all** local data, keys, credentials, and caches anytime via **Settings → About Payables → Erase data** (or Android System Settings).
 - **Right to Portability:** Export your complete dataset locally as JSON, Excel (`.xlsx`), or PDF at any time without an internet connection.
-- **Right to Restrict / Offline Mode:** Disable notifications, keep Price Increase Tracker background scans off, turn off External API access, remove API keys/email accounts, or use On-Device Gemini Nano / pure offline mode.
+- **Right to Restrict / Offline Mode:** Disable notifications, keep Price Increase Tracker background scans off, turn off External API access, remove API keys/email accounts, or use On-Device Gemini Nano / Local `.litertlm` Model / pure offline mode.
 
 ---
 

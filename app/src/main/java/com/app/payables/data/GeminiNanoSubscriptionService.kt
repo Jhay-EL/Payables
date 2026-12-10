@@ -44,6 +44,93 @@ class GeminiNanoSubscriptionService {
                 unfenced
             }
         }
+
+        internal fun buildSingleEmailPrompt(
+            email: FilteredEmailMessage,
+            allowedCategories: String,
+            knownMethods: String,
+            defaultCurrency: String,
+        ): String {
+            val compactSnippet = email.bodySnippet.take(MAX_SNIPPET_CHARS)
+            return buildString {
+                appendLine("Extract a paid subscription or bill from this email. Return ONLY valid JSON matching:")
+                appendLine("""{"subscriptions":[{"title":"","description":"","amount":"9.99","currency":"$defaultCurrency","billingCycle":"Monthly","billingDate":"${email.dateIso}","isRecurring":true,"suggestedCategory":"Not set","paymentMethod":"Not set","website":"","notes":"","brandColorHex":"#2196F3","confidence":0.85}]}""")
+                appendLine("If this email is NOT a real payment receipt/invoice/renewal, return {\"subscriptions\":[]}.")
+                appendLine("billingCycle must be Weekly, Monthly, Quarterly, or Yearly.")
+                appendLine("suggestedCategory must be one of: [$allowedCategories].")
+                appendLine("paymentMethod: match [$knownMethods] or detected card/provider, else 'Not set'.")
+                appendLine("website: merchant domain (e.g. netflix.com). brandColorHex: #RRGGBB.")
+                appendLine()
+                appendLine("From: ${email.sender}")
+                appendLine("Date: ${email.dateIso}")
+                appendLine("Subject: ${email.subject}")
+                appendLine("Body: $compactSnippet")
+            }
+        }
+
+        internal suspend fun extractSubscriptionsOneByOne(
+            emails: List<FilteredEmailMessage>,
+            existingCategoryNames: List<String>,
+            existingPaymentMethods: List<String>,
+            defaultCurrency: String,
+            logLabel: String,
+            onEmailProgress: (emailIndex: Int, totalEmails: Int) -> Unit,
+            generateRawText: suspend (prompt: String) -> String?,
+        ): GeminiResult<List<DetectedSubscription>> {
+            val collected = mutableListOf<DetectedSubscription>()
+            val allowedCategories = if (existingCategoryNames.isEmpty()) {
+                "Not set"
+            } else {
+                (existingCategoryNames + "Not set").distinct().joinToString(", ")
+            }
+            val knownMethods = if (existingPaymentMethods.isEmpty()) {
+                "PayPal, Apple Pay, Google Pay, Credit Card, Debit Card"
+            } else {
+                existingPaymentMethods.distinct().take(10).joinToString(", ")
+            }
+
+            for ((index, email) in emails.withIndex()) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                onEmailProgress(index + 1, emails.size)
+
+                val prompt = buildSingleEmailPrompt(
+                    email = email,
+                    allowedCategories = allowedCategories,
+                    knownMethods = knownMethods,
+                    defaultCurrency = defaultCurrency,
+                )
+
+                try {
+                    val rawText = generateRawText(prompt).orEmpty()
+                    if (rawText.isBlank()) continue
+
+                    val jsonPayload = extractFirstJsonObject(rawText)
+                    val parsed = GeminiSubscriptionService.parseExtractionJson(
+                        rawJson = jsonPayload,
+                        existingCategoryNames = existingCategoryNames,
+                        existingPaymentMethods = existingPaymentMethods,
+                        defaultCurrency = defaultCurrency,
+                    ).map { detected ->
+                        detected.copy(
+                            sourceSubject = detected.sourceSubject.ifBlank { email.subject },
+                            sourceSender = detected.sourceSender.ifBlank { email.sender },
+                            sourceDate = detected.sourceDate.ifBlank { email.dateIso },
+                        )
+                    }
+                    collected.addAll(parsed)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    try {
+                        Log.w(TAG, "$logLabel failed on email ${index + 1}/${emails.size}: ${e.message}")
+                    } catch (_: Throwable) {
+                        // Safe no-op in pure JVM unit tests
+                    }
+                }
+            }
+
+            return GeminiResult.Success(collected)
+        }
     }
 
     @Volatile
@@ -153,56 +240,16 @@ class GeminiNanoSubscriptionService {
         }
 
         val model = getOrCreateModel()
-        val collected = mutableListOf<DetectedSubscription>()
-        val allowedCategories = if (existingCategoryNames.isEmpty()) {
-            "Not set"
-        } else {
-            (existingCategoryNames + "Not set").distinct().joinToString(", ")
+        extractSubscriptionsOneByOne(
+            emails = emails,
+            existingCategoryNames = existingCategoryNames,
+            existingPaymentMethods = existingPaymentMethods,
+            defaultCurrency = defaultCurrency,
+            logLabel = "Gemini Nano",
+            onEmailProgress = onEmailProgress,
+        ) { prompt ->
+            model.generateContent(prompt).candidates.firstOrNull()?.text
         }
-        val knownMethods = if (existingPaymentMethods.isEmpty()) {
-            "PayPal, Apple Pay, Google Pay, Credit Card, Debit Card"
-        } else {
-            existingPaymentMethods.distinct().take(10).joinToString(", ")
-        }
-
-        for ((index, email) in emails.withIndex()) {
-            coroutineContext.ensureActive()
-            onEmailProgress(index + 1, emails.size)
-
-            val prompt = buildSingleEmailPrompt(
-                email = email,
-                allowedCategories = allowedCategories,
-                knownMethods = knownMethods,
-                defaultCurrency = defaultCurrency,
-            )
-
-            try {
-                val response = model.generateContent(prompt)
-                val rawText = response.candidates.firstOrNull()?.text.orEmpty()
-                if (rawText.isBlank()) continue
-
-                val jsonPayload = extractFirstJsonObject(rawText)
-                val parsed = GeminiSubscriptionService.parseExtractionJson(
-                    rawJson = jsonPayload,
-                    existingCategoryNames = existingCategoryNames,
-                    existingPaymentMethods = existingPaymentMethods,
-                    defaultCurrency = defaultCurrency,
-                ).map { detected ->
-                    detected.copy(
-                        sourceSubject = detected.sourceSubject.ifBlank { email.subject },
-                        sourceSender = detected.sourceSender.ifBlank { email.sender },
-                        sourceDate = detected.sourceDate.ifBlank { email.dateIso },
-                    )
-                }
-                collected.addAll(parsed)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                safeLogWarn("Gemini Nano failed on email ${index + 1}/${emails.size}: ${e.message}")
-            }
-        }
-
-        GeminiResult.Success(collected)
     }
 
     /**
@@ -238,29 +285,6 @@ class GeminiNanoSubscriptionService {
         } catch (e: Exception) {
             safeLogWarn("Gemini Nano prompt error: ${e.message}")
             GeminiResult.NetworkError(e.message ?: "Gemini Nano inference failed.")
-        }
-    }
-
-    private fun buildSingleEmailPrompt(
-        email: FilteredEmailMessage,
-        allowedCategories: String,
-        knownMethods: String,
-        defaultCurrency: String,
-    ): String {
-        val compactSnippet = email.bodySnippet.take(MAX_SNIPPET_CHARS)
-        return buildString {
-            appendLine("Extract a paid subscription or bill from this email. Return ONLY valid JSON matching:")
-            appendLine("""{"subscriptions":[{"title":"","description":"","amount":"9.99","currency":"$defaultCurrency","billingCycle":"Monthly","billingDate":"${email.dateIso}","isRecurring":true,"suggestedCategory":"Not set","paymentMethod":"Not set","website":"","notes":"","brandColorHex":"#2196F3","confidence":0.85}]}""")
-            appendLine("If this email is NOT a real payment receipt/invoice/renewal, return {\"subscriptions\":[]}.")
-            appendLine("billingCycle must be Weekly, Monthly, Quarterly, or Yearly.")
-            appendLine("suggestedCategory must be one of: [$allowedCategories].")
-            appendLine("paymentMethod: match [$knownMethods] or detected card/provider, else 'Not set'.")
-            appendLine("website: merchant domain (e.g. netflix.com). brandColorHex: #RRGGBB.")
-            appendLine()
-            appendLine("From: ${email.sender}")
-            appendLine("Date: ${email.dateIso}")
-            appendLine("Subject: ${email.subject}")
-            appendLine("Body: $compactSnippet")
         }
     }
 

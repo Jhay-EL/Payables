@@ -2,6 +2,10 @@
 
 package com.app.payables.ui.settings
 
+import android.text.format.Formatter
+import androidx.annotation.StringRes
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -10,22 +14,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Eject
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -38,6 +51,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.payables.PayablesApplication
 import com.app.payables.R
 import com.app.payables.data.GeminiResult
+import com.app.payables.data.LocalLlmSubscriptionService
 import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
@@ -45,8 +59,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Dedicated settings screen controlling Payables' shared AI engine
- * (On-Device Gemini Nano via Android AICore vs. Cloud Gemini API Key).
- * Used across AI Subscription Advisor, AI Email Scanner, and Price Increase Tracker.
+ * (On-Device Gemini Nano via Android AICore, Local `.litertlm` Model via LiteRT-LM,
+ * or Cloud Gemini API Key).
+ * Used across AI Subscription Advisor, AI Email Scanner, Price Increase Tracker, and AI Summaries.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +79,7 @@ fun AiEngineSettingsScreen(
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
     val geminiService = remember { app?.geminiSubscriptionService }
     val geminiNanoService = remember { app?.geminiNanoSubscriptionService }
+    val localLlmService = remember { app?.localLlmSubscriptionService ?: LocalLlmSubscriptionService(context) }
     val coroutineScope = rememberCoroutineScope()
 
     var selectedAiEngine by remember { mutableStateOf(settingsManager.getEmailScannerAiEngine()) }
@@ -71,11 +87,30 @@ fun AiEngineSettingsScreen(
     var selectedModel by remember { mutableStateOf(settingsManager.getGeminiModel()) }
     var modelDropdownExpanded by remember { mutableStateOf(value = false) }
 
+    var isEdgeGalleryInstalled by remember {
+        mutableStateOf(LocalLlmSubscriptionService.isEdgeGalleryInstalled(context))
+    }
+    var loadedLocalModel by remember { mutableStateOf(localLlmService.getLoadedModelInfo(settingsManager)) }
+    var localBackend by remember { mutableStateOf(settingsManager.getLocalAiModelBackend()) }
+    var isImportingLocalModel by remember { mutableStateOf(value = false) }
+    var localImportCopiedBytes by remember { mutableLongStateOf(0L) }
+    var localImportTotalBytes by remember { mutableLongStateOf(0L) }
+    var localModelError by remember { mutableStateOf<String?>(null) }
+    var isLoadingLocalModel by remember { mutableStateOf(value = false) }
+    var isUnloadingLocalModel by remember { mutableStateOf(value = false) }
+    var localLoadStatusMessage by remember { mutableStateOf<String?>(null) }
+    var localLoadStatusSuccess by remember { mutableStateOf<Boolean?>(null) }
+    var showRemoveLocalModelDialog by remember { mutableStateOf(value = false) }
+    val isLocalEngineLoaded by localLlmService.isEngineLoaded.collectAsState()
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 geminiApiKey = settingsManager.getGeminiApiKey()
+                isEdgeGalleryInstalled = LocalLlmSubscriptionService.isEdgeGalleryInstalled(context)
+                loadedLocalModel = localLlmService.getLoadedModelInfo(settingsManager)
+                localBackend = settingsManager.getLocalAiModelBackend()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -101,8 +136,44 @@ fun AiEngineSettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val isNanoUnsupported = nanoAvailability is NanoAvailability.Unavailable
+    val isLocalModelMode = selectedAiEngine == SettingsManager.AI_ENGINE_LOCAL_MODEL
     val isOnDeviceMode = (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE) && !isNanoUnsupported
+    val isCloudMode = !isOnDeviceMode && !isLocalModelMode
     val hasKey = geminiApiKey.trim().isNotEmpty()
+
+    val modelPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isImportingLocalModel = true
+        localImportCopiedBytes = 0L
+        localImportTotalBytes = 0L
+        localModelError = null
+        localLoadStatusMessage = null
+        localLoadStatusSuccess = null
+        coroutineScope.launch {
+            val result = localLlmService.importModelFromUri(
+                uri = uri,
+                settingsManager = settingsManager,
+            ) { copied, total ->
+                localImportCopiedBytes = copied
+                localImportTotalBytes = total
+            }
+            isImportingLocalModel = false
+            result.fold(
+                onSuccess = { imported ->
+                    loadedLocalModel = imported
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.ai_eng_local_import_success, imported.displayName),
+                        duration = SnackbarDuration.Short,
+                    )
+                },
+            ) { error ->
+                localModelError = error.message ?: resources.getString(R.string.ai_eng_local_import_error)
+            }
+        }
+    }
 
     LaunchedEffect(geminiNanoService) {
         if (geminiNanoService != null) {
@@ -111,7 +182,7 @@ fun AiEngineSettingsScreen(
             val status = geminiNanoService.checkAvailability()
             nanoAvailability = status
             isCheckingNano = false
-            if (status is NanoAvailability.Unavailable && selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE) {
+            if ((status is NanoAvailability.Unavailable) && (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE)) {
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
             }
@@ -158,80 +229,540 @@ fun AiEngineSettingsScreen(
                 modifier = Modifier.padding(bottom = spacing.lg),
             )
 
-            // 1. Engine Mode & Configuration
+            // 1. Inference Mode Selector
             AppSectionHeader(text = stringResource(R.string.ai_eng_section_inference_mode))
-            AppGroupedCard(
-                onClick = {},
-                enabled = false,
+            val selectedCloudLabel = SettingsManager.SUPPORTED_GEMINI_MODELS
+                .firstOrNull { (id) -> id == selectedModel }
+                ?.second
+                ?: selectedModel
+            val cloudSubtitle = if (hasKey) {
+                stringResource(R.string.ai_eng_mode_cloud_subtitle_ready, selectedCloudLabel)
+            } else {
+                stringResource(R.string.ai_eng_mode_cloud_subtitle_missing)
+            }
+            val nanoSubtitle = when (nanoAvailability) {
+                null -> if (isCheckingNano) {
+                    stringResource(R.string.ai_eng_mode_nano_subtitle_checking)
+                } else {
+                    stringResource(R.string.ai_eng_mode_nano_subtitle_unsupported)
+                }
+                is NanoAvailability.Available -> stringResource(R.string.ai_eng_mode_nano_subtitle_ready)
+                is NanoAvailability.Downloadable,
+                is NanoAvailability.Downloading,
+                -> stringResource(R.string.ai_eng_mode_nano_subtitle_download)
+                is NanoAvailability.Unavailable -> stringResource(R.string.ai_eng_mode_nano_subtitle_unsupported)
+            }
+            val currentLoadedModel = loadedLocalModel
+            val localSubtitle = if (currentLoadedModel != null) {
+                val sizeLabel = Formatter.formatShortFileSize(context, currentLoadedModel.sizeBytes)
+                stringResource(R.string.ai_eng_mode_local_subtitle_ready, currentLoadedModel.displayName, sizeLabel)
+            } else {
+                stringResource(R.string.ai_eng_mode_local_subtitle_empty)
+            }
+
+            InferenceModeOptionCard(
+                title = stringResource(R.string.ai_eng_mode_on_device_nano),
+                subtitle = nanoSubtitle,
+                icon = Icons.Filled.PhoneAndroid,
+                selected = isOnDeviceMode,
+                enabled = !isNanoUnsupported,
                 isFirst = true,
-                isLast = true,
+                isLast = false,
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(spacing.card),
-                    verticalArrangement = Arrangement.spacedBy(spacing.md),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                    ) {
-                        FilterChip(
-                            selected = !isOnDeviceMode,
-                            onClick = {
-                                selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
-                                settingsManager.setEmailScannerAiEngine(selectedAiEngine)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Cloud,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.ai_eng_mode_cloud)) },
-                        )
-                        FilterChip(
-                            selected = isOnDeviceMode,
-                            onClick = {
-                                if (isNanoUnsupported) {
-                                    coroutineScope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar(
-                                            message = resources.getString(R.string.ai_eng_nano_not_supported),
-                                            duration = SnackbarDuration.Short,
-                                        )
-                                    }
-                                } else {
-                                    selectedAiEngine = SettingsManager.AI_ENGINE_ON_DEVICE
-                                    settingsManager.setEmailScannerAiEngine(selectedAiEngine)
-                                }
-                            },
-                            colors = if (isNanoUnsupported) {
-                                FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                                    labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                    iconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                )
-                            } else {
-                                FilterChipDefaults.filterChipColors()
-                            },
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = !isNanoUnsupported,
-                                selected = isOnDeviceMode,
-                            ),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.PhoneAndroid,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.ai_eng_mode_on_device_nano)) },
+                if (isNanoUnsupported) {
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.ai_eng_nano_not_supported),
+                            duration = SnackbarDuration.Short,
                         )
                     }
+                } else {
+                    selectedAiEngine = SettingsManager.AI_ENGINE_ON_DEVICE
+                    settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+                }
+            }
+            InferenceModeOptionCard(
+                title = stringResource(R.string.ai_eng_mode_cloud),
+                subtitle = cloudSubtitle,
+                icon = Icons.Filled.Cloud,
+                selected = isCloudMode,
+                enabled = true,
+                isFirst = false,
+                isLast = false,
+            ) {
+                selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
+                settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+            }
+            InferenceModeOptionCard(
+                title = stringResource(R.string.ai_eng_mode_local_model),
+                subtitle = localSubtitle,
+                icon = Icons.Filled.Memory,
+                selected = isLocalModelMode,
+                enabled = true,
+                isFirst = false,
+                isLast = true,
+            ) {
+                selectedAiEngine = SettingsManager.AI_ENGINE_LOCAL_MODEL
+                settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+            }
 
-                    if (isOnDeviceMode) {
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            // 2. Active Engine Configuration
+            AppSectionHeader(
+                text = stringResource(
+                    when {
+                        isLocalModelMode -> R.string.ai_eng_section_local_setup
+                        isOnDeviceMode -> R.string.ai_eng_section_nano_setup
+                        else -> R.string.ai_eng_section_cloud_setup
+                    },
+                ),
+            )
+
+            if (isLocalModelMode) {
+                // 2a. Local Model Import / Active Model Controls
+                AppGroupedCard(
+                    onClick = {},
+                    enabled = false,
+                    isFirst = true,
+                    isLast = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.card),
+                        verticalArrangement = Arrangement.spacedBy(spacing.md),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_eng_local_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        if (isImportingLocalModel) {
+                            val copiedText = Formatter.formatShortFileSize(context, localImportCopiedBytes)
+                            val importLabel = if (localImportTotalBytes > 0L) {
+                                val totalText = Formatter.formatShortFileSize(context, localImportTotalBytes)
+                                stringResource(R.string.ai_eng_local_importing_progress, copiedText, totalText)
+                            } else if (localImportCopiedBytes > 0L) {
+                                stringResource(R.string.ai_eng_local_importing_bytes, copiedText)
+                            } else {
+                                stringResource(R.string.ai_eng_local_importing)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                                Text(
+                                    text = importLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (localImportTotalBytes > 0L) {
+                                    LinearProgressIndicator(
+                                        progress = {
+                                            (localImportCopiedBytes.toFloat() / localImportTotalBytes.toFloat()).coerceIn(0f, 1f)
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        } else if (currentLoadedModel != null) {
+                            val sizeLabel = Formatter.formatShortFileSize(context, currentLoadedModel.sizeBytes)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.ai_eng_local_model_ready),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.ai_eng_local_model_meta,
+                                            currentLoadedModel.displayName,
+                                            sizeLabel,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (isLocalEngineLoaded) {
+                                                R.string.ai_eng_local_status_in_memory
+                                            } else {
+                                                R.string.ai_eng_local_status_on_disk
+                                            },
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isLocalEngineLoaded) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                            }
+
+                            // Hardware Accelerator connected selector
+                            Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                                Text(
+                                    text = stringResource(R.string.ai_eng_local_backend_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                AppConnectedButtonGroup(
+                                    options = listOf(
+                                        SettingsManager.LOCAL_AI_BACKEND_CPU,
+                                        SettingsManager.LOCAL_AI_BACKEND_GPU,
+                                    ),
+                                    selectedOption = localBackend,
+                                    onOptionSelected = { chosen ->
+                                        if (localBackend != chosen) {
+                                            localBackend = chosen
+                                            settingsManager.setLocalAiModelBackend(chosen)
+                                            localLlmService.closeActiveEngine()
+                                            localLoadStatusMessage = null
+                                            localLoadStatusSuccess = null
+                                        }
+                                    },
+                                    label = { backend ->
+                                        if (backend == SettingsManager.LOCAL_AI_BACKEND_GPU) {
+                                            resources.getString(R.string.ai_eng_local_backend_gpu)
+                                        } else {
+                                            resources.getString(R.string.ai_eng_local_backend_cpu)
+                                        }
+                                    },
+                                )
+                                if (localBackend == SettingsManager.LOCAL_AI_BACKEND_GPU) {
+                                    Text(
+                                        text = stringResource(R.string.ai_eng_local_backend_gpu_note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppButton(
+                                        onClick = {
+                                            isLoadingLocalModel = true
+                                            localLoadStatusMessage = null
+                                            localLoadStatusSuccess = null
+                                            localModelError = null
+                                            coroutineScope.launch {
+                                                when (val res = localLlmService.loadModel(settingsManager)) {
+                                                    is GeminiResult.Success -> {
+                                                        localLoadStatusSuccess = true
+                                                        localLoadStatusMessage = resources.getString(R.string.ai_eng_local_load_success)
+                                                    }
+                                                    is GeminiResult.NetworkError -> {
+                                                        localLoadStatusSuccess = false
+                                                        localLoadStatusMessage = resources.getString(
+                                                            R.string.ai_eng_local_load_failed,
+                                                            res.message ?: resources.getString(R.string.ai_eng_local_import_error),
+                                                        )
+                                                    }
+                                                    else -> {
+                                                        localLoadStatusSuccess = false
+                                                        localLoadStatusMessage = resources.getString(R.string.ai_eng_local_import_error)
+                                                    }
+                                                }
+                                                isLoadingLocalModel = false
+                                            }
+                                        },
+                                        enabled = !isLocalEngineLoaded && !isLoadingLocalModel && !isUnloadingLocalModel,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        if (isLoadingLocalModel) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(stringResource(R.string.ai_eng_local_loading))
+                                        } else {
+                                            Text(stringResource(R.string.ai_eng_local_load_button))
+                                        }
+                                    }
+
+                                    AppButton(
+                                        onClick = {
+                                            isUnloadingLocalModel = true
+                                            localLoadStatusMessage = null
+                                            localLoadStatusSuccess = null
+                                            coroutineScope.launch {
+                                                localLlmService.unloadModel()
+                                                isUnloadingLocalModel = false
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(
+                                                    message = resources.getString(R.string.ai_eng_local_unloaded_snackbar),
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                            }
+                                        },
+                                        enabled = isLocalEngineLoaded && !isLoadingLocalModel && !isUnloadingLocalModel,
+                                        colors = ButtonDefaults.filledTonalButtonColors(),
+                                    ) {
+                                        if (isUnloadingLocalModel) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(R.string.ai_eng_local_unloading))
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.Eject,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(R.string.ai_eng_local_unload_button))
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppTextButton(
+                                        onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
+                                        enabled = !isLoadingLocalModel && !isUnloadingLocalModel,
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(R.string.ai_eng_local_replace_button))
+                                    }
+                                    AppTextButton(
+                                        onClick = { showRemoveLocalModelDialog = true },
+                                        enabled = !isLoadingLocalModel && !isUnloadingLocalModel,
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(stringResource(R.string.ai_eng_local_remove_button))
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(visible = localLoadStatusMessage != null) {
+                                val isOk = localLoadStatusSuccess == true
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isOk) Icons.Filled.CheckCircle else Icons.Filled.Error,
+                                        contentDescription = null,
+                                        tint = if (isOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = localLoadStatusMessage.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FolderOpen,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.ai_eng_local_model_not_imported),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+
+                            AppButton(
+                                onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FolderOpen,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.ai_eng_local_import_button))
+                            }
+                        }
+
+                        if (!localModelError.isNullOrBlank()) {
+                            Text(
+                                text = localModelError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+
+                // 2b. Google AI Edge Gallery companion / model source card
+                AppGroupedCard(
+                    onClick = {},
+                    enabled = false,
+                    isFirst = false,
+                    isLast = false,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.card),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        AppIconBadge(
+                            backgroundColor = if (isEdgeGalleryInstalled) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (isEdgeGalleryInstalled) Icons.Filled.CheckCircle else Icons.Filled.FolderOpen,
+                                contentDescription = null,
+                                tint = if (isEdgeGalleryInstalled) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(iconSizes.sm),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (isEdgeGalleryInstalled) {
+                                        R.string.ai_eng_local_edge_gallery_detected
+                                    } else {
+                                        R.string.ai_eng_local_import_source_title
+                                    },
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (isEdgeGalleryInstalled) {
+                                        R.string.ai_eng_local_edge_gallery_note
+                                    } else {
+                                        R.string.ai_eng_local_import_hint
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (isEdgeGalleryInstalled) {
+                                AppTextButton(
+                                    onClick = {
+                                        LocalLlmSubscriptionService.launchEdgeGallery(context)
+                                    },
+                                    shapes = ButtonDefaults.shapes(),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.ai_eng_local_edge_gallery_open))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2c. Battery Usage Disclaimer card
+                AppGroupedCard(
+                    onClick = {},
+                    enabled = false,
+                    isFirst = false,
+                    isLast = true,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.card),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        AppIconBadge(
+                            backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.BatteryAlert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(iconSizes.sm),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_eng_local_battery_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(R.string.ai_eng_local_battery_disclaimer),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else {
+                AppGroupedCard(
+                    onClick = {},
+                    enabled = false,
+                    isFirst = true,
+                    isLast = true,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.card),
+                        verticalArrangement = Arrangement.spacedBy(spacing.md),
+                    ) {
+                        if (isOnDeviceMode) {
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                             Text(
                                 text = stringResource(R.string.ai_eng_nano_description),
@@ -561,6 +1092,7 @@ fun AiEngineSettingsScreen(
                         }
                     }
                 }
+                }
             }
 
             val poweredFeatures = buildList {
@@ -606,9 +1138,9 @@ fun AiEngineSettingsScreen(
                 Spacer(modifier = Modifier.height(spacing.section))
                 AppSectionHeader(text = stringResource(R.string.ai_eng_section_powered_features))
 
-                poweredFeatures.forEachIndexed { index, feature ->
+                poweredFeatures.forEachIndexed { index, (titleRes, subtitleRes, icon, badgeContainer, badgeContent, onClick) ->
                     AppGroupedCard(
-                        onClick = feature.onClick,
+                        onClick = onClick,
                         isFirst = index == 0,
                         isLast = index == poweredFeatures.lastIndex,
                     ) {
@@ -619,18 +1151,18 @@ fun AiEngineSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(spacing.md),
                         ) {
-                            AppIconBadge(backgroundColor = feature.badgeContainer) {
+                            AppIconBadge(backgroundColor = badgeContainer) {
                                 Icon(
-                                    imageVector = feature.icon,
+                                    imageVector = icon,
                                     contentDescription = null,
-                                    tint = feature.badgeContent,
+                                    tint = badgeContent,
                                     modifier = Modifier.size(iconSizes.sm),
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(feature.titleRes), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = stringResource(feature.subtitleRes),
+                                    text = stringResource(subtitleRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -644,12 +1176,56 @@ fun AiEngineSettingsScreen(
 
             EncryptedAndPrivateCard(
                 isOnDeviceMode = isOnDeviceMode,
+                isLocalModelMode = isLocalModelMode,
                 isFirst = true,
                 isLast = true,
-                onClick = { showPrivacyDisclosureSheet = true },
-            )
+            ) { showPrivacyDisclosureSheet = true }
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
+        }
+    }
+
+    if (showRemoveLocalModelDialog) {
+        val modelToDelete = loadedLocalModel
+        if (modelToDelete != null) {
+            val sizeLabel = Formatter.formatShortFileSize(context, modelToDelete.sizeBytes)
+            AppAlertDialog(
+                onDismissRequest = { showRemoveLocalModelDialog = false },
+                title = { Text(stringResource(R.string.ai_eng_local_remove_dialog_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.ai_eng_local_remove_dialog_message,
+                            modelToDelete.displayName,
+                            sizeLabel,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    AppTextButton(
+                        onClick = {
+                            showRemoveLocalModelDialog = false
+                            coroutineScope.launch {
+                                localLlmService.removeLoadedModel(settingsManager)
+                                loadedLocalModel = null
+                                localLoadStatusMessage = null
+                                localLoadStatusSuccess = null
+                                localModelError = null
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_eng_local_remove_confirm),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    AppTextButton(onClick = { showRemoveLocalModelDialog = false }) {
+                        Text(stringResource(R.string.ai_eng_local_cancel))
+                    }
+                },
+            )
         }
     }
 
@@ -659,8 +1235,87 @@ fun AiEngineSettingsScreen(
         ) {
             AiPrivacyDisclosureSheetContent(
                 isOnDeviceMode = isOnDeviceMode,
+                isLocalModelMode = isLocalModelMode,
                 activeEngineLabel = settingsManager.getActiveAiEngineDisplayName(),
-                onDismiss = { showPrivacyDisclosureSheet = false },
+            ) { showPrivacyDisclosureSheet = false }
+        }
+    }
+}
+
+@Composable
+private fun InferenceModeOptionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: Boolean,
+    enabled: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+) {
+    val (spacing, _, iconSizes) = LocalAppDimensions.current
+    AppGroupedCard(
+        onClick = onClick,
+        selected = selected,
+        isFirst = isFirst,
+        isLast = isLast,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (enabled) 1f else 0.48f)
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            AppIconBadge(
+                backgroundColor = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(iconSizes.sm),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = if (selected) {
+                        MaterialTheme.typography.titleMediumEmphasized
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (selected) {
+                    Icons.Filled.CheckCircle
+                } else {
+                    Icons.Filled.RadioButtonUnchecked
+                },
+                contentDescription = if (selected) stringResource(R.string.connect_email_selected_cd) else null,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
     }
@@ -669,6 +1324,7 @@ fun AiEngineSettingsScreen(
 @Composable
 internal fun EncryptedAndPrivateCard(
     isOnDeviceMode: Boolean,
+    isLocalModelMode: Boolean = false,
     isFirst: Boolean,
     isLast: Boolean,
     onClick: () -> Unit,
@@ -707,7 +1363,11 @@ internal fun EncryptedAndPrivateCard(
                 )
                 Text(
                     text = stringResource(
-                        if (isOnDeviceMode) R.string.ai_eng_privacy_on_device else R.string.ai_eng_privacy_cloud,
+                        when {
+                            isLocalModelMode -> R.string.ai_eng_privacy_local_model
+                            isOnDeviceMode -> R.string.ai_eng_privacy_on_device
+                            else -> R.string.ai_eng_privacy_cloud
+                        },
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -731,6 +1391,7 @@ internal fun EncryptedAndPrivateCard(
 @Composable
 internal fun AiPrivacyDisclosureSheetContent(
     isOnDeviceMode: Boolean,
+    isLocalModelMode: Boolean = false,
     activeEngineLabel: String,
     onDismiss: () -> Unit,
 ) {
@@ -799,16 +1460,17 @@ internal fun AiPrivacyDisclosureSheetContent(
             text = stringResource(R.string.ai_eng_disclosure_section_engine),
             bottomPadding = spacing.sm,
         )
+        val isCloudActive = !isOnDeviceMode && !isLocalModelMode
         DisclosureStepCard(
             title = stringResource(R.string.ai_eng_disclosure_engine_nano_title),
             body = stringResource(R.string.ai_eng_disclosure_engine_nano_body),
             icon = Icons.Filled.PhoneAndroid,
-            badgeBg = if (isOnDeviceMode) {
+            badgeBg = if (isOnDeviceMode && !isLocalModelMode) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surfaceContainerHighest
             },
-            badgeTint = if (isOnDeviceMode) {
+            badgeTint = if (isOnDeviceMode && !isLocalModelMode) {
                 MaterialTheme.colorScheme.onPrimaryContainer
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -817,15 +1479,32 @@ internal fun AiPrivacyDisclosureSheetContent(
             isLast = false,
         )
         DisclosureStepCard(
-            title = stringResource(R.string.ai_eng_disclosure_engine_cloud_title),
-            body = stringResource(R.string.ai_eng_disclosure_engine_cloud_body),
-            icon = Icons.Filled.Cloud,
-            badgeBg = if (!isOnDeviceMode) {
+            title = stringResource(R.string.ai_eng_disclosure_engine_local_title),
+            body = stringResource(R.string.ai_eng_disclosure_engine_local_body),
+            icon = Icons.Filled.Memory,
+            badgeBg = if (isLocalModelMode) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surfaceContainerHighest
             },
-            badgeTint = if (!isOnDeviceMode) {
+            badgeTint = if (isLocalModelMode) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            isFirst = false,
+            isLast = false,
+        )
+        DisclosureStepCard(
+            title = stringResource(R.string.ai_eng_disclosure_engine_cloud_title),
+            body = stringResource(R.string.ai_eng_disclosure_engine_cloud_body),
+            icon = Icons.Filled.Cloud,
+            badgeBg = if (isCloudActive) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            },
+            badgeTint = if (isCloudActive) {
                 MaterialTheme.colorScheme.onPrimaryContainer
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -901,10 +1580,51 @@ internal fun AiPrivacyDisclosureSheetContent(
 }
 
 @Composable
+fun ProminentDisclosureDialog(
+    @StringRes titleRes: Int,
+    @StringRes bodyRes: Int,
+    @StringRes agreeRes: Int,
+    @StringRes cancelRes: Int,
+    icon: ImageVector = Icons.Filled.Lock,
+    onAgree: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(imageVector = icon, contentDescription = null) },
+        title = { Text(text = stringResource(titleRes)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = stringResource(bodyRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+        confirmButton = {
+            AppButton(
+                onClick = onAgree,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(text = stringResource(agreeRes))
+            }
+        },
+        dismissButton = {
+            AppTextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(text = stringResource(cancelRes))
+            }
+        },
+    )
+}
+
+@Composable
 private fun DisclosureStepCard(
     title: String,
     body: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     badgeBg: androidx.compose.ui.graphics.Color,
     badgeTint: androidx.compose.ui.graphics.Color,
     isFirst: Boolean,
@@ -971,7 +1691,7 @@ private fun geminiModelSupportNote(modelId: String): String = when (modelId) {
 private data class PoweredFeatureEntry(
     val titleRes: Int,
     val subtitleRes: Int,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val icon: ImageVector,
     val badgeContainer: androidx.compose.ui.graphics.Color,
     val badgeContent: androidx.compose.ui.graphics.Color,
     val onClick: () -> Unit,

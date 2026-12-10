@@ -29,7 +29,7 @@ private data class AiPriceAlertDto(
 
 /**
  * Scans active recurring payables against public Google News RSS feeds and verifies/summarizes
- * price-increase candidates using the active AI engine (On-Device Gemini Nano or Cloud Gemini),
+ * price-increase candidates using the active AI engine (On-Device Gemini Nano, Local LiteRT-LM Model, or Cloud Gemini),
  * with a deterministic local heuristic fallback when no AI engine is configured.
  */
 class PriceIncreaseTrackerService(
@@ -37,6 +37,7 @@ class PriceIncreaseTrackerService(
     private val cloudService: GeminiSubscriptionService,
     private val nanoService: GeminiNanoSubscriptionService,
     private val alertStore: PriceIncreaseAlertStore,
+    private val localLlmService: LocalLlmSubscriptionService? = null,
 ) {
     companion object {
         private const val MAX_SERVICES_PER_SCAN = 20
@@ -123,18 +124,27 @@ class PriceIncreaseTrackerService(
     }
 
     suspend fun resolveAnalysisMode(settingsManager: SettingsManager): PriceIncreaseAnalysisMode {
-        return if (settingsManager.isOnDeviceAiEnabled()) {
-            if (nanoService.checkAvailability() is NanoAvailability.Available) {
-                PriceIncreaseAnalysisMode.ON_DEVICE_NANO
-            } else if (settingsManager.hasGeminiApiKey()) {
-                PriceIncreaseAnalysisMode.CLOUD_GEMINI
-            } else {
-                PriceIncreaseAnalysisMode.LOCAL_HEURISTIC
+        return when {
+            settingsManager.isLocalModelAiEnabled() -> {
+                if (localLlmService?.isModelReady(settingsManager) == true) {
+                    PriceIncreaseAnalysisMode.ON_DEVICE_LOCAL_MODEL
+                } else if (settingsManager.hasGeminiApiKey()) {
+                    PriceIncreaseAnalysisMode.CLOUD_GEMINI
+                } else {
+                    PriceIncreaseAnalysisMode.LOCAL_HEURISTIC
+                }
             }
-        } else if (settingsManager.hasGeminiApiKey()) {
-            PriceIncreaseAnalysisMode.CLOUD_GEMINI
-        } else {
-            PriceIncreaseAnalysisMode.LOCAL_HEURISTIC
+            settingsManager.isOnDeviceAiEnabled() -> {
+                if (nanoService.checkAvailability() is NanoAvailability.Available) {
+                    PriceIncreaseAnalysisMode.ON_DEVICE_NANO
+                } else if (settingsManager.hasGeminiApiKey()) {
+                    PriceIncreaseAnalysisMode.CLOUD_GEMINI
+                } else {
+                    PriceIncreaseAnalysisMode.LOCAL_HEURISTIC
+                }
+            }
+            settingsManager.hasGeminiApiKey() -> PriceIncreaseAnalysisMode.CLOUD_GEMINI
+            else -> PriceIncreaseAnalysisMode.LOCAL_HEURISTIC
         }
     }
 
@@ -169,7 +179,14 @@ class PriceIncreaseTrackerService(
 
             val alert = when (mode) {
                 PriceIncreaseAnalysisMode.ON_DEVICE_NANO ->
-                    analyzeWithNano(payable, candidates, languageName) ?: analyzeLocally(payable, candidates)
+                    analyzeWithOnDeviceText(payable, candidates, languageName, mode) { prompt ->
+                        nanoService.generateText(prompt)
+                    } ?: analyzeLocally(payable, candidates)
+                PriceIncreaseAnalysisMode.ON_DEVICE_LOCAL_MODEL ->
+                    analyzeWithOnDeviceText(payable, candidates, languageName, mode) { prompt ->
+                        localLlmService?.generateText(prompt, settingsManager, temperature = 0.1)
+                            ?: GeminiResult.NetworkError("Local model unavailable.")
+                    } ?: analyzeLocally(payable, candidates)
                 PriceIncreaseAnalysisMode.CLOUD_GEMINI ->
                     analyzeWithCloudGemini(payable, candidates, settingsManager, languageName) ?: analyzeLocally(payable, candidates)
                 PriceIncreaseAnalysisMode.LOCAL_HEURISTIC ->
@@ -195,18 +212,20 @@ class PriceIncreaseTrackerService(
         )
     }
 
-    private suspend fun analyzeWithNano(
+    private suspend fun analyzeWithOnDeviceText(
         payable: Payable,
         articles: List<RssNewsArticle>,
         languageName: String,
+        mode: PriceIncreaseAnalysisMode,
+        generate: suspend (String) -> GeminiResult<String>,
     ): PriceIncreaseAlert? {
         return try {
             val prompt = buildAnalysisPrompt(payable, articles, languageName)
-            when (val res = nanoService.generateText(prompt)) {
+            when (val res = generate(prompt)) {
                 is GeminiResult.Success -> {
                     val cleaned = GeminiNanoSubscriptionService.extractFirstJsonObject(res.value)
                     val dto = json.decodeFromString<AiPriceAlertDto>(cleaned)
-                    dtoToAlert(payable, articles, dto, PriceIncreaseAnalysisMode.ON_DEVICE_NANO)
+                    dtoToAlert(payable, articles, dto, mode)
                 }
                 else -> null
             }

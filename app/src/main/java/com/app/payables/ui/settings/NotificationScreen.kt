@@ -192,10 +192,16 @@ fun NotificationScreen(
     var monthlySummaryEnabled by remember { mutableStateOf(settingsManager.isAiMonthlySummaryEnabled()) }
     var priceIncreaseAlertsEnabled by remember { mutableStateOf(settingsManager.isPriceIncreaseNotificationsEnabled()) }
     var isOnDeviceAi by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
+    var isLocalModelAi by remember { mutableStateOf(settingsManager.isLocalModelAiEnabled()) }
     var hasCloudApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
+    var localModelAvailable by remember { mutableStateOf(settingsManager.hasReadyLocalAiModel()) }
     var nanoAvailable by remember { mutableStateOf(value = false) }
 
-    val isAiEnabled = if (isOnDeviceAi) nanoAvailable else hasCloudApiKey
+    val isAiEnabled = when {
+        isLocalModelAi -> localModelAvailable
+        isOnDeviceAi -> nanoAvailable
+        else -> hasCloudApiKey
+    }
 
     fun rescheduleInBackground() {
         app?.applicationScope?.launch(Dispatchers.IO) {
@@ -257,7 +263,9 @@ fun NotificationScreen(
                 val (dueHour, dueMinute) = settingsManager.getNotificationTime()
                 dueSelectedTime = formatNotificationTime(dueHour, dueMinute, is24Hour)
                 isOnDeviceAi = settingsManager.isOnDeviceAiEnabled()
+                isLocalModelAi = settingsManager.isLocalModelAiEnabled()
                 hasCloudApiKey = settingsManager.hasGeminiApiKey()
+                localModelAvailable = settingsManager.hasReadyLocalAiModel()
                 if (isOnDeviceAi && (app != null)) {
                     coroutineScope.launch {
                         nanoAvailable = app.geminiNanoSubscriptionService.checkAvailability() is NanoAvailability.Available
@@ -608,12 +616,11 @@ fun NotificationScreen(
             PriceIncreaseAlertsGroup(
                 pushEnabled = pushEnabled,
                 priceIncreaseAlertsEnabled = priceIncreaseAlertsEnabled,
-                onToggle = { enabled ->
-                    priceIncreaseAlertsEnabled = enabled
-                    settingsManager.setPriceIncreaseNotificationsEnabled(enabled)
-                    PriceIncreaseScanWorker.syncScheduling(context)
-                },
-            )
+            ) { enabled ->
+                priceIncreaseAlertsEnabled = enabled
+                settingsManager.setPriceIncreaseNotificationsEnabled(enabled)
+                PriceIncreaseScanWorker.syncScheduling(context)
+            }
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }

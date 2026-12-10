@@ -19,7 +19,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -53,7 +52,6 @@ class GeminiSubscriptionService internal constructor(
     companion object {
         private const val TAG = "GeminiSubService"
         private const val DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-        const val BATCH_SIZE = 10
 
         internal val json = Json {
             ignoreUnknownKeys = true
@@ -229,6 +227,61 @@ class GeminiSubscriptionService internal constructor(
             }
         }
 
+        internal fun buildDefaultSafetySettings(): JsonArray = buildJsonArray {
+            listOf(
+                "HARM_CATEGORY_HARASSMENT",
+                "HARM_CATEGORY_HATE_SPEECH",
+                "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+                "HARM_CATEGORY_DANGEROUS_CONTENT",
+            ).forEach { category ->
+                add(
+                    buildJsonObject {
+                        put("category", category)
+                        put("threshold", "BLOCK_MEDIUM_AND_ABOVE")
+                    },
+                )
+            }
+        }
+
+        internal fun buildGenerateContentPayload(
+            prompt: String,
+            temperature: Double,
+            responseSchema: JsonElement? = null,
+            maxOutputTokens: Int? = null,
+        ): JsonObject = buildJsonObject {
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        put("role", "user")
+                        putJsonArray("parts") {
+                            add(buildJsonObject { put("text", prompt) })
+                        }
+                    },
+                )
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", temperature)
+                if (maxOutputTokens != null) {
+                    put("maxOutputTokens", maxOutputTokens)
+                }
+                if (responseSchema != null) {
+                    put("responseMimeType", "application/json")
+                    put("responseSchema", responseSchema)
+                }
+            }
+            put("safetySettings", buildDefaultSafetySettings())
+        }
+
+        internal fun isSafetyBlockedFinishReason(reason: String?): Boolean {
+            return reason?.uppercase(Locale.ROOT) in setOf(
+                "SAFETY",
+                "RECITATION",
+                "PROHIBITED_CONTENT",
+                "BLOCKLIST",
+                "SPII",
+            )
+        }
+
         internal fun stripMarkdownCodeFences(raw: String): String {
             val trimmed = raw.trim()
             if (!trimmed.startsWith("```")) return trimmed
@@ -257,22 +310,11 @@ class GeminiSubscriptionService internal constructor(
         if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
 
         val effectiveModel = normalizeModel(model)
-        val payload = buildJsonObject {
-            putJsonArray("contents") {
-                add(
-                    buildJsonObject {
-                        put("role", "user")
-                        putJsonArray("parts") {
-                            add(buildJsonObject { put("text", "Reply with OK") })
-                        }
-                    },
-                )
-            }
-            putJsonObject("generationConfig") {
-                put("maxOutputTokens", 64)
-                put("temperature", 0.0)
-            }
-        }
+        val payload = buildGenerateContentPayload(
+            prompt = "Reply with OK",
+            temperature = 0.0,
+            maxOutputTokens = 64,
+        )
 
         return when (val result = postGenerateContent(effectiveModel, sanitizedKey, payload)) {
             is GeminiResult.Success -> GeminiResult.Success(Unit)
@@ -283,64 +325,6 @@ class GeminiSubscriptionService internal constructor(
             is GeminiResult.NetworkError -> result
             is GeminiResult.ParseError -> result
         }
-    }
-
-    /**
-     * Analyzes pre-filtered emails in batches and extracts structured subscription candidates.
-     */
-    suspend fun extractSubscriptions(
-        emails: List<FilteredEmailMessage>,
-        existingCategoryNames: List<String>,
-        apiKey: String,
-        model: String = SettingsManager.DEFAULT_GEMINI_MODEL,
-        defaultCurrency: String = "EUR",
-        existingPaymentMethods: List<String> = emptyList(),
-        onBatchProgress: (batchIndex: Int, totalBatches: Int) -> Unit = { _, _ -> },
-    ): GeminiResult<List<DetectedSubscription>> {
-        val sanitizedKey = sanitizeApiKey(apiKey)
-        if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
-        if (emails.isEmpty()) return GeminiResult.Success(emptyList())
-
-        val effectiveModel = normalizeModel(model)
-        val batches = emails.chunked(BATCH_SIZE)
-        val collected = mutableListOf<DetectedSubscription>()
-
-        for ((index, batch) in batches.withIndex()) {
-            onBatchProgress(index + 1, batches.size)
-            val payload = buildExtractionRequest(
-                batch = batch,
-                existingCategoryNames = existingCategoryNames,
-                existingPaymentMethods = existingPaymentMethods,
-                defaultCurrency = defaultCurrency,
-            )
-
-            when (val response = postGenerateContent(effectiveModel, sanitizedKey, payload)) {
-                is GeminiResult.Success -> {
-                    try {
-                        val parsed = parseExtractionJson(
-                            rawJson = response.value,
-                            existingCategoryNames = existingCategoryNames,
-                            existingPaymentMethods = existingPaymentMethods,
-                            defaultCurrency = defaultCurrency,
-                        )
-                        collected.addAll(parsed)
-                    } catch (e: Exception) {
-                        safeLogWarn("Failed to parse Gemini JSON batch ${index + 1}: ${e.message}")
-                        if (batches.size == 1) {
-                            return GeminiResult.ParseError(e.message)
-                        }
-                    }
-                }
-                is GeminiResult.MissingApiKey -> return response
-                is GeminiResult.InvalidApiKey -> return response
-                is GeminiResult.RateLimitExceeded -> return response
-                is GeminiResult.HttpError -> return response
-                is GeminiResult.NetworkError -> return response
-                is GeminiResult.ParseError -> return response
-            }
-        }
-
-        return GeminiResult.Success(collected)
     }
 
     /**
@@ -357,23 +341,11 @@ class GeminiSubscriptionService internal constructor(
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
         val effectiveModel = normalizeModel(model)
-        val payload = buildJsonObject {
-            putJsonArray("contents") {
-                add(
-                    buildJsonObject {
-                        put("role", "user")
-                        putJsonArray("parts") {
-                            add(buildJsonObject { put("text", prompt) })
-                        }
-                    },
-                )
-            }
-            putJsonObject("generationConfig") {
-                put("temperature", temperature)
-                put("responseMimeType", "application/json")
-                put("responseSchema", responseSchema)
-            }
-        }
+        val payload = buildGenerateContentPayload(
+            prompt = prompt,
+            temperature = temperature,
+            responseSchema = responseSchema,
+        )
         return postGenerateContent(effectiveModel, sanitizedKey, payload)
     }
 
@@ -389,21 +361,10 @@ class GeminiSubscriptionService internal constructor(
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
         val effectiveModel = normalizeModel(model)
-        val payload = buildJsonObject {
-            putJsonArray("contents") {
-                add(
-                    buildJsonObject {
-                        put("role", "user")
-                        putJsonArray("parts") {
-                            add(buildJsonObject { put("text", prompt) })
-                        }
-                    },
-                )
-            }
-            putJsonObject("generationConfig") {
-                put("temperature", temperature)
-            }
-        }
+        val payload = buildGenerateContentPayload(
+            prompt = prompt,
+            temperature = temperature,
+        )
         return postGenerateContent(effectiveModel, sanitizedKey, payload)
     }
 
@@ -426,11 +387,14 @@ class GeminiSubscriptionService internal constructor(
                 when (response.status) {
                     HttpStatusCode.OK -> {
                         val parsed = json.decodeFromString<GeminiGenerateContentResponse>(rawBody)
-                        val parts = parsed.candidates
-                            ?.firstOrNull()
-                            ?.content
-                            ?.parts
-                            .orEmpty()
+                        if (!parsed.promptFeedback?.blockReason.isNullOrBlank()) {
+                            return GeminiResult.ParseError("Prompt blocked by AI safety filters.")
+                        }
+                        val firstCandidate = parsed.candidates?.firstOrNull()
+                        if (isSafetyBlockedFinishReason(firstCandidate?.finishReason)) {
+                            return GeminiResult.ParseError("Response blocked by AI safety filters.")
+                        }
+                        val parts = firstCandidate?.content?.parts.orEmpty()
                         val answerText = parts
                             .filter { it.thought != true && !it.text.isNullOrBlank() }
                             .joinToString(separator = "") { it.text.orEmpty() }
@@ -481,126 +445,6 @@ class GeminiSubscriptionService internal constructor(
         }
     }
 
-    private fun buildExtractionRequest(
-        batch: List<FilteredEmailMessage>,
-        existingCategoryNames: List<String>,
-        existingPaymentMethods: List<String>,
-        defaultCurrency: String,
-    ): JsonObject {
-        val allowedCategories = if (existingCategoryNames.isEmpty()) {
-            "Not set"
-        } else {
-            (existingCategoryNames.asSequence() + "Not set").distinct().joinToString(", ")
-        }
-        val knownMethods = if (existingPaymentMethods.isEmpty()) {
-            "PayPal, Apple Pay, Google Pay, Credit Card, Debit Card, Bank Transfer"
-        } else {
-            existingPaymentMethods.distinct().joinToString(", ")
-        }
-
-        val emailsJson = buildJsonArray {
-            batch.forEach { email ->
-                add(
-                    buildJsonObject {
-                        put("sender", email.sender)
-                        put("subject", email.subject)
-                        put("date", email.dateIso)
-                        put("snippet", email.bodySnippet)
-                    },
-                )
-            }
-        }
-
-        val prompt = buildString {
-            appendLine("You extract recurring subscriptions and payable bills from email receipts/invoices.")
-            appendLine("Rules:")
-            appendLine("- Ignore shipping notices, marketing promos without a real charge, password resets, OTP codes, and refunds/cancellations.")
-            appendLine("- Extract only real charges, renewals, invoices, or upcoming subscription charges.")
-            appendLine("- Use canonical service names for title (e.g. 'Netflix', 'Spotify', 'Discord', 'Microsoft 365').")
-            appendLine("- Put plan tier or short detail in description (e.g. 'Premium', 'Nitro', 'iCloud+ 200GB').")
-            appendLine("- amount must be a plain decimal number string (e.g. '9.99'), no currency symbols.")
-            appendLine("- currency must be a 3-letter ISO 4217 code (default '$defaultCurrency' if unclear).")
-            appendLine("- billingCycle must be one of: Weekly, Monthly, Quarterly, Yearly.")
-            appendLine("- billingDate must be YYYY-MM-DD (the charge/invoice date from the email).")
-            appendLine("- suggestedCategory must strictly be one of: [$allowedCategories]. If unsure, use 'Not set'.")
-            appendLine("- paymentMethod: detect the payment method mentioned in the email (e.g. 'PayPal', 'Apple Pay', 'Google Pay', 'Visa •••• 1234'). Prefer matching one of the user's saved methods when applicable: [$knownMethods]. If not mentioned, return 'Not set'.")
-            appendLine("- website: return the merchant's official domain (e.g. 'netflix.com', 'spotify.com', 'discord.com'). Always infer the official domain for known services.")
-            appendLine("- notes: concise useful details from the receipt (e.g. plan tier, renewal terms, account/invoice ref, billed via Google Play / App Store). Keep under 160 characters.")
-            appendLine("- brandColorHex: the merchant's official primary brand color in '#RRGGBB' format (e.g. '#E50914' for Netflix, '#1DB954' for Spotify, '#5865F2' for Discord, '#4285F4' for Google One).")
-            appendLine("- confidence is a number between 0.0 and 1.0.")
-            appendLine()
-            appendLine("Emails to analyze:")
-            append(json.encodeToString(JsonArray.serializer(), emailsJson))
-        }
-
-        val responseSchema: JsonElement = buildJsonObject {
-            put("type", "OBJECT")
-            putJsonObject("properties") {
-                putJsonObject("subscriptions") {
-                    put("type", "ARRAY")
-                    putJsonObject("items") {
-                        put("type", "OBJECT")
-                        putJsonObject("properties") {
-                            putJsonObject("title") { put("type", "STRING") }
-                            putJsonObject("description") { put("type", "STRING") }
-                            putJsonObject("amount") { put("type", "STRING") }
-                            putJsonObject("currency") { put("type", "STRING") }
-                            putJsonObject("billingCycle") {
-                                put("type", "STRING")
-                                putJsonArray("enum") {
-                                    add(JsonPrimitive("Weekly"))
-                                    add(JsonPrimitive("Monthly"))
-                                    add(JsonPrimitive("Quarterly"))
-                                    add(JsonPrimitive("Yearly"))
-                                }
-                            }
-                            putJsonObject("billingDate") { put("type", "STRING") }
-                            putJsonObject("isRecurring") { put("type", "BOOLEAN") }
-                            putJsonObject("suggestedCategory") { put("type", "STRING") }
-                            putJsonObject("paymentMethod") { put("type", "STRING") }
-                            putJsonObject("website") { put("type", "STRING") }
-                            putJsonObject("notes") { put("type", "STRING") }
-                            putJsonObject("brandColorHex") { put("type", "STRING") }
-                            putJsonObject("confidence") { put("type", "NUMBER") }
-                            putJsonObject("sourceSubject") { put("type", "STRING") }
-                            putJsonObject("sourceSender") { put("type", "STRING") }
-                            putJsonObject("sourceDate") { put("type", "STRING") }
-                        }
-                        putJsonArray("required") {
-                            add(JsonPrimitive("title"))
-                            add(JsonPrimitive("amount"))
-                            add(JsonPrimitive("currency"))
-                            add(JsonPrimitive("billingCycle"))
-                            add(JsonPrimitive("billingDate"))
-                            add(JsonPrimitive("isRecurring"))
-                        }
-                    }
-                }
-            }
-            putJsonArray("required") {
-                add(JsonPrimitive("subscriptions"))
-            }
-        }
-
-        return buildJsonObject {
-            putJsonArray("contents") {
-                add(
-                    buildJsonObject {
-                        put("role", "user")
-                        putJsonArray("parts") {
-                            add(buildJsonObject { put("text", prompt) })
-                        }
-                    },
-                )
-            }
-            putJsonObject("generationConfig") {
-                put("temperature", 0.1)
-                put("responseMimeType", "application/json")
-                put("responseSchema", responseSchema)
-            }
-        }
-    }
-
     private fun safeLogWarn(message: String) {
         try {
             Log.w(TAG, message)
@@ -613,11 +457,18 @@ class GeminiSubscriptionService internal constructor(
 @Serializable
 private data class GeminiGenerateContentResponse(
     val candidates: List<GeminiCandidate>? = null,
+    val promptFeedback: GeminiPromptFeedback? = null,
+)
+
+@Serializable
+private data class GeminiPromptFeedback(
+    val blockReason: String? = null,
 )
 
 @Serializable
 private data class GeminiCandidate(
     val content: GeminiContent? = null,
+    val finishReason: String? = null,
 )
 
 @Serializable
