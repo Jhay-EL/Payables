@@ -63,6 +63,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import com.app.payables.PayablesApplication
@@ -98,6 +99,7 @@ fun DashboardScreen(
 ) {
     // Get repositories from Application
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as PayablesApplication
     val repository = app.categoryRepository
     val payableRepository = app.payableRepository
@@ -166,17 +168,16 @@ fun DashboardScreen(
                     is PayableFilter.Category -> listOf("Category", filter.categoryName)
                 }
             },
-            restore = { saved ->
-                when (saved.firstOrNull()) {
-                    "ThisWeek" -> PayableFilter.ThisWeek
-                    "ThisMonth" -> PayableFilter.ThisMonth
-                    "Paused" -> PayableFilter.Paused
-                    "Finished" -> PayableFilter.Finished
-                    "Category" -> saved.getOrNull(1)?.let { PayableFilter.Category(it) } ?: PayableFilter.All
-                    else -> PayableFilter.All
-                }
-            },
-        ),
+        ) { saved ->
+            when (saved.firstOrNull()) {
+                "ThisWeek" -> PayableFilter.ThisWeek
+                "ThisMonth" -> PayableFilter.ThisMonth
+                "Paused" -> PayableFilter.Paused
+                "Finished" -> PayableFilter.Finished
+                "Category" -> saved.getOrNull(1)?.let { PayableFilter.Category(it) } ?: PayableFilter.All
+                else -> PayableFilter.All
+            }
+        },
     ) { mutableStateOf(PayableFilter.All) }
 
     val adaptiveInfo = LocalAdaptiveLayoutInfo.current
@@ -319,14 +320,13 @@ fun DashboardScreen(
         derivedStateOf { allPayablesData.filter(::isActivePayable) }
     }
 
-    @Suppress("UseDestructuring")
-    val dashboardInsightsSummary by remember {
+    val dashboardInsightsSummaryState = remember {
         derivedStateOf { SpendingInsightsCalculator.summarizeForDashboard(activePayablesUI) }
     }
     
     // Derived: Paused Payables (strictly mutually exclusive with finished)
     val pausedPayablesUI by remember { 
-        derivedStateOf { allPayablesData.filter { it.isPaused && !it.isFinished } }
+        derivedStateOf { allPayablesData.filter(::isPausedOnlyPayable) }
     }
     
     // Derived: Finished Payables
@@ -655,14 +655,15 @@ fun DashboardScreen(
                 // Insights Preview Card + AI Savings Advisor Card
                 if (!hideInsights) {
                     item(key = "insights_preview", contentType = "insights_preview") {
+                        val (monthlyTotal, activeCount, topCategoryName) = dashboardInsightsSummaryState.value
                         DashboardEditFocusSection(dimmed = isEditingCategories) {
                             InsightsPreviewCard(
                                 onClick = onOpenInsights,
                                 onOpenAiAdvisor = onOpenAiAdvisor,
-                                monthlyTotal = dashboardInsightsSummary.monthlyTotal,
+                                monthlyTotal = monthlyTotal,
                                 mainCurrency = mainCurrency,
-                                topCategoryName = dashboardInsightsSummary.topCategoryName,
-                                activeCount = dashboardInsightsSummary.activeRecurringCount,
+                                topCategoryName = topCategoryName,
+                                activeCount = activeCount,
                                 enabled = !isEditingCategories,
                             )
                         }
@@ -706,7 +707,7 @@ fun DashboardScreen(
             }
             EditScreenState.EditCategory -> {
                 val liveCategory = editingCategoryId?.let { id ->
-                    mutableCategories.find { it.id == id }
+                    mutableCategories.find { (_, _, _, _, catId) -> catId == id }
                 }
                 liveCategory?.let {
                     lastEditedCategory = it
@@ -819,9 +820,9 @@ fun DashboardScreen(
                         showViewPayableFullScreen = true
                     },
                     onMarkAsPaid = if ((selectedPayableFilter !is PayableFilter.Paused) && (selectedPayableFilter !is PayableFilter.Finished)) {
-                        { payable ->
+                        { (id) ->
                             coroutineScope.launch {
-                                payableRepository.markAsPaid(payable.id, repository)?.let { updated ->
+                                payableRepository.markAsPaid(id, repository)?.let { updated ->
                                     pendingSavedPayables[updated.id] = updated
                                 }
                             }
@@ -1043,7 +1044,7 @@ fun DashboardScreen(
     BackHandler(enabled = true) {
         val hasPoppableSubScreen = when {
             currentEditScreen == EditScreenState.None -> false
-            isDualPane && currentEditScreen == EditScreenState.Payables -> false
+            isDualPane && (currentEditScreen == EditScreenState.Payables) -> false
             else -> true
         }
         when {
@@ -1091,7 +1092,7 @@ fun DashboardScreen(
                     lastBackPressTime = currentTime
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.dash_press_back_to_exit),
+                            message = resources.getString(R.string.dash_press_back_to_exit),
                             duration = SnackbarDuration.Short,
                         )
                     }
@@ -1102,8 +1103,7 @@ fun DashboardScreen(
 
     // Delete confirmation dialog
     val categoryToDelete = if (showDeleteConfirmDialog) {
-        @Suppress("UseDestructuring")
-        categoryToDeleteId?.let { id -> mutableCategories.find { it.id == id } }
+        categoryToDeleteId?.let { id -> mutableCategories.find { (_, _, _, _, catId) -> catId == id } }
     } else {
         null
     }
@@ -2066,13 +2066,13 @@ data class CategoryData(
 private enum class EditScreenState { None, EditCategory, CustomIcons, AddPayable, Payables, ViewPayable }
 
 // Sealed class for payable filtering
-private sealed class PayableFilter(val displayTitle: String) {
-    object All : PayableFilter("All")
-    object ThisWeek : PayableFilter("This Week")
-    object ThisMonth : PayableFilter("This Month")
-    object Paused : PayableFilter("Paused")
-    object Finished : PayableFilter("Finished")
-    data class Category(val categoryName: String) : PayableFilter(categoryName)
+private sealed class PayableFilter {
+    object All : PayableFilter()
+    object ThisWeek : PayableFilter()
+    object ThisMonth : PayableFilter()
+    object Paused : PayableFilter()
+    object Finished : PayableFilter()
+    data class Category(val categoryName: String) : PayableFilter()
 
     @Composable
     fun localizedTitle(): String = when (this) {
@@ -2725,3 +2725,5 @@ private fun matchesCategory(
 ): Boolean = payable.category == categoryName
 
 private fun isActivePayable(payable: PayableItemData): Boolean = !payable.isPaused && !payable.isFinished
+
+private fun isPausedOnlyPayable(payable: PayableItemData): Boolean = payable.isPaused && !payable.isFinished

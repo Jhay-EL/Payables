@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +84,7 @@ fun AiAdvisorScreen(
 ) {
     val (spacing, radii, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val platformLocale = LocalLocale.current.platformLocale
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
@@ -173,8 +175,7 @@ fun AiAdvisorScreen(
     // Interactive What-If Cancel Simulator state (shared with WhatIfSimulatorScreen)
     var showSimulator by rememberSaveable { mutableStateOf(value = false) }
     var simulatedCancelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    @Suppress("UseDestructuring")
-    val whatIfResult by remember(activePayables, simulatedCancelIds) {
+    val whatIfResultState = remember(activePayables, simulatedCancelIds) {
         derivedStateOf {
             AiSubscriptionAdvisorService.calculateWhatIfSavings(activePayables, simulatedCancelIds)
         }
@@ -219,17 +220,17 @@ fun AiAdvisorScreen(
                     }
                 }
                 is GeminiResult.MissingApiKey ->
-                    analysisError = context.getString(R.string.advisor_error_missing_api_key)
+                    analysisError = resources.getString(R.string.advisor_error_missing_api_key)
                 is GeminiResult.InvalidApiKey ->
-                    analysisError = res.detail ?: context.getString(R.string.advisor_error_invalid_api_key)
+                    analysisError = res.detail ?: resources.getString(R.string.advisor_error_invalid_api_key)
                 is GeminiResult.RateLimitExceeded ->
-                    analysisError = context.getString(R.string.advisor_error_rate_limit)
+                    analysisError = resources.getString(R.string.advisor_error_rate_limit)
                 is GeminiResult.HttpError ->
-                    analysisError = context.getString(R.string.advisor_error_http, res.statusCode, res.detail.orEmpty())
+                    analysisError = resources.getString(R.string.advisor_error_http, res.statusCode, res.detail.orEmpty())
                 is GeminiResult.NetworkError ->
-                    analysisError = res.message ?: context.getString(R.string.advisor_error_network)
+                    analysisError = res.message ?: resources.getString(R.string.advisor_error_network)
                 is GeminiResult.ParseError ->
-                    analysisError = res.message ?: context.getString(R.string.advisor_error_parse)
+                    analysisError = res.message ?: resources.getString(R.string.advisor_error_parse)
             }
             isAnalyzing = false
         }
@@ -255,17 +256,17 @@ fun AiAdvisorScreen(
                     qaHistory = listOf(res.value) + qaHistory.take(4)
                 }
                 is GeminiResult.MissingApiKey ->
-                    askError = context.getString(R.string.advisor_ask_error_missing_api_key)
+                    askError = resources.getString(R.string.advisor_ask_error_missing_api_key)
                 is GeminiResult.InvalidApiKey ->
-                    askError = res.detail ?: context.getString(R.string.advisor_error_invalid_api_key)
+                    askError = res.detail ?: resources.getString(R.string.advisor_error_invalid_api_key)
                 is GeminiResult.RateLimitExceeded ->
-                    askError = context.getString(R.string.advisor_ask_error_rate_limit)
+                    askError = resources.getString(R.string.advisor_ask_error_rate_limit)
                 is GeminiResult.HttpError ->
-                    askError = context.getString(R.string.advisor_ask_error_http, res.statusCode, res.detail.orEmpty())
+                    askError = resources.getString(R.string.advisor_ask_error_http, res.statusCode, res.detail.orEmpty())
                 is GeminiResult.NetworkError ->
-                    askError = res.message ?: context.getString(R.string.advisor_ask_error_network)
+                    askError = res.message ?: resources.getString(R.string.advisor_ask_error_network)
                 is GeminiResult.ParseError ->
-                    askError = res.message ?: context.getString(R.string.advisor_ask_error_parse)
+                    askError = res.message ?: resources.getString(R.string.advisor_ask_error_parse)
             }
             isAsking = false
         }
@@ -311,8 +312,7 @@ fun AiAdvisorScreen(
                     simulatedCancelIds = simulatedCancelIds,
                     aiFlaggedIds = aiFlaggedIds,
                     onSimulatedCancelIdsChange = { simulatedCancelIds = it },
-                    onBack = { showSimulator = false },
-                )
+                ) { showSimulator = false }
             }
             AdvisorSubScreen.Overview -> {
     AppTopBarScaffold(
@@ -736,7 +736,7 @@ fun AiAdvisorScreen(
                 Column {
                     Spacer(modifier = Modifier.height(spacing.section + 4.dp))
                     AppSectionHeader(text = stringResource(R.string.advisor_section_ways_to_save))
-                    tips.forEachIndexed { index, tip ->
+                    tips.forEachIndexed { index, (title, detail, estimatedMonthlySavings) ->
                         AppGroupedCard(
                             onClick = {},
                             enabled = false,
@@ -763,18 +763,18 @@ fun AiAdvisorScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = tip.title,
+                                        text = title,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Medium,
                                     )
                                     Text(
-                                        text = tip.detail,
+                                        text = detail,
                                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    if (tip.estimatedMonthlySavings > 0.0) {
+                                    if (estimatedMonthlySavings > 0.0) {
                                         val estStr = CurrencyFormatter.formatCurrency(
-                                            tip.estimatedMonthlySavings,
+                                            estimatedMonthlySavings,
                                             mainCurrency,
                                             platformLocale,
                                         )
@@ -810,17 +810,18 @@ fun AiAdvisorScreen(
                 }
                 AppSectionHeader(text = stringResource(R.string.advisor_section_simulator))
 
+                val (_, _, _, monthlySavings, yearlySavings, percentReduction) = whatIfResultState.value
                 val savedMonthlyStr = CurrencyFormatter.formatCurrency(
-                    whatIfResult.monthlySavings,
+                    monthlySavings,
                     mainCurrency,
                     platformLocale,
                 )
                 val savedYearlyStr = CurrencyFormatter.formatCurrency(
-                    whatIfResult.yearlySavings,
+                    yearlySavings,
                     mainCurrency,
                     platformLocale,
                 )
-                val pctText = String.format(Locale.US, "%.0f%%", whatIfResult.percentReduction)
+                val pctText = String.format(Locale.US, "%.0f%%", percentReduction)
 
                 AppGroupedCard(
                     onClick = { showSimulator = true },
@@ -874,7 +875,7 @@ fun AiAdvisorScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (simulatedCancelIds.isNotEmpty() && (whatIfResult.percentReduction > 0.0)) {
+                        if (simulatedCancelIds.isNotEmpty() && (percentReduction > 0.0)) {
                             Box(
                                 modifier = Modifier
                                     .background(

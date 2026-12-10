@@ -99,21 +99,20 @@ fun PayableScreen(
 
     // State for filtering
     var filterState by rememberSaveable(
-        stateSaver = listSaver<FilterState, String>(
-            save = { state ->
+        stateSaver = listSaver(
+            save = { (selectedBillingCycle, paymentMethods) ->
                 buildList {
-                    add(state.selectedBillingCycle ?: "")
-                    state.paymentMethods.forEach { (k, v) ->
+                    add(selectedBillingCycle ?: "")
+                    paymentMethods.forEach { (k, v) ->
                         if (v) add(k)
                     }
                 }
             },
-            restore = { saved ->
-                val cycle = saved.firstOrNull()?.takeIf { it.isNotEmpty() }
-                val methods = saved.drop(1).associateWith { true }
-                FilterState(selectedBillingCycle = cycle, paymentMethods = methods)
-            },
-        ),
+        ) { saved ->
+            val cycle = saved.firstOrNull()?.takeIf { it.isNotEmpty() }
+            val methods = saved.drop(1).associateWith { true }
+            FilterState(selectedBillingCycle = cycle, paymentMethods = methods)
+        },
     ) { mutableStateOf(FilterState()) }
 
     // Apply filters to the initial list

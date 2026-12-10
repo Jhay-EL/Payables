@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +59,9 @@ import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.R
 import com.app.payables.data.ImportedIconsStore
+import com.app.payables.data.Payable
 import com.app.payables.theme.*
+import com.app.payables.util.BrandColor
 import com.app.payables.util.BrandSearchOutcome
 import com.app.payables.util.BrandSearchResult
 import com.app.payables.util.LogoKitService
@@ -89,6 +92,7 @@ fun CustomIconsScreen(
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val pagerState = rememberPagerState { CustomIconsTabDestination.entries.size }
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -119,26 +123,26 @@ fun CustomIconsScreen(
                 is BrandSearchOutcome.Success -> {
                     brandSearchResults = outcome.results
                     if (outcome.results.isEmpty()) {
-                        brandErrorMessage = context.getString(R.string.custom_icon_error_no_logos)
+                        brandErrorMessage = resources.getString(R.string.custom_icon_error_no_logos)
                     }
                 }
                 is BrandSearchOutcome.NotFound -> {
-                    brandErrorMessage = context.getString(R.string.custom_icon_error_not_found, outcome.domain)
+                    brandErrorMessage = resources.getString(R.string.custom_icon_error_not_found, outcome.domain)
                 }
                 is BrandSearchOutcome.MissingApiKey -> {
-                    brandErrorMessage = context.getString(R.string.custom_icon_error_missing_key)
+                    brandErrorMessage = resources.getString(R.string.custom_icon_error_missing_key)
                 }
                 is BrandSearchOutcome.InvalidApiKey -> {
-                    brandErrorMessage = context.getString(R.string.custom_icon_error_invalid_key)
+                    brandErrorMessage = resources.getString(R.string.custom_icon_error_invalid_key)
                 }
                 is BrandSearchOutcome.RateLimitExceeded -> {
-                    brandErrorMessage = context.getString(R.string.custom_icon_error_rate_limit)
+                    brandErrorMessage = resources.getString(R.string.custom_icon_error_rate_limit)
                 }
                 is BrandSearchOutcome.NetworkError -> {
-                    brandErrorMessage = context.getString(R.string.custom_icon_error_network)
+                    brandErrorMessage = resources.getString(R.string.custom_icon_error_network)
                 }
                 is BrandSearchOutcome.HttpError -> {
-                    brandErrorMessage = context.getString(R.string.custom_icon_error_http, outcome.statusCode)
+                    brandErrorMessage = resources.getString(R.string.custom_icon_error_http, outcome.statusCode)
                 }
             }
             isBrandSearchLoading = false
@@ -412,10 +416,16 @@ fun CustomIconsScreen(
                                 val matchedCsv = runCatching {
                                     app?.payableRepository
                                         ?.getAllPayablesList()
-                                        ?.firstOrNull { it.customIconUri == uriStr && !it.brandColors.isNullOrBlank() }
+                                        ?.firstOrNull { it.hasMatchingBrandColors(uriStr) }
                                         ?.brandColors
                                 }.getOrNull()
-                                val hexes = matchedCsv?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                                val hexes = matchedCsv
+                                    ?.split(",")
+                                    ?.asSequence()
+                                    ?.map { it.trim() }
+                                    ?.filter { it.isNotEmpty() }
+                                    ?.toList()
+                                    .orEmpty()
                                 if (hexes.isNotEmpty()) {
                                     ImportedIconsStore.setBrandColors(context, uriStr, hexes)
                                 }
@@ -478,6 +488,9 @@ fun CustomIconsScreen(
     }
 }
 
+private fun Payable.hasMatchingBrandColors(uriStr: String): Boolean =
+    (customIconUri == uriStr) && !brandColors.isNullOrBlank()
+
 private enum class CustomIconsTopBarMode {
     Normal,
     Search,
@@ -499,6 +512,7 @@ private fun BrandSearchTab(
 ) {
     val (spacing, radii, iconSizes, cardDimensions) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
 
     val totalVariations = remember(searchResults) {
@@ -640,7 +654,7 @@ private fun BrandSearchTab(
                                                 ImportedIconsStore.addIcon(
                                                     context = context,
                                                     uriString = fileUri.toString(),
-                                                    brandColorHexes = brandColorsList.map { it.hex },
+                                                    brandColorHexes = brandColorsList.map(BrandColor::hex),
                                                 )
                                                 onLogoSaved()
 
@@ -656,7 +670,7 @@ private fun BrandSearchTab(
 
                                                 onPick(fileUri, brandColors)
                                             } else {
-                                                onErrorMessageChange(context.getString(R.string.custom_icon_error_download))
+                                                onErrorMessageChange(resources.getString(R.string.custom_icon_error_download))
                                             }
                                         }
                                     }
