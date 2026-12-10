@@ -144,7 +144,7 @@
     <!-- Widget Settings -->
     <string name="wset_title">Mga Setting ng Widget</string>
     <string name="wset_reset">I-reset</string>
-    <string name="wset_drag_hint">Pindutin nang matagal at i-drag ang widget na ito sa iyong home screen</string>
+    <string name="wset_drag_hint">Pindutin nang matagal ang widget na ito papunta sa iyong home screen</string>
     <string name="wset_size_4x2">4×2</string>
     <string name="wset_size_2x2">2×2</string>
     <string name="wset_size_2x1">2×1</string>

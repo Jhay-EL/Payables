@@ -144,7 +144,7 @@
     <!-- Widget Settings -->
     <string name="wset_title">Paramètres du widget</string>
     <string name="wset_reset">Réinitialiser</string>
-    <string name="wset_drag_hint">Maintenez et faites glisser ce widget sur votre écran d\'accueil</string>
+    <string name="wset_drag_hint">Maintenez ce widget pour l\'ajouter à votre écran d\'accueil</string>
     <string name="wset_size_4x2">4×2</string>
     <string name="wset_size_2x2">2×2</string>
     <string name="wset_size_2x1">2×1</string>

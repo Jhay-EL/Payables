@@ -18,14 +18,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,11 +100,12 @@ fun WidgetScreen(
     onTextColorChange: ((Color?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     var hasUnrestrictedBackground by remember { mutableStateOf(isWidgetBackgroundUnrestricted(context)) }
-    var isPreviewHeld by remember { mutableStateOf(false) }
+    var isPreviewHeld by remember { mutableStateOf(value = false) }
     val previewScale by animateFloatAsState(
         targetValue = if (isPreviewHeld) 1.03f else 1f,
         animationSpec = tween(durationMillis = 150),
@@ -533,7 +538,7 @@ fun WidgetScreen(
                                 } else {
                                     Toast.makeText(
                                         imageContext,
-                                        imageContext.getString(R.string.wset_unable_to_load_image),
+                                        resources.getString(R.string.wset_unable_to_load_image),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -680,33 +685,42 @@ fun WidgetScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val isFourByTwoSelected = widgetSize == WidgetSize.FourByTwo
             Column {
-                CustomizationCard(
-                    title = stringResource(R.string.wset_payables_to_display),
-                    isFirst = true,
-                    isLast = false,
+                AnimatedVisibility(
+                    visible = isFourByTwoSelected,
+                    enter = expandVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                        fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = shrinkVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                        fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
                 ) {
-                    Text(
-                        text = stringResource(R.string.wset_payables_to_display_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    AppConnectedButtonGroup(
-                        options = listOf(
-                            WidgetPayablesFilter.All,
-                            WidgetPayablesFilter.ThisWeek,
-                            WidgetPayablesFilter.ThisMonth,
-                        ),
-                        selectedOption = payablesFilter,
-                        onOptionSelected = { filter ->
-                            payablesFilter = filter
-                            settingsManager.setWidgetPayablesFilter(filter)
-                            scheduleWidgetUpdate()
-                        },
-                        label = { filter -> filter.label },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    CustomizationCard(
+                        title = stringResource(R.string.wset_payables_to_display),
+                        isFirst = true,
+                        isLast = false,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.wset_payables_to_display_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        AppConnectedButtonGroup(
+                            options = listOf(
+                                WidgetPayablesFilter.All,
+                                WidgetPayablesFilter.ThisWeek,
+                                WidgetPayablesFilter.ThisMonth,
+                            ),
+                            selectedOption = payablesFilter,
+                            onOptionSelected = { filter ->
+                                payablesFilter = filter
+                                settingsManager.setWidgetPayablesFilter(filter)
+                                scheduleWidgetUpdate()
+                            },
+                            label = { filter -> filter.label },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 OptionToggleCard(
                     title = stringResource(R.string.wset_show_tomorrow_title),
@@ -717,7 +731,7 @@ fun WidgetScreen(
                         settingsManager.setWidgetShowTomorrow(it)
                         scheduleWidgetUpdate()
                     },
-                    isFirst = false,
+                    isFirst = !isFourByTwoSelected,
                 )
                 OptionToggleCard(
                     title = stringResource(R.string.wset_show_upcoming_title),

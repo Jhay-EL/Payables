@@ -145,7 +145,7 @@
     <!-- Widget Settings -->
     <string name="wset_title">Ajustes del widget</string>
     <string name="wset_reset">Restablecer</string>
-    <string name="wset_drag_hint">Mantén pulsado y arrastra este widget a tu pantalla de inicio</string>
+    <string name="wset_drag_hint">Mantén pulsado este widget para añadirlo a tu pantalla de inicio</string>
     <string name="wset_size_4x2">4×2</string>
     <string name="wset_size_2x2">2×2</string>
     <string name="wset_size_2x1">2×1</string>

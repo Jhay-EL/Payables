@@ -144,7 +144,7 @@
     <!-- Widget Settings -->
     <string name="wset_title">Widget-Einstellungen</string>
     <string name="wset_reset">Zurücksetzen</string>
-    <string name="wset_drag_hint">Widget gedrückt halten und auf den Startbildschirm ziehen</string>
+    <string name="wset_drag_hint">Widget gedrückt halten, um es zum Startbildschirm hinzuzufügen</string>
     <string name="wset_size_4x2">4×2</string>
     <string name="wset_size_2x2">2×2</string>
     <string name="wset_size_2x1">2×1</string>
