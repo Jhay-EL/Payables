@@ -89,6 +89,39 @@ data class DashboardInsightsSummary(
     val topCategoryAmount: Double,
 )
 
+data class YtdMonthComparisonPoint(
+    val monthNumber: Int,
+    val currentYearAmount: Double,
+    val previousYearAmount: Double,
+)
+
+data class YtdComparisonSummary(
+    val currentYear: Int,
+    val previousYear: Int,
+    val currentYearYtdTotal: Double,
+    val previousYearSamePeriodTotal: Double,
+    val previousYearFullTotal: Double,
+    val ytdDeltaAmount: Double,
+    val ytdDeltaPercent: Double?,
+    val monthlyComparison: List<YtdMonthComparisonPoint>,
+    val currentMonthlyRunRate: Double,
+    val originalMonthlyBaseline: Double,
+    val annualizedHikeImpact: Double,
+)
+
+data class PriceHikeImpactItem(
+    val payable: PayableItemData,
+    val previousMonthlyMain: Double,
+    val currentMonthlyMain: Double,
+    val previousCycleRaw: Double,
+    val previousCycleCurrency: String,
+    val currentCycleRaw: Double,
+    val currentCycleCurrency: String,
+    val percentChange: Double,
+    val annualizedDeltaMain: Double,
+    val effectiveDate: LocalDate,
+)
+
 /**
  * Shared pure-Kotlin calculation helpers for Spending Insights across repository flows and UI.
  */
@@ -276,20 +309,15 @@ object SpendingInsightsCalculator {
     }
 
     /**
-     * Aggregates historical payments from all payables (active, paused, and finished)
-     * up through [today], pause/finish timestamps, and planned end dates, resolving [PayableItemData.priceHistory].
+     * Iterates over every historical payment occurrence up through [today], respecting pause/finish
+     * timestamps, planned end dates, and [PayableItemData.priceHistory].
      */
-    fun calculateHistoricalSpend(
+    private inline fun forEachHistoricalOccurrence(
         allPayables: List<PayableItemData>,
-        today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault(),
-    ): HistoricalSpendSummary {
-        val currentMonth = YearMonth.from(today)
-        var paidThisMonth = 0.0
-        var paidYtd = 0.0
-        var paidAllTime = 0.0
-        var count = 0
-
+        today: LocalDate,
+        zoneId: ZoneId,
+        onOccurrence: (PayableItemData, LocalDate, Double) -> Unit,
+    ) {
         for (payable in allPayables) {
             val startDate = resolveStartDate(payable, today)
             val paidThroughDate = payable.paidThroughMillis?.let { LocalDate.ofEpochDay(it / Payable.MILLIS_PER_DAY) }
@@ -314,24 +342,39 @@ object SpendingInsightsCalculator {
             if (startDate.isAfter(cutoffDate)) continue
 
             if (!payable.isRecurring) {
-                val amount = resolveOccurrenceAmount(payable, startDate)
-                paidAllTime += amount
-                if (startDate.year == today.year) paidYtd += amount
-                if (YearMonth.from(startDate) == currentMonth) paidThisMonth += amount
-                count++
+                onOccurrence(payable, startDate, resolveOccurrenceAmount(payable, startDate))
             } else {
                 var currentDate = startDate
                 var iterations = 0
                 while (!currentDate.isAfter(cutoffDate) && (iterations < MAX_HISTORICAL_ITERATIONS)) {
-                    val amount = resolveOccurrenceAmount(payable, currentDate)
-                    paidAllTime += amount
-                    if (currentDate.year == today.year) paidYtd += amount
-                    if (YearMonth.from(currentDate) == currentMonth) paidThisMonth += amount
-                    count++
+                    onOccurrence(payable, currentDate, resolveOccurrenceAmount(payable, currentDate))
                     currentDate = Payable.advanceDueDateByCycle(currentDate, payable.billingCycle)
                     iterations++
                 }
             }
+        }
+    }
+
+    /**
+     * Aggregates historical payments from all payables (active, paused, and finished)
+     * up through [today], pause/finish timestamps, and planned end dates, resolving [PayableItemData.priceHistory].
+     */
+    fun calculateHistoricalSpend(
+        allPayables: List<PayableItemData>,
+        today: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): HistoricalSpendSummary {
+        val currentMonth = YearMonth.from(today)
+        var paidThisMonth = 0.0
+        var paidYtd = 0.0
+        var paidAllTime = 0.0
+        var count = 0
+
+        forEachHistoricalOccurrence(allPayables, today, zoneId) { _, date, amount ->
+            paidAllTime += amount
+            if (date.year == today.year) paidYtd += amount
+            if (YearMonth.from(date) == currentMonth) paidThisMonth += amount
+            count++
         }
 
         return HistoricalSpendSummary(
@@ -340,6 +383,145 @@ object SpendingInsightsCalculator {
             paidAllTime = paidAllTime,
             totalPaymentsCount = count,
         )
+    }
+
+    /**
+     * Computes Year-to-Date (YTD) spend comparison between [today]'s year and the prior year
+     * (both same-period YTD and month-by-month breakdown), plus active run-rate vs. original baseline.
+     */
+    fun calculateYtdComparison(
+        allPayables: List<PayableItemData>,
+        mainCurrency: String,
+        today: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): YtdComparisonSummary {
+        val currentYear = today.year
+        val previousYear = currentYear - 1
+        val previousYearSameDate = today.minusYears(1)
+
+        var currentYtd = 0.0
+        var previousSamePeriod = 0.0
+        var previousFull = 0.0
+        val currentByMonth = DoubleArray(12)
+        val previousByMonth = DoubleArray(12)
+
+        forEachHistoricalOccurrence(allPayables, today, zoneId) { _, date, amount ->
+            when (date.year) {
+                currentYear -> {
+                    currentYtd += amount
+                    currentByMonth[date.monthValue - 1] += amount
+                }
+                previousYear -> {
+                    previousFull += amount
+                    previousByMonth[date.monthValue - 1] += amount
+                    if (!date.isAfter(previousYearSameDate)) {
+                        previousSamePeriod += amount
+                    }
+                }
+            }
+        }
+
+        val activeRecurring = allPayables.filter { isActivePayable(it) && it.isRecurring }
+        val currentMonthlyRunRate = activeRecurring.sumOf(::monthlyEquivalentCost)
+        val originalMonthlyBaseline = activeRecurring.sumOf { payable ->
+            val normalized = Payable.normalizePriceHistory(payable.priceHistory)
+            if (normalized.isEmpty()) {
+                monthlyEquivalentCost(payable)
+            } else {
+                val earliest = normalized.first()
+                val earliestMain = resolveEntryInMainCurrency(earliest, payable, mainCurrency)
+                if (earliestMain != null) {
+                    scaleAmountForTimeframe(
+                        amountValue = earliestMain,
+                        billingCycle = payable.billingCycle,
+                        timeframe = SpendingTimeframe.Monthly,
+                        isRecurring = true,
+                    )
+                } else {
+                    monthlyEquivalentCost(payable)
+                }
+            }
+        }
+
+        val ytdDelta = currentYtd - previousSamePeriod
+        val ytdDeltaPct = if (previousSamePeriod > 0.0) {
+            (ytdDelta / previousSamePeriod) * 100.0
+        } else {
+            null
+        }
+
+        val monthlyPoints = (1..12).map { month ->
+            YtdMonthComparisonPoint(
+                monthNumber = month,
+                currentYearAmount = currentByMonth[month - 1],
+                previousYearAmount = previousByMonth[month - 1],
+            )
+        }
+
+        return YtdComparisonSummary(
+            currentYear = currentYear,
+            previousYear = previousYear,
+            currentYearYtdTotal = currentYtd,
+            previousYearSamePeriodTotal = previousSamePeriod,
+            previousYearFullTotal = previousFull,
+            ytdDeltaAmount = ytdDelta,
+            ytdDeltaPercent = ytdDeltaPct,
+            monthlyComparison = monthlyPoints,
+            currentMonthlyRunRate = currentMonthlyRunRate,
+            originalMonthlyBaseline = originalMonthlyBaseline,
+            annualizedHikeImpact = (currentMonthlyRunRate - originalMonthlyBaseline) * 12.0,
+        )
+    }
+
+    /**
+     * Extracts positive price increases from recorded [PriceHistoryEntry] records, sorted by impact.
+     */
+    fun extractPriceHikeImpacts(
+        allPayables: List<PayableItemData>,
+        mainCurrency: String,
+    ): List<PriceHikeImpactItem> {
+        val results = mutableListOf<PriceHikeImpactItem>()
+        for (payable in allPayables) {
+            if (payable.priceHistory.size < 2) continue
+            val normalized = Payable.normalizePriceHistory(payable.priceHistory)
+            if (normalized.size < 2) continue
+            val prev = normalized[normalized.size - 2]
+            val curr = normalized[normalized.size - 1]
+            val prevRaw = parseAmount(prev.amount)
+            val currRaw = parseAmount(curr.amount)
+            val prevMain = resolveEntryInMainCurrency(prev, payable, mainCurrency) ?: continue
+            val currMain = resolveEntryInMainCurrency(curr, payable, mainCurrency) ?: continue
+            if (currMain <= prevMain + 0.0001) continue
+
+            val prevMonthly = if (payable.isRecurring) {
+                scaleAmountForTimeframe(prevMain, payable.billingCycle, SpendingTimeframe.Monthly, true)
+            } else {
+                prevMain
+            }
+            val currMonthly = if (payable.isRecurring) {
+                scaleAmountForTimeframe(currMain, payable.billingCycle, SpendingTimeframe.Monthly, true)
+            } else {
+                currMain
+            }
+            val pct = if (prevMain > 0.0) ((currMain - prevMain) / prevMain) * 100.0 else 0.0
+            val annualized = if (payable.isRecurring) (currMonthly - prevMonthly) * 12.0 else (currMain - prevMain)
+
+            results.add(
+                PriceHikeImpactItem(
+                    payable = payable,
+                    previousMonthlyMain = prevMonthly,
+                    currentMonthlyMain = currMonthly,
+                    previousCycleRaw = prevRaw,
+                    previousCycleCurrency = prev.currency,
+                    currentCycleRaw = currRaw,
+                    currentCycleCurrency = curr.currency,
+                    percentChange = pct,
+                    annualizedDeltaMain = annualized,
+                    effectiveDate = LocalDate.ofEpochDay(curr.effectiveDateMillis / Payable.MILLIS_PER_DAY),
+                ),
+            )
+        }
+        return results.sortedByDescending(PriceHikeImpactItem::annualizedDeltaMain)
     }
 
     /**

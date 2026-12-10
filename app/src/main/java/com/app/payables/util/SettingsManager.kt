@@ -260,6 +260,12 @@ class SettingsManager(context: Context) {
         const val KEY_LAST_WEEKLY_SUMMARY_KEY = "last_weekly_summary_key"
         const val KEY_LAST_MONTHLY_SUMMARY_KEY = "last_monthly_summary_key"
 
+        // Subscription Price Increase Tracker Settings
+        const val KEY_PRICE_INCREASE_ALERTS_JSON = "price_increase_alerts_json"
+        const val KEY_PRICE_INCREASE_NOTIFS_ENABLED = "price_increase_notifs_enabled"
+        const val KEY_PRICE_INCREASE_LAST_SCAN_MILLIS = "price_increase_last_scan_millis"
+        const val KEY_PRICE_INCREASE_LAST_SCAN_MODE = "price_increase_last_scan_mode"
+
         // Due-Date Notification Style & Content Options
         const val KEY_DUE_NOTIFICATION_STYLE = "due_notification_style"
         const val KEY_DUE_NOTIFICATION_SHOW_AMOUNT = "due_notification_show_amount"
@@ -948,6 +954,49 @@ class SettingsManager(context: Context) {
         }
     }
 
+    // Subscription Price Increase Tracker Settings
+    fun getPriceIncreaseAlertsJson(): String =
+        prefs.getString(KEY_PRICE_INCREASE_ALERTS_JSON, "") ?: ""
+
+    fun setPriceIncreaseAlertsJson(json: String) {
+        prefs.edit {
+            if (json.isBlank()) {
+                remove(KEY_PRICE_INCREASE_ALERTS_JSON)
+            } else {
+                putString(KEY_PRICE_INCREASE_ALERTS_JSON, json)
+            }
+        }
+    }
+
+    fun isPriceIncreaseNotificationsEnabled(): Boolean =
+        prefs.getBoolean(KEY_PRICE_INCREASE_NOTIFS_ENABLED, true)
+
+    fun setPriceIncreaseNotificationsEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_PRICE_INCREASE_NOTIFS_ENABLED, enabled) }
+    }
+
+    fun getPriceIncreaseLastScanMillis(): Long =
+        prefs.getLong(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS, 0L)
+
+    fun setPriceIncreaseLastScanMillis(millis: Long) {
+        prefs.edit { putLong(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS, millis) }
+    }
+
+    fun getPriceIncreaseLastScanMode(): String =
+        prefs.getString(KEY_PRICE_INCREASE_LAST_SCAN_MODE, "") ?: ""
+
+    fun setPriceIncreaseLastScanMode(mode: String) {
+        prefs.edit { putString(KEY_PRICE_INCREASE_LAST_SCAN_MODE, mode) }
+    }
+
+    fun clearPriceIncreaseTrackerData() {
+        prefs.edit {
+            remove(KEY_PRICE_INCREASE_ALERTS_JSON)
+            remove(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS)
+            remove(KEY_PRICE_INCREASE_LAST_SCAN_MODE)
+        }
+    }
+
     fun clearEmailScannerData() {
         prefs.edit {
             remove(KEY_EMAIL_SCANNER_AI_ENGINE)
@@ -960,6 +1009,9 @@ class SettingsManager(context: Context) {
             remove(KEY_EXTERNAL_API_ENABLED)
             remove(KEY_EXTERNAL_API_SHARE_DETAILS)
             remove(KEY_EXTERNAL_API_ALLOW_WRITES)
+            remove(KEY_PRICE_INCREASE_ALERTS_JSON)
+            remove(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS)
+            remove(KEY_PRICE_INCREASE_LAST_SCAN_MODE)
         }
     }
 }
