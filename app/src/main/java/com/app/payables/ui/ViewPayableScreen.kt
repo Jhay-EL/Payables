@@ -260,24 +260,7 @@ fun ViewPayableScreen(
                         contentDescription = stringResource(R.string.view_payable_cd_more_options),
                     ) {
                         val isActive = !payable.isPaused && !payable.isFinished
-                        if (payable.isPaused && !payable.isFinished) {
-                            AppOverflowMenuItem(
-                                text = stringResource(R.string.view_payable_menu_resume),
-                                onClick = {
-                                    showTopBarMenu = false
-                                    onUnpause()
-                                },
-                            )
-                        }
-                        if (payable.isFinished) {
-                            AppOverflowMenuItem(
-                                text = stringResource(R.string.view_payable_menu_reactivate),
-                                onClick = {
-                                    showTopBarMenu = false
-                                    onUnfinish()
-                                },
-                            )
-                        }
+                        // Payable actions
                         if (!payable.isFinished) {
                             AppOverflowMenuItem(
                                 text = stringResource(R.string.view_payable_menu_edit),
@@ -312,6 +295,38 @@ fun ViewPayableScreen(
                                 },
                             )
                         }
+                        AppOverflowMenuItem(
+                            text = stringResource(R.string.view_payable_menu_export),
+                            onClick = {
+                                showTopBarMenu = false
+                                showExportSheet = true
+                            },
+                        )
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+
+                        // Status & lifecycle controls
+                        if (payable.isPaused && !payable.isFinished) {
+                            AppOverflowMenuItem(
+                                text = stringResource(R.string.view_payable_menu_resume),
+                                onClick = {
+                                    showTopBarMenu = false
+                                    onUnpause()
+                                },
+                            )
+                        }
+                        if (payable.isFinished) {
+                            AppOverflowMenuItem(
+                                text = stringResource(R.string.view_payable_menu_reactivate),
+                                onClick = {
+                                    showTopBarMenu = false
+                                    onUnfinish()
+                                },
+                            )
+                        }
                         if (isActive) {
                             AppOverflowMenuItem(
                                 text = stringResource(R.string.view_payable_menu_pause),
@@ -330,13 +345,6 @@ fun ViewPayableScreen(
                                 },
                             )
                         }
-                        AppOverflowMenuItem(
-                            text = stringResource(R.string.view_payable_menu_export),
-                            onClick = {
-                                showTopBarMenu = false
-                                showExportSheet = true
-                            },
-                        )
                         AppOverflowMenuItem(
                             text = stringResource(R.string.view_payable_delete),
                             onClick = {
