@@ -25,7 +25,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.app.payables.R
 import com.app.payables.theme.*
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -43,10 +45,10 @@ fun CustomColorScreen(
     onPick: (Color) -> Unit = {},
     brandColors: List<Color> = emptyList(),
     initialColor: Color = brandPrimary,
-    previewTitle: String = "New Payable",
-    previewSubtitle: String = "No description",
+    previewTitle: String = stringResource(R.string.custom_color_preview_title),
+    previewSubtitle: String = stringResource(R.string.custom_color_preview_subtitle),
     previewAmount: String = "$ 0.00",
-    previewBadge: String = "Due Today",
+    previewBadge: String = stringResource(R.string.custom_color_preview_badge),
     previewIcon: Uri? = null,
     previewIconVector: ImageVector = Icons.Filled.Payment,
     showPreview: Boolean = true,
@@ -85,7 +87,7 @@ fun CustomColorScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Custom Color",
+                title = stringResource(R.string.custom_color_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -94,7 +96,7 @@ fun CustomColorScreen(
                         onClick = onBack,
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text("Save")
+                        Text(stringResource(R.string.custom_color_save))
                     }
                 },
             )
@@ -117,7 +119,7 @@ fun CustomColorScreen(
                         .padding(horizontal = spacing.md),
                 ) {
             AppHeroTitle(
-                text = "Custom Color",
+                text = stringResource(R.string.custom_color_title),
                 titleTransitionState = titleTransitionState,
             )
 
@@ -125,7 +127,7 @@ fun CustomColorScreen(
 
             if (showPreview) {
                 Text(
-                    text = "Payable Card Preview",
+                    text = stringResource(R.string.custom_color_card_preview),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -160,7 +162,7 @@ fun CustomColorScreen(
             }
 
             Spacer(Modifier.height(32.dp))
-            Text("Brightness", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.custom_color_brightness), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             val brightnessSliderState = rememberSliderState(value = value)
             LaunchedEffect(value) {
                 if (brightnessSliderState.value != value) {
@@ -179,7 +181,7 @@ fun CustomColorScreen(
             Spacer(Modifier.height(24.dp))
 
             // Hex input with live color swatch
-            Text("Hex code", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.custom_color_hex_code), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -208,7 +210,7 @@ fun CustomColorScreen(
                     singleLine = true,
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("#RRGGBB or #AARRGGBB") },
+                    placeholder = { Text(stringResource(R.string.custom_color_hex_placeholder)) },
                 )
             }
 
@@ -217,7 +219,7 @@ fun CustomColorScreen(
             // Brand Colors section (if available) - at bottom
             if (brandColors.isNotEmpty()) {
                 Text(
-                    text = "Brand Colors",
+                    text = stringResource(R.string.custom_color_brand_colors),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -244,7 +246,7 @@ fun CustomColorScreen(
 
             // Preset Colors section - at bottom
             Text(
-                text = "Preset Colors",
+                text = stringResource(R.string.custom_color_preset_colors),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )

@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.app.payables.R
 import com.app.payables.data.CustomPaymentMethod
 import com.app.payables.data.CustomPaymentMethodRepository
 import com.app.payables.theme.*
@@ -44,7 +46,7 @@ fun CustomPaymentScreen(
 
     // Determine if we're editing or creating
     val isEditing = editingPaymentMethod != null
-    val screenTitle = "Payment Method"
+    val screenTitle = stringResource(R.string.custom_pay_title)
 
     // Form state with TextFieldValue for better text handling - pre-populate if editing
     var paymentMethodName by remember(editingPaymentMethod) {
@@ -156,7 +158,7 @@ fun CustomPaymentScreen(
                         shapes = ButtonDefaults.shapes(),
                         enabled = canSave,
                     ) {
-                        Text("Save")
+                        Text(stringResource(R.string.custom_pay_save))
                     }
                 },
             )
@@ -179,7 +181,7 @@ fun CustomPaymentScreen(
 
             // Card Details Section Header
             AppSectionHeader(
-                text = "Card Details",
+                text = stringResource(R.string.custom_pay_section_card_details),
                 bottomPadding = spacing.card,
             )
 
@@ -188,8 +190,8 @@ fun CustomPaymentScreen(
                 value = paymentMethodName,
                 onValueChange = { paymentMethodName = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Payment Method Name") },
-                placeholder = { Text("e.g., My Chase Card") },
+                label = { Text(stringResource(R.string.custom_pay_label_name)) },
+                placeholder = { Text(stringResource(R.string.custom_pay_placeholder_name)) },
                 leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
@@ -206,8 +208,8 @@ fun CustomPaymentScreen(
                     lastFourDigits = TextFieldValue(cleanText, selection = TextRange(cleanText.length))
                 },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Last 4 Digits") },
-                placeholder = { Text("1234") },
+                label = { Text(stringResource(R.string.custom_pay_label_last_four)) },
+                placeholder = { Text(stringResource(R.string.custom_pay_placeholder_last_four)) },
                 leadingIcon = { Icon(Icons.Filled.Tag, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
@@ -218,12 +220,12 @@ fun CustomPaymentScreen(
 
             // Choose Icon Section Header
             AppSectionHeader(
-                text = "Choose Icon",
+                text = stringResource(R.string.custom_pay_section_choose_icon),
                 bottomPadding = spacing.card,
             )
 
             Text(
-                text = "Select an icon to represent your payment method",
+                text = stringResource(R.string.custom_pay_choose_icon_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = spacing.md),
@@ -278,7 +280,7 @@ fun CustomPaymentScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "Delete",
+                        stringResource(R.string.custom_pay_delete),
                         style = MaterialTheme.typography.labelLargeEmphasized,
                     )
                 }
@@ -292,8 +294,8 @@ fun CustomPaymentScreen(
     if (showDeleteDialog) {
         AppAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Payment Method") },
-            text = { Text("Are you sure you want to delete \"${editingPaymentMethod?.name}\"?") },
+            title = { Text(stringResource(R.string.custom_pay_delete_title)) },
+            text = { Text(stringResource(R.string.custom_pay_delete_message, editingPaymentMethod?.name.orEmpty())) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -315,7 +317,7 @@ fun CustomPaymentScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.custom_pay_delete))
                 }
             },
             dismissButton = {
@@ -323,7 +325,7 @@ fun CustomPaymentScreen(
                     onClick = { showDeleteDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.custom_pay_cancel))
                 }
             },
         )

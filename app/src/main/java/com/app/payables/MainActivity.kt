@@ -7,12 +7,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ButtonDefaults
@@ -48,12 +48,14 @@ import com.app.payables.ui.AddCategoryScreen
 import com.app.payables.ui.SettingsScreen
 import com.app.payables.ui.settings.AboutScreen
 import com.app.payables.ui.settings.AgentApiSettingsScreen
+import com.app.payables.ui.settings.AgentPayableReviewScreen
 import com.app.payables.ui.settings.AiEngineSettingsScreen
 import com.app.payables.ui.settings.AppApiSettingsScreen
 import com.app.payables.ui.settings.NotificationScreen
 import com.app.payables.ui.settings.AppearanceScreen
 import com.app.payables.ui.settings.AppThemeChoice
 import com.app.payables.ui.settings.CurrencyScreen
+import com.app.payables.ui.settings.LanguageScreen
 import com.app.payables.ui.settings.WidgetScreen
 import com.app.payables.ui.settings.BackupScreen
 import com.app.payables.ui.settings.ConnectEmailAccountScreen
@@ -78,12 +80,17 @@ import kotlinx.coroutines.launch
 import com.app.payables.ui.InsightsScreen
 import com.app.payables.util.AppNotificationManager
 import com.app.payables.util.SettingsManager
+import com.app.payables.util.SystemSettingsNavigator
 import com.app.payables.util.composeColorToStoredArgb
 import com.app.payables.util.storedColorToComposeColor
 import com.app.payables.widget.WidgetUtils
 import com.app.payables.work.WidgetRefreshWorker
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_OPEN_AGENT_REVIEW = "OPEN_AGENT_PAYABLE_REVIEW"
+    }
     
     private var showAlarmPermDialog by mutableStateOf(false)
     private var showNotificationPermDialog by mutableStateOf(false)
@@ -208,10 +215,17 @@ class MainActivity : ComponentActivity() {
                     }
                     var isNavigatingForward by remember { mutableStateOf(true) }
 
-                    // Ensure deep links from notifications/widgets return to Dashboard even if user was on another route
+                    // Handle deep links from notifications, widgets, and AI Agent payable reviews
                     LaunchedEffect(deepLinkNonce) {
-                        if (deepLinkNonce > 0) {
-                            val currentIntent = activity.intent
+                        val currentIntent = activity.intent
+                        val openAgentReview = currentIntent?.getBooleanExtra(EXTRA_OPEN_AGENT_REVIEW, false) == true
+                        if (openAgentReview) {
+                            currentIntent.removeExtra(EXTRA_OPEN_AGENT_REVIEW)
+                            if (backStack.lastOrNull() != AppRoute.AgentPayableReview) {
+                                isNavigatingForward = true
+                                backStack.add(AppRoute.AgentPayableReview)
+                            }
+                        } else if (deepLinkNonce > 0) {
                             val hasDeepLink = (currentIntent?.getBooleanExtra("OPEN_PAYABLE", false) == true) ||
                                 (currentIntent?.getStringExtra("PAYABLE_ID") != null) ||
                                 (currentIntent?.getStringExtra("widget_payable_id") != null) ||
@@ -343,6 +357,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenNotifications = { selectSettingsDestination(AppRoute.Notifications) },
                                     onOpenAppearance = { selectSettingsDestination(AppRoute.Appearance) },
                                     onOpenCurrency = { selectSettingsDestination(AppRoute.Currency) },
+                                    onOpenLanguage = { selectSettingsDestination(AppRoute.Language) },
                                     onOpenWidget = { selectSettingsDestination(AppRoute.Widget) },
                                     onOpenAiEngine = { selectSettingsDestination(AppRoute.AiEngine) },
                                     onOpenEmailScanner = { selectSettingsDestination(AppRoute.EmailScanner) },
@@ -369,6 +384,16 @@ class MainActivity : ComponentActivity() {
                             AppRoute.AgentApi ->
                                 AgentApiSettingsScreen(
                                     onBack = { back() },
+                                    onOpenPendingReview = { navigateTo(AppRoute.AgentPayableReview) },
+                                )
+                            AppRoute.AgentPayableReview ->
+                                AgentPayableReviewScreen(
+                                    onBack = { back() },
+                                    onSavedComplete = {
+                                        isNavigatingForward = false
+                                        backStack.clear()
+                                        backStack.add(AppRoute.Dashboard)
+                                    },
                                 )
                             AppRoute.AppApi ->
                                 AppApiSettingsScreen(
@@ -410,6 +435,10 @@ class MainActivity : ComponentActivity() {
                                 NotificationScreen(
                                     onBack = { back() },
                                     onOpenAiEngine = { selectSettingsDestination(AppRoute.AiEngine) },
+                                )
+                            AppRoute.Language ->
+                                LanguageScreen(
+                                    onBack = { back() },
                                 )
                             AppRoute.Appearance ->
                                 AppearanceScreen(
@@ -603,22 +632,19 @@ class MainActivity : ComponentActivity() {
                                 AppTextButton(
                                     onClick = {
                                         showAlarmPermDialog = false
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                            startActivity(intent)
-                                        }
+                                        SystemSettingsNavigator.openExactAlarmSettings(activity)
                                     },
                                     shapes = ButtonDefaults.shapes(),
-                                ) { Text("Open Settings") }
+                                ) { Text(stringResource(R.string.common_open_settings)) }
                             },
                             dismissButton = {
                                 AppTextButton(
                                     onClick = { showAlarmPermDialog = false },
                                     shapes = ButtonDefaults.shapes(),
-                                ) { Text("Skip") }
+                                ) { Text(stringResource(R.string.common_skip)) }
                             },
-                            title = { Text("Alarm Permission Required") },
-                            text = { Text("To send timely reminders, this app needs permission to set alarms. You'll be redirected to settings.") },
+                            title = { Text(stringResource(R.string.alarm_permission_title)) },
+                            text = { Text(stringResource(R.string.alarm_permission_message)) },
                         )
                     }
                 }
@@ -688,12 +714,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Widget, AiEngine, EmailScanner, AgentApi, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor }
+private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Currency, Language, Widget, AiEngine, EmailScanner, AgentApi, AgentPayableReview, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor }
 
 private fun AppRoute.isSettingsTopLevel(): Boolean = when (this) {
     AppRoute.Notifications,
     AppRoute.Appearance,
     AppRoute.Currency,
+    AppRoute.Language,
     AppRoute.Widget,
     AppRoute.AiEngine,
     AppRoute.EmailScanner,
@@ -710,6 +737,7 @@ private fun AppRoute.isSettingsNested(): Boolean = when (this) {
     AppRoute.CustomColor,
     AppRoute.ConnectEmailAccount,
     AppRoute.EmailScanReview,
+    AppRoute.AgentPayableReview,
     AppRoute.EraseData,
     -> true
     else -> false

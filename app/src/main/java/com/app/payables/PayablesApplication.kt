@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
+import com.app.payables.api.AgentPendingPayableStore
 import com.app.payables.api.PayablesQueryService
 import com.app.payables.data.AiSubscriptionAdvisorService
 import com.app.payables.data.AppDatabase
@@ -51,8 +52,17 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     val imapEmailScannerClient by lazy { ImapEmailScannerClient() }
     val gmailOAuthScannerClient by lazy { GmailOAuthScannerClient(this) }
     val outlookOAuthScannerClient by lazy { OutlookOAuthScannerClient() }
+    val agentPendingPayableStore by lazy {
+        AgentPendingPayableStore(settingsManager)
+    }
     val payablesQueryService by lazy {
-        PayablesQueryService(payableRepository, categoryRepository, currencyExchangeRepository, settingsManager)
+        PayablesQueryService(
+            payableRepository = payableRepository,
+            categoryRepository = categoryRepository,
+            currencyExchangeRepository = currencyExchangeRepository,
+            settingsManager = settingsManager,
+            pendingPayableStore = agentPendingPayableStore,
+        )
     }
     
     // Repository instances

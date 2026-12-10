@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,10 +54,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
+import com.app.payables.R
 import com.app.payables.data.Payable
 import com.app.payables.data.PriceHistoryEntry
 import com.app.payables.theme.*
 import com.app.payables.util.CurrencyFormatter
+import com.app.payables.util.LocalizedLabelMapper
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.delay
@@ -72,8 +75,8 @@ fun PayableScreen(
     onPayableClick: (PayableItemData) -> Unit = { (_) -> },
     onMarkAsPaid: ((PayableItemData) -> Unit)? = null,
     payables: List<PayableItemData> = emptyList(),
-    screenTitle: String = "All",
-    totalAmountLabel: String = "Monthly expenses",
+    screenTitle: String = stringResource(R.string.payable_default_title),
+    totalAmountLabel: String = stringResource(R.string.payable_default_total_label),
     mainCurrency: String = "EUR", // User's default currency from settings
     isPausedList: Boolean = false,
     isFinishedList: Boolean = false,
@@ -177,7 +180,11 @@ fun PayableScreen(
         filterState.paymentMethods.containsValue(value = true)
     val hasActiveInternalFilters = searchQuery.isNotBlank() || hasFilterCriteria
     
-    val displayLabel = if (hasActiveInternalFilters) "Filtered Total" else totalAmountLabel
+    val displayLabel = if (hasActiveInternalFilters) {
+        stringResource(R.string.payable_filtered_total)
+    } else {
+        totalAmountLabel
+    }
 
     val (spacing) = LocalAppDimensions.current
     val listState = rememberLazyListState()
@@ -265,7 +272,7 @@ fun PayableScreen(
                     if (showBackButton) {
                         AppTopBarBackButton(
                             onClick = onBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.payable_cd_back),
                         )
                     }
                 },
@@ -275,7 +282,7 @@ fun PayableScreen(
                     AppTopBarOverflowMenu(
                         expanded = showTopBarMenu,
                         onExpandedChange = { showTopBarMenu = it },
-                        contentDescription = "More options",
+                        contentDescription = stringResource(R.string.payable_cd_more_options),
                     ) {
                         val isMergedFoldableMenu = (onOpenAddSheet != null) ||
                             (onOpenHidePanel != null) ||
@@ -284,7 +291,7 @@ fun PayableScreen(
                         if (isMergedFoldableMenu) {
                             onOpenAddSheet?.let { openAdd ->
                                 AppOverflowMenuItem(
-                                    text = "Add",
+                                    text = stringResource(R.string.payable_menu_add),
                                     onClick = {
                                         showTopBarMenu = false
                                         openAdd()
@@ -296,7 +303,7 @@ fun PayableScreen(
                                 )
                             }
                             AppOverflowMenuItem(
-                                text = "Search",
+                                text = stringResource(R.string.payable_menu_search),
                                 onClick = {
                                     showTopBarMenu = false
                                     showSearch = !showSearch
@@ -306,14 +313,14 @@ fun PayableScreen(
                                 },
                             )
                             AppOverflowMenuItem(
-                                text = "Filter",
+                                text = stringResource(R.string.payable_menu_filter),
                                 onClick = {
                                     showTopBarMenu = false
                                     showFilterSheet = true
                                 },
                             )
                             AppOverflowMenuItem(
-                                text = "Sort",
+                                text = stringResource(R.string.payable_menu_sort),
                                 onClick = {
                                     showTopBarMenu = false
                                     showSortSheet = true
@@ -326,7 +333,7 @@ fun PayableScreen(
                                 )
                                 onOpenHidePanel?.let { openHide ->
                                     AppOverflowMenuItem(
-                                        text = "Hide Panel",
+                                        text = stringResource(R.string.payable_menu_hide_panel),
                                         onClick = {
                                             showTopBarMenu = false
                                             openHide()
@@ -335,7 +342,7 @@ fun PayableScreen(
                                 }
                                 onOpenSettings?.let { openSettings ->
                                     AppOverflowMenuItem(
-                                        text = "Settings",
+                                        text = stringResource(R.string.payable_menu_settings),
                                         onClick = {
                                             showTopBarMenu = false
                                             openSettings()
@@ -345,7 +352,7 @@ fun PayableScreen(
                             }
                         } else {
                             AppOverflowMenuItem(
-                                text = "Search",
+                                text = stringResource(R.string.payable_menu_search),
                                 onClick = {
                                     showTopBarMenu = false
                                     showSearch = !showSearch
@@ -356,7 +363,7 @@ fun PayableScreen(
                             )
                             if (!isPausedList && !isFinishedList) {
                                 AppOverflowMenuItem(
-                                    text = "Add Payable",
+                                    text = stringResource(R.string.payable_add_payable),
                                     onClick = {
                                         showTopBarMenu = false
                                         onNavigateToAddPayable()
@@ -364,14 +371,14 @@ fun PayableScreen(
                                 )
                             }
                             AppOverflowMenuItem(
-                                text = "Filter",
+                                text = stringResource(R.string.payable_menu_filter),
                                 onClick = {
                                     showTopBarMenu = false
                                     showFilterSheet = true
                                 },
                             )
                             AppOverflowMenuItem(
-                                text = "Sort",
+                                text = stringResource(R.string.payable_menu_sort),
                                 onClick = {
                                     showTopBarMenu = false
                                     showSortSheet = true
@@ -420,9 +427,9 @@ fun PayableScreen(
                     Column {
                         Text(
                             text = when {
-                                isPausedList -> "Paused Payables"
-                                isFinishedList -> "Finished Payables"
-                                else -> "Total Payable"
+                                isPausedList -> stringResource(R.string.payable_header_paused)
+                                isFinishedList -> stringResource(R.string.payable_header_finished)
+                                else -> stringResource(R.string.payable_header_total)
                             },
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -497,12 +504,12 @@ fun PayableScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
                             Text(
-                                text = "No payables found",
+                                text = stringResource(R.string.payable_empty_search_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = "Try searching with different keywords",
+                                text = stringResource(R.string.payable_empty_search_subtitle),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                             )
@@ -534,18 +541,18 @@ fun PayableScreen(
                             )
                             Text(
                                 text = when {
-                                    isPausedList -> "No paused payables"
-                                    isFinishedList -> "No finished payables"
-                                    else -> "No payables yet"
+                                    isPausedList -> stringResource(R.string.payable_empty_paused_title)
+                                    isFinishedList -> stringResource(R.string.payable_empty_finished_title)
+                                    else -> stringResource(R.string.payable_empty_active_title)
                                 },
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = when {
-                                    isPausedList -> "Paused payables will appear here"
-                                    isFinishedList -> "Finished payables will appear here"
-                                    else -> "Add your first payable to get started"
+                                    isPausedList -> stringResource(R.string.payable_empty_paused_subtitle)
+                                    isFinishedList -> stringResource(R.string.payable_empty_finished_subtitle)
+                                    else -> stringResource(R.string.payable_empty_active_subtitle)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
@@ -567,7 +574,7 @@ fun PayableScreen(
                                     )
                                     Spacer(modifier = Modifier.width(spacing.sm))
                                     Text(
-                                        "Add Payable",
+                                        stringResource(R.string.payable_add_payable),
                                         style = MaterialTheme.typography.labelLargeEmphasized,
                                     )
                                 }
@@ -679,21 +686,21 @@ internal fun MarkAsPaidConfirmationDialog(
     val (_, nextDueDate) = remember(payable) { Payable.previewMarkAsPaid(payable) }
     val message = if (nextDueDate != null) {
         val nextDateText = nextDueDate.format(markPaidDialogDateFormatter)
-        "Next due date will be updated to $nextDateText."
+        stringResource(R.string.payable_mark_paid_next_due, nextDateText)
     } else {
-        "This is the final payment and will be marked as finished."
+        stringResource(R.string.payable_mark_paid_final)
     }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mark as Paid") },
+        title = { Text(stringResource(R.string.payable_mark_paid_title)) },
         text = { Text(message) },
         confirmButton = {
             AppTextButton(
                 onClick = onConfirm,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Mark as paid")
+                Text(stringResource(R.string.payable_mark_paid_action))
             }
         },
         dismissButton = {
@@ -701,7 +708,7 @@ internal fun MarkAsPaidConfirmationDialog(
                 onClick = onDismiss,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.payable_cancel))
             }
         },
     )
@@ -716,21 +723,21 @@ internal fun MarkAsUnpaidConfirmationDialog(
     val (revertedDueDate, reactivatesPayable) = remember(payable) { Payable.previewMarkAsUnpaid(payable) } ?: return
     val revertedDateText = revertedDueDate.format(markPaidDialogDateFormatter)
     val message = if (reactivatesPayable) {
-        "This will reactivate the payable and restore the due date to $revertedDateText."
+        stringResource(R.string.payable_mark_unpaid_reactivate, revertedDateText)
     } else {
-        "Next due date will return to $revertedDateText."
+        stringResource(R.string.payable_mark_unpaid_revert, revertedDateText)
     }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mark as Unpaid") },
+        title = { Text(stringResource(R.string.payable_mark_unpaid_title)) },
         text = { Text(message) },
         confirmButton = {
             AppTextButton(
                 onClick = onConfirm,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Mark as unpaid")
+                Text(stringResource(R.string.payable_mark_unpaid_action))
             }
         },
         dismissButton = {
@@ -738,7 +745,7 @@ internal fun MarkAsUnpaidConfirmationDialog(
                 onClick = onDismiss,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.payable_cancel))
             }
         },
     )
@@ -774,7 +781,7 @@ private fun FilterOptionsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Filter by",
+                    stringResource(R.string.payable_filter_by),
                     style = MaterialTheme.typography.headlineSmallEmphasized,
                 )
                 if ((filterState.selectedBillingCycle != null) || filterState.paymentMethods.containsValue(value = true)) {
@@ -782,13 +789,13 @@ private fun FilterOptionsSheet(
                         onClick = { onFilterStateChange(FilterState()) },
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text("Clear")
+                        Text(stringResource(R.string.payable_filter_clear))
                     }
                 }
             }
             Spacer(modifier = Modifier.height(spacing.lg))
             Text(
-                "Billing Cycle",
+                stringResource(R.string.payable_filter_billing_cycle),
                 style = MaterialTheme.typography.titleMediumEmphasized,
             )
             Spacer(modifier = Modifier.height(spacing.sm))
@@ -814,7 +821,7 @@ private fun FilterOptionsSheet(
                         },
                     ) {
                         Text(
-                            text = cycle,
+                            text = LocalizedLabelMapper.billingCycleLabel(cycle),
                             style = if (isSelected) {
                                 MaterialTheme.typography.bodyLargeEmphasized
                             } else {
@@ -826,7 +833,7 @@ private fun FilterOptionsSheet(
             }
             Spacer(modifier = Modifier.height(spacing.lg))
             Text(
-                "Payment Method",
+                stringResource(R.string.payable_filter_payment_method),
                 style = MaterialTheme.typography.titleMediumEmphasized,
             )
             Spacer(modifier = Modifier.height(spacing.sm))
@@ -846,7 +853,7 @@ private fun FilterOptionsSheet(
                         },
                         colors = FilledTonalToggleButtonDefaults.colors(),
                     ) {
-                        Text(method)
+                        Text(LocalizedLabelMapper.paymentMethodLabel(method))
                     }
                 }
             }
@@ -877,7 +884,7 @@ private fun SortOptionsSheet(
                 .padding(bottom = spacing.lg),
         ) {
             Text(
-                "Sort by",
+                stringResource(R.string.payable_sort_by),
                 style = MaterialTheme.typography.headlineSmallEmphasized,
             )
             Spacer(modifier = Modifier.height(spacing.md))
@@ -898,9 +905,10 @@ private fun SortOptionsSheet(
                     ) {
                         Text(
                             text = when (option) {
-                                SortOption.DueDate -> "Due Date"
-                                SortOption.DateAdded -> "Date Added"
-                                else -> option.name
+                                SortOption.Name -> stringResource(R.string.payable_sort_name)
+                                SortOption.Amount -> stringResource(R.string.payable_sort_amount)
+                                SortOption.DueDate -> stringResource(R.string.payable_sort_due_date)
+                                SortOption.DateAdded -> stringResource(R.string.payable_sort_date_added)
                             },
                             style = if (isSelected) {
                                 MaterialTheme.typography.bodyLargeEmphasized
@@ -913,15 +921,22 @@ private fun SortOptionsSheet(
             }
             Spacer(modifier = Modifier.height(spacing.lg))
             Text(
-                "Direction",
+                stringResource(R.string.payable_sort_direction),
                 style = MaterialTheme.typography.headlineSmallEmphasized,
             )
             Spacer(modifier = Modifier.height(spacing.md))
+            val ascendingLabel = stringResource(R.string.payable_sort_ascending)
+            val descendingLabel = stringResource(R.string.payable_sort_descending)
             AppConnectedButtonGroup(
                 options = SortDirection.entries,
                 selectedOption = selectedDirection,
                 onOptionSelected = onSelectDirection,
-                label = { it.name },
+                label = { direction ->
+                    when (direction) {
+                        SortDirection.Ascending -> ascendingLabel
+                        SortDirection.Descending -> descendingLabel
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1045,7 +1060,7 @@ internal fun PayableCard(
                     var imageModel by remember(customIconUri) { mutableStateOf<Any?>(customIconUri.toUri()) }
                     AsyncImage(
                         model = imageModel,
-                        contentDescription = "$title logo",
+                        contentDescription = stringResource(R.string.payable_cd_logo, title),
                         onError = { (_) ->
                             val currentModel = imageModel.toString()
                             if (currentModel.contains("/symbol")) {
@@ -1090,7 +1105,7 @@ internal fun PayableCard(
                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = "Duplicate",
+                                    text = stringResource(R.string.payable_badge_duplicate),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = textColor,
                                     maxLines = 1,
@@ -1114,8 +1129,8 @@ internal fun PayableCard(
                             else -> Icons.Default.CalendarToday
                         }
                         val statusText = when {
-                            isFinished -> "Finished"
-                            isPaused -> "Paused"
+                            isFinished -> stringResource(R.string.payable_status_finished)
+                            isPaused -> stringResource(R.string.payable_status_paused)
                             else -> badge
                         }
                         Icon(
@@ -1334,7 +1349,7 @@ internal fun PayableCard(
                                 }
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Mark as paid",
+                                    contentDescription = stringResource(R.string.payable_mark_paid_action),
                                     tint = onPrimaryContainer,
                                     modifier = Modifier
                                         .size(13.dp)
@@ -1346,7 +1361,7 @@ internal fun PayableCard(
                                 )
                             }
                             Text(
-                                text = "Mark as paid",
+                                text = stringResource(R.string.payable_mark_paid_action),
                                 style = MaterialTheme.typography.labelLargeEmphasized,
                                 color = onPrimaryContainer,
                             )
@@ -1431,7 +1446,7 @@ private fun SearchBar(
         ) {
             Icon(
                 Icons.Default.Search,
-                contentDescription = "Search",
+                contentDescription = stringResource(R.string.payable_menu_search),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             BasicTextField(
@@ -1457,7 +1472,7 @@ private fun SearchBar(
                     ) {
                         if (query.isEmpty()) {
                             Text(
-                                text = "Search payables...",
+                                text = stringResource(R.string.payable_search_placeholder),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1475,7 +1490,7 @@ private fun SearchBar(
                 ) {
                     Icon(
                         Icons.Default.Clear,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.payable_cd_clear_search),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1489,7 +1504,7 @@ private fun SearchBar(
                 ) {
                     Icon(
                         Icons.Default.Close,
-                        contentDescription = "Close search",
+                        contentDescription = stringResource(R.string.payable_cd_close_search),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

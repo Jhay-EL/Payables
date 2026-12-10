@@ -25,8 +25,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
+import com.app.payables.R
 import com.app.payables.data.CurrencyList
 import com.app.payables.data.Currency
 import com.app.payables.data.CustomPaymentMethod
@@ -48,7 +50,9 @@ import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import com.app.payables.util.CurrencyFormatter
+import com.app.payables.util.LocalizedLabelMapper
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.InputValidator
 import androidx.core.graphics.toColorInt
@@ -273,6 +277,14 @@ fun AddPayableScreen(
         }
     }
 
+    val priceFromNextLabel = stringResource(R.string.add_payable_price_from_next)
+    val priceFromCurrentLabel = stringResource(R.string.add_payable_price_from_current)
+    val priceFromTodayLabel = stringResource(R.string.add_payable_price_from_today)
+    val priceFromLatestLabel = stringResource(R.string.add_payable_price_from_latest)
+    val priceFromCustomLabel = stringResource(R.string.add_payable_price_from_custom)
+    val priceAllPaymentsLabel = stringResource(R.string.add_payable_price_all_payments)
+    val priceAllPaymentsSubtitle = stringResource(R.string.add_payable_price_all_payments_subtitle)
+
     val priceChangeOptions = remember(
         billingDate,
         selectedCycle,
@@ -281,6 +293,13 @@ fun AddPayableScreen(
         today,
         isRecurring,
         preservedPaidThroughDate,
+        priceFromNextLabel,
+        priceFromCurrentLabel,
+        priceFromTodayLabel,
+        priceFromLatestLabel,
+        priceFromCustomLabel,
+        priceAllPaymentsLabel,
+        priceAllPaymentsSubtitle,
     ) {
         if (!isRecurring || billingDate.isAfter(today)) {
             emptyList()
@@ -305,7 +324,7 @@ fun AddPayableScreen(
                     add(
                         PriceChangeEffectiveOption(
                             mode = PriceChangeEffectiveMode.NextCycle,
-                            title = "From next payment",
+                            title = priceFromNextLabel,
                             subtitle = nextCycleDate.format(dateFormatter),
                             effectiveDate = nextCycleDate,
                         ),
@@ -314,7 +333,7 @@ fun AddPayableScreen(
                         add(
                             PriceChangeEffectiveOption(
                                 mode = PriceChangeEffectiveMode.CurrentCycle,
-                                title = "From current cycle",
+                                title = priceFromCurrentLabel,
                                 subtitle = cycleDate.format(dateFormatter),
                                 effectiveDate = cycleDate,
                             ),
@@ -324,7 +343,7 @@ fun AddPayableScreen(
                     add(
                         PriceChangeEffectiveOption(
                             mode = PriceChangeEffectiveMode.CurrentCycle,
-                            title = "From today's payment",
+                            title = priceFromTodayLabel,
                             subtitle = today.format(dateFormatter),
                             effectiveDate = today,
                         ),
@@ -334,7 +353,7 @@ fun AddPayableScreen(
                         add(
                             PriceChangeEffectiveOption(
                                 mode = PriceChangeEffectiveMode.NextCycle,
-                                title = "From next payment",
+                                title = priceFromNextLabel,
                                 subtitle = followingCycle.format(dateFormatter),
                                 effectiveDate = followingCycle,
                             ),
@@ -345,7 +364,7 @@ fun AddPayableScreen(
                         add(
                             PriceChangeEffectiveOption(
                                 mode = PriceChangeEffectiveMode.CurrentCycle,
-                                title = "From latest payment",
+                                title = priceFromLatestLabel,
                                 subtitle = cycleDate.format(dateFormatter),
                                 effectiveDate = cycleDate,
                             ),
@@ -355,7 +374,7 @@ fun AddPayableScreen(
                 add(
                     PriceChangeEffectiveOption(
                         mode = PriceChangeEffectiveMode.CustomDate,
-                        title = "From custom date",
+                        title = priceFromCustomLabel,
                         subtitle = customEffectiveDate.format(dateFormatter),
                         effectiveDate = customEffectiveDate,
                     ),
@@ -363,8 +382,8 @@ fun AddPayableScreen(
                 add(
                     PriceChangeEffectiveOption(
                         mode = PriceChangeEffectiveMode.AllPayments,
-                        title = "All payments (fix typo)",
-                        subtitle = "Updates past and future payments",
+                        title = priceAllPaymentsLabel,
+                        subtitle = priceAllPaymentsSubtitle,
                         effectiveDate = null,
                     ),
                 )
@@ -414,12 +433,12 @@ fun AddPayableScreen(
             } else {
                 0
             }
-            val dateOrderError = if (endBeforeStart) "End date cannot be earlier than billing date" else null
+            val dateOrderError = if (endBeforeStart) context.getString(R.string.add_payable_error_end_before_start) else null
             val firstError = titleError
                 ?: amountError
                 ?: dateOrderError
                 ?: websiteError
-                ?: "Please check the highlighted fields"
+                ?: context.getString(R.string.add_payable_error_check_fields)
             coroutineScope.launch {
                 mainScrollState.animateScrollTo(scrollTarget)
                 snackbarHostState.showSnackbar(firstError)
@@ -594,7 +613,7 @@ fun AddPayableScreen(
                 } catch (e: Exception) {
                     android.util.Log.e("AddPayableScreen", "Failed to save payable", e)
                     isSaving = false
-                    snackbarHostState.showSnackbar("Failed to save payable. Please try again.")
+                    snackbarHostState.showSnackbar(context.getString(R.string.add_payable_error_save_failed))
                 }
             }
         } else {
@@ -794,10 +813,13 @@ fun AddPayableScreen(
                         },
                         brandColors = brandColors,
                         initialColor = tempColor,
-                        previewTitle = title.text.ifBlank { if (editingPayable != null) "Edit Payable" else "New Payable" },
+                        previewTitle = title.text.ifBlank {
+                            stringResource(if (editingPayable != null) R.string.add_payable_title_edit else R.string.add_payable_title_new)
+                        },
                         previewAmount = CurrencyFormatter.formatCurrency(previewAmountValue, selectedCurrency, platformLocale),
-                        previewSubtitle = description.text.ifBlank { "No description" },
+                        previewSubtitle = description.text.ifBlank { stringResource(R.string.add_payable_no_description) },
                         previewBadge = formatBillingDateBadge(
+                            context = context,
                             billingDate = billingDate,
                             cycle = selectedCycle,
                             isRecurring = isRecurring,
@@ -916,14 +938,16 @@ fun AddPayableScreen(
     if (showUnsavedChangesDialog) {
         AppAlertDialog(
             onDismissRequest = { showUnsavedChangesDialog = false },
-            title = { Text("Unsaved changes") },
+            title = { Text(stringResource(R.string.add_payable_unsaved_title)) },
             text = {
                 Text(
-                    if (editingPayable != null) {
-                        "Save your changes before leaving, or discard them?"
-                    } else {
-                        "Save this payable before leaving, or discard it?"
-                    },
+                    stringResource(
+                        if (editingPayable != null) {
+                            R.string.add_payable_unsaved_edit_message
+                        } else {
+                            R.string.add_payable_unsaved_new_message
+                        },
+                    ),
                 )
             },
             confirmButton = {
@@ -935,7 +959,7 @@ fun AddPayableScreen(
                     enabled = !isSaving,
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.add_payable_save))
                 }
             },
             dismissButton = {
@@ -948,7 +972,7 @@ fun AddPayableScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Discard")
+                    Text(stringResource(R.string.add_payable_discard))
                 }
             },
         )
@@ -983,7 +1007,7 @@ private fun PayableDatePickerDialog(
                 },
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Save")
+                Text(stringResource(R.string.add_payable_save))
             }
         },
         dismissButton = {
@@ -991,7 +1015,7 @@ private fun PayableDatePickerDialog(
                 onClick = onDismiss,
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.add_payable_cancel))
             }
         },
     ) {
@@ -1069,7 +1093,8 @@ private fun MainAddPayableContent(
     onSelectPriceChangeOption: (PriceChangeEffectiveMode) -> Unit = {},
 ) {
     val dateFormatter = DateTimeFormatter.ofPattern("MMMM dd, yyyy")
-    val barTitle = if (isEditMode) "Edit Payable" else "New Payable"
+    val context = LocalContext.current
+    val barTitle = stringResource(if (isEditMode) R.string.add_payable_title_edit else R.string.add_payable_title_new)
     val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
     rememberTitleMagnetEffect(scrollState = scrollState)
     val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
@@ -1095,7 +1120,7 @@ private fun MainAddPayableContent(
                                 modifier = Modifier.size(dims.iconSizes.md),
                             )
                         } else {
-                            Text("Save")
+                            Text(stringResource(R.string.add_payable_save))
                         }
                     }
                 },
@@ -1129,10 +1154,11 @@ private fun MainAddPayableContent(
             val currencySymbol = CurrencyFormatter.currencySymbol(selectedCurrency, platformLocale)
             val previewAmount = CurrencyFormatter.parseAmount(amount.text, platformLocale) ?: 0.0
             PayableCard(
-                title = title.text.ifBlank { if (isEditMode) "Edit Payable" else "New Payable" },
-                subtitle = description.text.ifBlank { "No description" },
+                title = title.text.ifBlank { barTitle },
+                subtitle = description.text.ifBlank { stringResource(R.string.add_payable_no_description) },
                 amountLabel = CurrencyFormatter.formatCurrency(previewAmount, selectedCurrency, platformLocale),
                 badge = formatBillingDateBadge(
+                    context = context,
                     billingDate = billingDate,
                     cycle = selectedCycle,
                     isRecurring = isRecurring,
@@ -1147,13 +1173,13 @@ private fun MainAddPayableContent(
             Spacer(Modifier.height(dims.spacing.section))
 
             // Payable Information
-            SectionHeader("Payable Information")
+            SectionHeader(stringResource(R.string.add_payable_section_info))
             OutlinedTextField(
                 value = title,
                 onValueChange = onTitleChange,
                 modifier = Modifier
                     .fillMaxWidth(),
-                label = { Text("Title") },
+                label = { Text(stringResource(R.string.add_payable_label_title)) },
                 leadingIcon = { Icon(Icons.Filled.TextFields, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
@@ -1167,7 +1193,7 @@ private fun MainAddPayableContent(
                     value = amount,
                     onValueChange = onAmountChange,
                     modifier = Modifier.weight(2f),
-                    label = { Text("Amount") },
+                    label = { Text(stringResource(R.string.add_payable_label_amount)) },
                     leadingIcon = { Text(currencySymbol) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.large,
@@ -1186,7 +1212,7 @@ private fun MainAddPayableContent(
             }
             if (showPriceChangeOptions && priceChangeOptions.isNotEmpty()) {
                 Spacer(Modifier.height(dims.spacing.md))
-                SectionHeader("Apply Price Change")
+                SectionHeader(stringResource(R.string.add_payable_section_price_change))
                 Column {
                     priceChangeOptions.forEachIndexed { index, (optionMode, optionTitle, optionSubtitle) ->
                         val isSelected = selectedPriceChangeMode == optionMode
@@ -1226,7 +1252,7 @@ private fun MainAddPayableContent(
                 value = description,
                 onValueChange = onDescriptionChange,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Plan Details") },
+                label = { Text(stringResource(R.string.add_payable_label_plan_details)) },
                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
@@ -1235,11 +1261,13 @@ private fun MainAddPayableContent(
             Spacer(Modifier.height(dims.spacing.section))
 
             // Recurring toggle (M3 Expressive Connected ButtonGroup)
+            val recurringLabel = stringResource(R.string.add_payable_recurring)
+            val oneTimeLabel = stringResource(R.string.add_payable_one_time)
             AppConnectedButtonGroup(
                 options = listOf(true, false),
                 selectedOption = isRecurring,
                 onOptionSelected = onRecurringChange,
-                label = { recurring -> if (recurring) "Recurring" else "One time" },
+                label = { recurring -> if (recurring) recurringLabel else oneTimeLabel },
                 leadingIcon = { recurring, _ ->
                     Icon(
                         imageVector = if (recurring) Icons.Filled.Repeat else Icons.Filled.Event,
@@ -1257,20 +1285,20 @@ private fun MainAddPayableContent(
             Spacer(Modifier.height(dims.spacing.section))
 
             // Billing Information
-            SectionHeader("Billing Information")
+            SectionHeader(stringResource(R.string.add_payable_section_billing))
             OutlinedTextField(
                 value = billingDate.format(dateFormatter),
                 onValueChange = {},
                 readOnly = true,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Billing Date") },
+                label = { Text(stringResource(R.string.add_payable_label_billing_date)) },
                 shape = MaterialTheme.shapes.large,
                 trailingIcon = {
                     IconButton(
                         onClick = onShowBillingDatePicker,
                         shapes = IconButtonDefaults.shapes(),
                     ) {
-                        Icon(Icons.Filled.Event, contentDescription = "Select date")
+                        Icon(Icons.Filled.Event, contentDescription = stringResource(R.string.add_payable_cd_select_date))
                     }
                 },
             )
@@ -1281,7 +1309,7 @@ private fun MainAddPayableContent(
                     onValueChange = {},
                     readOnly = true,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("End Date (Optional)") },
+                    label = { Text(stringResource(R.string.add_payable_label_end_date)) },
                     shape = MaterialTheme.shapes.large,
                     trailingIcon = {
                         Row {
@@ -1290,27 +1318,28 @@ private fun MainAddPayableContent(
                                     onClick = { onEndDateChange(null) },
                                     shapes = IconButtonDefaults.shapes(),
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.add_payable_cd_clear))
                                 }
                             }
                             IconButton(
                                 onClick = onShowEndDatePicker,
                                 shapes = IconButtonDefaults.shapes(),
                             ) {
-                                Icon(Icons.Filled.Event, contentDescription = "Select date")
+                                Icon(Icons.Filled.Event, contentDescription = stringResource(R.string.add_payable_cd_select_date))
                             }
                         }
                     },
                 )
                 Spacer(Modifier.height(dims.spacing.md))
                 ExposedDropdownField(
-                    label = "Billing Cycle",
-                    value = selectedCycle,
+                    label = stringResource(R.string.add_payable_label_billing_cycle),
+                    value = LocalizedLabelMapper.billingCycleLabel(selectedCycle),
                     expanded = cycleExpanded,
                     onExpandedChange = onCycleExpandedChange,
                     options = cycles,
                     onSelect = onCycleSelect,
                     modifier = Modifier.fillMaxWidth(),
+                    optionLabel = { LocalizedLabelMapper.billingCycleLabel(it) },
                 )
 
                 Spacer(Modifier.height(dims.spacing.section))
@@ -1319,27 +1348,28 @@ private fun MainAddPayableContent(
             }
 
             // Category & Payment
-            SectionHeader("Category & Payment")
+            SectionHeader(stringResource(R.string.add_payable_section_category_payment))
             ExposedDropdownField(
-                label = "Category",
-                value = selectedCategory,
+                label = stringResource(R.string.add_payable_label_category),
+                value = LocalizedLabelMapper.categoryLabel(selectedCategory),
                 expanded = categoryExpanded,
                 onExpandedChange = onCategoryExpandedChange,
                 options = categoryOptions,
                 onSelect = onCategorySelect,
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) },
+                optionLabel = { LocalizedLabelMapper.categoryLabel(it) },
             )
             Spacer(Modifier.height(dims.spacing.md))
-            val paymentDisplayValue = remember(paymentMethod, customPaymentMethods) {
+            val customPaymentDisplay = remember(paymentMethod, customPaymentMethods) {
                 customPaymentMethods
                     .find { (_, name) -> name == paymentMethod }
                     ?.takeIf { (_, _, lastFourDigits) -> lastFourDigits.isNotBlank() }
                     ?.let { (_, name, lastFourDigits) -> "$name •••• $lastFourDigits" }
-                    ?: paymentMethod
             }
+            val paymentDisplayValue = customPaymentDisplay ?: LocalizedLabelMapper.paymentMethodLabel(paymentMethod)
             ExposedDropdownField(
-                label = "Payment Method",
+                label = stringResource(R.string.add_payable_label_payment_method),
                 value = paymentDisplayValue,
                 expanded = paymentExpanded,
                 onExpandedChange = onPaymentExpandedChange,
@@ -1363,15 +1393,22 @@ private fun MainAddPayableContent(
                 leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
                 customPaymentMethods = customPaymentMethods,
                 onEditCustomPayment = onEditCustomPayment,
+                optionLabel = { option ->
+                    if (option == "Custom") {
+                        stringResource(R.string.add_payable_payment_custom)
+                    } else {
+                        LocalizedLabelMapper.paymentMethodLabel(option)
+                    }
+                },
             )
 
             Spacer(Modifier.height(dims.spacing.section))
 
             // Customization (stacked cards style like Dashboard)
-            SectionHeader("Customization")
+            SectionHeader(stringResource(R.string.add_payable_section_customization))
             CustomizationOptionCard(
-                title = "Color",
-                subtitle = "Choose theme color for your payable",
+                title = stringResource(R.string.add_payable_color_title),
+                subtitle = stringResource(R.string.add_payable_color_subtitle),
                 icon = Icons.Filled.Palette,
                 onClick = onOpenCustomColor,
                 isFirst = true,
@@ -1390,8 +1427,8 @@ private fun MainAddPayableContent(
                 },
             )
             CustomizationOptionCard(
-                title = "Choose Icon",
-                subtitle = "Browse and select from icon library",
+                title = stringResource(R.string.add_payable_icon_title),
+                subtitle = stringResource(R.string.add_payable_icon_subtitle),
                 icon = Icons.Filled.GridView,
                 onClick = onOpenCustomIcons,
                 isFirst = false,
@@ -1404,13 +1441,13 @@ private fun MainAddPayableContent(
             Spacer(Modifier.height(dims.spacing.section))
 
             // Additional Details
-            SectionHeader("Additional Details")
+            SectionHeader(stringResource(R.string.add_payable_section_additional))
             OutlinedTextField(
                 value = website,
                 onValueChange = onWebsiteChange,
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
-                placeholder = { Text("Website (Optional)") },
+                placeholder = { Text(stringResource(R.string.add_payable_placeholder_website)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
                 isError = websiteError != null,
@@ -1424,7 +1461,7 @@ private fun MainAddPayableContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 140.dp),
-                label = { Text("Notes (Optional)") },
+                label = { Text(stringResource(R.string.add_payable_label_notes)) },
             )
 
             Spacer(Modifier.height(appBarScreenBottomPadding()))
@@ -1470,7 +1507,7 @@ private fun CustomizationOptionCard(
                     var imageModel by remember(selectedIconUri) { mutableStateOf<Any?>(selectedIconUri) }
                     AsyncImage(
                         model = imageModel,
-                        contentDescription = "Selected Icon",
+                        contentDescription = stringResource(R.string.add_payable_cd_selected_icon),
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         onError = { (_) ->
                             val currentModel = imageModel.toString()
@@ -1522,7 +1559,7 @@ private fun CustomizationOptionCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Clear custom icon",
+                            contentDescription = stringResource(R.string.add_payable_cd_clear_custom_icon),
                         )
                     }
                 }
@@ -1554,6 +1591,7 @@ private fun ExposedDropdownField(
     leadingIcon: (@Composable () -> Unit)? = null,
     customPaymentMethods: List<CustomPaymentMethod> = emptyList(),
     onEditCustomPayment: ((CustomPaymentMethod) -> Unit)? = null,
+    optionLabel: @Composable (String) -> String = { it },
 ) {
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = onExpandedChange, modifier = modifier) {
         OutlinedTextField(
@@ -1599,7 +1637,7 @@ private fun ExposedDropdownField(
                             ) {
                                 Icon(
                                     Icons.Filled.Edit,
-                                    contentDescription = "Edit ${customMethod.name}",
+                                    contentDescription = stringResource(R.string.add_payable_cd_edit_payment, customMethod.name),
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -1610,7 +1648,7 @@ private fun ExposedDropdownField(
                     DropdownMenuItem(
                         text = {
                             val color = if (option == "Custom") MaterialTheme.colorScheme.primary else Color.Unspecified
-                            Text(option, color = color)
+                            Text(optionLabel(option), color = color)
                         },
                         onClick = { onSelect(option); onExpandedChange(false) },
                     )
@@ -1638,7 +1676,7 @@ private fun CurrencyDropdownField(
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
-            label = { Text("Currency") },
+            label = { Text(stringResource(R.string.add_payable_label_currency)) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
         )
         AppExposedDropdownMenu(
@@ -1767,6 +1805,7 @@ private fun clampEffectiveDate(
 
 // Helper function to format header card due badge identically to PayableScreen
 private fun formatBillingDateBadge(
+    context: Context,
     billingDate: LocalDate,
     cycle: String = "Monthly",
     isRecurring: Boolean = true,
@@ -1781,7 +1820,11 @@ private fun formatBillingDateBadge(
         paidThroughDate = paidThroughDate,
     )
     val formatted = Payable.formatDueDate(nextDueDate)
-    return if (formatted == "Overdue") "Overdue" else "Due ${formatted.replaceFirstChar { it.lowercase() }}"
+    return if (formatted == "Overdue") {
+        context.getString(R.string.add_payable_badge_overdue)
+    } else {
+        context.getString(R.string.add_payable_badge_due, formatted.replaceFirstChar { it.lowercase() })
+    }
 }
 
 @Preview(showBackground = true, heightDp = 1720)

@@ -25,11 +25,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
+import com.app.payables.R
 import com.app.payables.data.CustomPaymentMethodRepository
 import com.app.payables.data.Payable
 import com.app.payables.util.CurrencyFormatter
+import com.app.payables.util.LocalizedLabelMapper
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -102,12 +105,12 @@ fun ViewPayableScreen(
                     AppTopBarOverflowMenu(
                         expanded = showTopBarMenu,
                         onExpandedChange = { showTopBarMenu = it },
-                        contentDescription = "More options",
+                        contentDescription = stringResource(R.string.view_payable_cd_more_options),
                     ) {
                         val isActive = !payable.isPaused && !payable.isFinished
                         if (payable.isPaused && !payable.isFinished) {
                             AppOverflowMenuItem(
-                                text = "Resume",
+                                text = stringResource(R.string.view_payable_menu_resume),
                                 onClick = {
                                     showTopBarMenu = false
                                     onUnpause()
@@ -116,7 +119,7 @@ fun ViewPayableScreen(
                         }
                         if (payable.isFinished) {
                             AppOverflowMenuItem(
-                                text = "Reactivate",
+                                text = stringResource(R.string.view_payable_menu_reactivate),
                                 onClick = {
                                     showTopBarMenu = false
                                     onUnfinish()
@@ -125,7 +128,7 @@ fun ViewPayableScreen(
                         }
                         if (!payable.isFinished) {
                             AppOverflowMenuItem(
-                                text = "Edit",
+                                text = stringResource(R.string.view_payable_menu_edit),
                                 onClick = {
                                     showTopBarMenu = false
                                     onEdit()
@@ -134,14 +137,14 @@ fun ViewPayableScreen(
                         }
                         if (isActive) {
                             AppOverflowMenuItem(
-                                text = "Duplicate",
+                                text = stringResource(R.string.view_payable_menu_duplicate),
                                 onClick = {
                                     showTopBarMenu = false
                                     onDuplicate()
                                 },
                             )
                             AppOverflowMenuItem(
-                                text = "Mark as paid",
+                                text = stringResource(R.string.view_payable_menu_mark_paid),
                                 onClick = {
                                     showTopBarMenu = false
                                     showMarkAsPaidDialog = true
@@ -150,7 +153,7 @@ fun ViewPayableScreen(
                         }
                         if (Payable.canMarkAsUnpaid(payable.paidThroughMillis, payable.isPaused, payable.isFinished)) {
                             AppOverflowMenuItem(
-                                text = "Mark as unpaid",
+                                text = stringResource(R.string.view_payable_menu_mark_unpaid),
                                 onClick = {
                                     showTopBarMenu = false
                                     showMarkAsUnpaidDialog = true
@@ -159,7 +162,7 @@ fun ViewPayableScreen(
                         }
                         if (isActive) {
                             AppOverflowMenuItem(
-                                text = "Pause",
+                                text = stringResource(R.string.view_payable_menu_pause),
                                 onClick = {
                                     showTopBarMenu = false
                                     onPause()
@@ -168,7 +171,7 @@ fun ViewPayableScreen(
                         }
                         if (!payable.isFinished) {
                             AppOverflowMenuItem(
-                                text = "Finish",
+                                text = stringResource(R.string.view_payable_menu_finish),
                                 onClick = {
                                     showTopBarMenu = false
                                     onFinish()
@@ -176,7 +179,7 @@ fun ViewPayableScreen(
                             )
                         }
                         AppOverflowMenuItem(
-                            text = "Delete",
+                            text = stringResource(R.string.view_payable_delete),
                             onClick = {
                                 showTopBarMenu = false
                                 showDeleteDialog = true
@@ -216,7 +219,7 @@ fun ViewPayableScreen(
                             var imageModel by remember(payable.customIconUri) { mutableStateOf<Any?>(payable.customIconUri.toUri()) }
                             AsyncImage(
                                 model = imageModel,
-                                contentDescription = "${payable.name} logo",
+                                contentDescription = stringResource(R.string.view_payable_cd_logo, payable.name),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                 onError = { (_) ->
                                     val currentModel = imageModel.toString()
@@ -234,7 +237,7 @@ fun ViewPayableScreen(
                         } else {
                             Icon(
                                 imageVector = payable.icon,
-                                contentDescription = "${payable.name} icon",
+                                contentDescription = stringResource(R.string.view_payable_cd_icon, payable.name),
                                 modifier = Modifier.size(iconSizes.detailHeroIcon),
                                 tint = payable.backgroundColor,
                             )
@@ -292,7 +295,13 @@ fun ViewPayableScreen(
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Text(
-                                    text = if (payable.isFinished) "Finished" else "Paused",
+                                    text = stringResource(
+                                        if (payable.isFinished) {
+                                            R.string.view_payable_status_finished
+                                        } else {
+                                            R.string.view_payable_status_paused
+                                        },
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = pillContent,
                                 )
@@ -347,7 +356,7 @@ fun ViewPayableScreen(
                         
                         // Amount (currently active cycle)
                         PayableDetailRow(
-                            label = "Amount:",
+                            label = stringResource(R.string.view_payable_label_amount),
                             value = CurrencyFormatter.formatCurrency(payable.price, payable.currency, platformLocale),
                         )
 
@@ -367,7 +376,7 @@ fun ViewPayableScreen(
                             Spacer(modifier = Modifier.height(spacing.sm))
                             val effectiveDate = LocalDate.ofEpochDay(nextScheduledPrice.effectiveDateMillis / Payable.MILLIS_PER_DAY)
                             PayableDetailRow(
-                                label = "From ${effectiveDate.format(viewPayableDateFormatter)}:",
+                                label = stringResource(R.string.view_payable_label_from_date, effectiveDate.format(viewPayableDateFormatter)),
                                 value = CurrencyFormatter.formatCurrency(nextScheduledPrice.amount, nextScheduledPrice.currency, platformLocale),
                                 valueColor = MaterialTheme.colorScheme.primary,
                             )
@@ -378,7 +387,7 @@ fun ViewPayableScreen(
                             Spacer(modifier = Modifier.height(spacing.sm))
                             
                             PayableDetailRow(
-                                label = "In ${payable.mainCurrency}:",
+                                label = stringResource(R.string.view_payable_label_in_currency, payable.mainCurrency),
                                 value = CurrencyFormatter.formatCurrency(payable.convertedPrice, payable.mainCurrency, platformLocale),
                             )
                             
@@ -387,7 +396,7 @@ fun ViewPayableScreen(
                                 Spacer(modifier = Modifier.height(spacing.sm))
                                 val invertedRate = 1.0 / rate
                                 PayableDetailRow(
-                                    label = "Exchange rate:",
+                                    label = stringResource(R.string.view_payable_label_exchange_rate),
                                     value = "1 ${payable.mainCurrency} = ${CurrencyFormatter.formatNumber(invertedRate, locale = platformLocale)} ${payable.currency}",
                                     valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -398,8 +407,8 @@ fun ViewPayableScreen(
                         
                         // Billing Cycle
                         PayableDetailRow(
-                            label = "Billing Cycle:",
-                            value = payable.billingCycle,
+                            label = stringResource(R.string.view_payable_label_billing_cycle),
+                            value = LocalizedLabelMapper.billingCycleLabel(payable.billingCycle),
                         )
                         
                         // Group separator space
@@ -412,8 +421,14 @@ fun ViewPayableScreen(
                                     millisToLocalDate(it, ZoneId.systemDefault()).format(viewPayableDateFormatter)
                                 }
                                 PayableDetailRow(
-                                    label = if (finishedDateText != null) "Finished on:" else "Status:",
-                                    value = finishedDateText ?: "Finished",
+                                    label = stringResource(
+                                        if (finishedDateText != null) {
+                                            R.string.view_payable_label_finished_on
+                                        } else {
+                                            R.string.view_payable_label_status
+                                        },
+                                    ),
+                                    value = finishedDateText ?: stringResource(R.string.view_payable_status_finished),
                                     valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -422,14 +437,20 @@ fun ViewPayableScreen(
                                     millisToLocalDate(it, ZoneId.systemDefault()).format(viewPayableDateFormatter)
                                 }
                                 PayableDetailRow(
-                                    label = if (pausedDateText != null) "Paused on:" else "Status:",
-                                    value = pausedDateText ?: "Paused",
+                                    label = stringResource(
+                                        if (pausedDateText != null) {
+                                            R.string.view_payable_label_paused_on
+                                        } else {
+                                            R.string.view_payable_label_status
+                                        },
+                                    ),
+                                    value = pausedDateText ?: stringResource(R.string.view_payable_status_paused),
                                     valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             else -> {
                                 PayableDetailRow(
-                                    label = "Next billing date:",
+                                    label = stringResource(R.string.view_payable_label_next_billing_date),
                                     value = formatNextBillingDate(payable),
                                 )
                             }
@@ -439,8 +460,8 @@ fun ViewPayableScreen(
                         
                         // End Date
                         PayableDetailRow(
-                            label = "End Date:",
-                            value = payable.endDate ?: "N/A",
+                            label = stringResource(R.string.view_payable_label_end_date),
+                            value = payable.endDate ?: stringResource(R.string.view_payable_not_applicable),
                         )
                         
                         // Group separator space
@@ -448,17 +469,17 @@ fun ViewPayableScreen(
                         
                         // Payment method
                         PayableDetailRow(
-                            label = "Payment method:",
+                            label = stringResource(R.string.view_payable_label_payment_method),
                             value = paymentMethodDetails?.let { (_, name, lastFourDigits) -> "$name •••• $lastFourDigits" }
-                                ?: payable.paymentMethod,
+                                ?: LocalizedLabelMapper.paymentMethodLabel(payable.paymentMethod),
                         )
                         
                         Spacer(modifier = Modifier.height(spacing.md))
                         
                         // Category
                         PayableDetailRow(
-                            label = "Category:",
-                            value = payable.category,
+                            label = stringResource(R.string.view_payable_label_category),
+                            value = LocalizedLabelMapper.categoryLabel(payable.category),
                         )
                         
                         // Group separator space (consistent with payment details)
@@ -469,8 +490,8 @@ fun ViewPayableScreen(
                         
                         // Website Section
                         PayableDetailRow(
-                            label = "Website:",
-                            value = payable.website.ifBlank { "Not provided" },
+                            label = stringResource(R.string.view_payable_label_website),
+                            value = payable.website.ifBlank { stringResource(R.string.view_payable_not_provided) },
                             valueColor = if (payable.website.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             onClick = if (payable.website.isNotBlank()) {
                                 {
@@ -498,7 +519,7 @@ fun ViewPayableScreen(
                         
                         // Notes Section
                         Text(
-                            text = "Notes:",
+                            text = stringResource(R.string.view_payable_label_notes),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         )
@@ -529,7 +550,7 @@ fun ViewPayableScreen(
                                 )
                             } else {
                                 Text(
-                                    text = "No notes available",
+                                    text = stringResource(R.string.view_payable_no_notes),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 )
@@ -543,7 +564,7 @@ fun ViewPayableScreen(
                         
                         // Subscribed since
                         PayableDetailRow(
-                            label = "Subscribed since:",
+                            label = stringResource(R.string.view_payable_label_subscribed_since),
                             value = calculateSubscribedSince(payable),
                         )
                         
@@ -551,7 +572,7 @@ fun ViewPayableScreen(
                         
                         // Total paid
                         PayableDetailRow(
-                            label = "Total paid:",
+                            label = stringResource(R.string.view_payable_label_total_paid),
                             value = calculateTotalPaid(payable, locale = platformLocale), // Calculate based on payable data
                         )
                         
@@ -572,7 +593,7 @@ fun ViewPayableScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Payment list:",
+                                text = stringResource(R.string.view_payable_label_payment_list),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 modifier = Modifier.weight(1f),
@@ -584,7 +605,13 @@ fun ViewPayableScreen(
                             )
                             Icon(
                                 imageVector = if (isPaymentDatesExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = if (isPaymentDatesExpanded) "Hide payment dates" else "Show payment dates",
+                                contentDescription = stringResource(
+                                    if (isPaymentDatesExpanded) {
+                                        R.string.view_payable_cd_hide_payment_dates
+                                    } else {
+                                        R.string.view_payable_cd_show_payment_dates
+                                    },
+                                ),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
                         }
@@ -595,11 +622,13 @@ fun ViewPayableScreen(
 
                             if (payable.isFinished || payable.isPaused) {
                                 Text(
-                                    text = if (payable.isFinished) {
-                                        "Finished — no further payments"
-                                    } else {
-                                        "Paused — no upcoming payments"
-                                    },
+                                    text = stringResource(
+                                        if (payable.isFinished) {
+                                            R.string.view_payable_finished_no_further
+                                        } else {
+                                            R.string.view_payable_paused_no_upcoming
+                                        },
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 )
@@ -608,17 +637,20 @@ fun ViewPayableScreen(
 
                             if (paymentDates.isEmpty()) {
                                 Text(
-                                    text = "No payments recorded",
+                                    text = stringResource(R.string.view_payable_no_payments_recorded),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 )
                             } else {
+                                val scheduledLabel = stringResource(R.string.view_payable_payment_scheduled)
+                                val paidLabel = stringResource(R.string.view_payable_payment_paid)
                                 // Show historical payment dates
-                                paymentDates.forEachIndexed { index, (date, status, isUpcoming, formattedAmount) ->
+                                paymentDates.forEachIndexed { index, (date, _, isUpcoming, formattedAmount) ->
+                                    val localizedStatus = if (isUpcoming) scheduledLabel else paidLabel
                                     val statusDisplay = if (formattedAmount.isNotBlank()) {
-                                        "$formattedAmount · $status"
+                                        "$formattedAmount · $localizedStatus"
                                     } else {
-                                        status
+                                        localizedStatus
                                     }
                                     PayableDetailRow(
                                         label = date,
@@ -696,8 +728,8 @@ fun ViewPayableScreen(
     if (showDeleteDialog) {
         AppAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Payable") },
-            text = { Text("Are you sure you want to delete \"${payable.name}\"? This action cannot be undone.") },
+            title = { Text(stringResource(R.string.view_payable_delete_title)) },
+            text = { Text(stringResource(R.string.view_payable_delete_message, payable.name)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -708,7 +740,7 @@ fun ViewPayableScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.view_payable_delete))
                 }
             },
             dismissButton = {
@@ -716,7 +748,7 @@ fun ViewPayableScreen(
                     onClick = { showDeleteDialog = false },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.view_payable_cancel))
                 }
             },
         )

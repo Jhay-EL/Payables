@@ -2,6 +2,7 @@
 
 package com.app.payables.ui
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -83,6 +84,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.BreakdownDimension
 import com.app.payables.data.CustomPaymentMethod
 import com.app.payables.data.ExchangeRate
@@ -133,6 +136,7 @@ import com.app.payables.theme.rememberTitleTransitionState
 import com.app.payables.theme.withTabularNumbers
 import com.app.payables.theme.zeroCardElevation
 import com.app.payables.util.CurrencyFormatter
+import com.app.payables.util.LocalizedLabelMapper
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.storedColorToComposeColor
 import kotlinx.coroutines.delay
@@ -295,9 +299,15 @@ fun InsightsScreen(
     val subScreenSaveableStateHolder = rememberSaveableStateHolder()
 
     val overviewContent: @Composable (Boolean) -> Unit = { forceSingleColumn ->
+        val summaryTitle = when (avgCostTimeframe) {
+            SpendingTimeframe.Daily -> stringResource(R.string.insights_average_daily_cost)
+            SpendingTimeframe.Weekly -> stringResource(R.string.insights_average_weekly_cost)
+            SpendingTimeframe.Monthly -> stringResource(R.string.insights_average_monthly_cost)
+            SpendingTimeframe.Yearly -> stringResource(R.string.insights_average_yearly_cost)
+        }
         InsightsScreenContent(
             onBack = onBack,
-            summaryTitle = "Average ${avgCostTimeframe.name} Cost",
+            summaryTitle = summaryTitle,
             avgCost = avgCost,
             avgCostTimeframe = avgCostTimeframe,
             breakdownMap = breakdownMap,
@@ -491,6 +501,7 @@ fun InsightsScreenContent(
     forceSingleColumn: Boolean = false,
 ) {
     val (spacing) = LocalAppDimensions.current
+    val context = LocalContext.current
     val adaptiveInfo = LocalAdaptiveLayoutInfo.current
     val useTwoColumnCards = adaptiveInfo.isDualPane && !forceSingleColumn
     val listState = rememberLazyListState()
@@ -503,7 +514,7 @@ fun InsightsScreenContent(
         scrollBehavior = scrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Insights",
+                title = stringResource(R.string.insights_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = scrollBehavior,
                 onBack = onBack,
@@ -532,7 +543,7 @@ fun InsightsScreenContent(
                             options = SpendingTimeframe.entries,
                             selectedOption = avgCostTimeframe,
                             onOptionSelected = onAvgCostTimeframeSelected,
-                            label = { it.name },
+                            label = { LocalizedLabelMapper.billingCycleLabel(context, it.name) },
                             showCheckmarkOnSelected = false,
                             modifier = Modifier.padding(top = spacing.md),
                         )
@@ -623,7 +634,7 @@ fun InsightsScreenContent(
             ) {
                 item {
                     AppHeroTitle(
-                        text = "Insights",
+                        text = stringResource(R.string.insights_title),
                         titleTransitionState = titleTransitionState,
                     )
                 }
@@ -640,7 +651,7 @@ fun InsightsScreenContent(
                                 options = SpendingTimeframe.entries,
                                 selectedOption = avgCostTimeframe,
                                 onOptionSelected = onAvgCostTimeframeSelected,
-                                label = { it.name },
+                                label = { LocalizedLabelMapper.billingCycleLabel(context, it.name) },
                                 showCheckmarkOnSelected = false,
                                 modifier = Modifier.padding(top = spacing.md),
                             )
@@ -822,8 +833,11 @@ private fun UnconvertedRatesBanner(
             )
             Spacer(modifier = Modifier.width(spacing.sm))
             Text(
-                text = "Exchange rates unavailable for $unconvertedCount payable" +
-                    "${if (unconvertedCount == 1) "" else "s"}; totals include unconverted amounts.",
+                text = if (unconvertedCount == 1) {
+                    stringResource(R.string.insights_unconverted_rates_one, unconvertedCount)
+                } else {
+                    stringResource(R.string.insights_unconverted_rates_other, unconvertedCount)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f),
@@ -832,7 +846,13 @@ private fun UnconvertedRatesBanner(
                 onClick = onRefreshRates,
                 enabled = !isRefreshingRates,
             ) {
-                Text(text = if (isRefreshingRates) "Refreshing..." else "Retry")
+                Text(
+                    text = if (isRefreshingRates) {
+                        stringResource(R.string.insights_refreshing)
+                    } else {
+                        stringResource(R.string.common_retry)
+                    },
+                )
             }
         }
     }
@@ -923,7 +943,7 @@ private fun TopFiveCard(
             .padding(top = spacing.section),
     ) {
         AppSectionHeader(
-            text = "Top 5 Most Expensive",
+            text = stringResource(R.string.insights_top_five_title),
             bottomPadding = spacing.md,
         )
 
@@ -974,7 +994,7 @@ private fun TopFiveCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No data available.",
+                            text = stringResource(R.string.insights_no_data),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
@@ -1082,7 +1102,8 @@ private fun EnhancedTopFiveItem(
 
             Spacer(modifier = Modifier.width(spacing.md))
 
-            val subtitleText = buildTopFiveSubtitle(payable)
+            val context = LocalContext.current
+            val subtitleText = buildTopFiveSubtitle(context, payable)
             Column(modifier = Modifier.weight(1f)) {
                 AppHoldMarqueeText(
                     text = payable.name,
@@ -1100,22 +1121,27 @@ private fun EnhancedTopFiveItem(
             val platformLocale = LocalLocale.current.platformLocale
             val cycleAmount = payable.convertedPrice ?: SpendingInsightsCalculator.parseAmount(payable.price)
             val displayCurrency = if (payable.convertedPrice != null) mainCurrency else payable.currency
-            val basisLabel = when (ranked.costType) {
-                RankedCostType.Annualized -> "/yr"
-                RankedCostType.Remaining -> " remaining"
-                RankedCostType.OneTime -> " one-time"
+            val formattedRankedCost = CurrencyFormatter.formatCurrency(ranked.rankedCost, displayCurrency, platformLocale)
+            val rankedCostText = when (ranked.costType) {
+                RankedCostType.Annualized -> stringResource(R.string.insights_cost_per_year, formattedRankedCost)
+                RankedCostType.Remaining -> stringResource(R.string.insights_cost_remaining, formattedRankedCost)
+                RankedCostType.OneTime -> stringResource(R.string.insights_cost_one_time, formattedRankedCost)
             }
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = CurrencyFormatter.formatCurrency(ranked.rankedCost, displayCurrency, platformLocale) + basisLabel,
+                    text = rankedCostText,
                     style = MaterialTheme.typography.titleMediumEmphasized.withTabularNumbers(),
                     color = MaterialTheme.colorScheme.primary,
                 )
                 if (payable.isRecurring && (ranked.costType != RankedCostType.Annualized || !payable.billingCycle.equals("Yearly", ignoreCase = true))) {
-                    val shortCycle = shortCycleLabel(payable.billingCycle)
+                    val shortCycle = LocalizedLabelMapper.billingCycleShortLabel(payable.billingCycle)
                     Text(
-                        text = "${CurrencyFormatter.formatCurrency(cycleAmount, displayCurrency, platformLocale)}/$shortCycle",
+                        text = stringResource(
+                            R.string.insights_cost_per_cycle,
+                            CurrencyFormatter.formatCurrency(cycleAmount, displayCurrency, platformLocale),
+                            shortCycle,
+                        ),
                         style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1125,25 +1151,29 @@ private fun EnhancedTopFiveItem(
     }
 }
 
-private fun shortCycleLabel(cycle: String): String = when (cycle.trim().lowercase()) {
-    "weekly" -> "wk"
-    "monthly" -> "mo"
-    "quarterly" -> "qtr"
-    "yearly" -> "yr"
-    else -> cycle
+private fun localizedDimensionLabel(context: Context, dimension: BreakdownDimension): String = when (dimension) {
+    BreakdownDimension.Category -> context.getString(R.string.insights_dimension_category)
+    BreakdownDimension.PaymentMethod -> context.getString(R.string.insights_dimension_payment)
+    BreakdownDimension.BillingCycle -> context.getString(R.string.insights_dimension_cycle)
 }
 
-private fun buildTopFiveSubtitle(payable: PayableItemData): String {
+private fun buildTopFiveSubtitle(context: Context, payable: PayableItemData): String {
     if (!payable.isRecurring) {
         val desc = payable.rawDescription?.takeIf { it.isNotBlank() }
-        return if (desc != null) "$desc · One-time" else "One-time"
+        val oneTimeLabel = LocalizedLabelMapper.billingCycleLabel(context, "One-time")
+        return if (desc != null) {
+            context.getString(R.string.insights_subtitle_two_parts, desc, oneTimeLabel)
+        } else {
+            oneTimeLabel
+        }
     }
     val plan = payable.planType.trim()
     val cycle = payable.billingCycle.trim()
+    val localizedCycle = LocalizedLabelMapper.billingCycleLabel(context, cycle)
     return if (plan.isEmpty() || plan.equals(cycle, ignoreCase = true)) {
-        cycle
+        localizedCycle
     } else {
-        "$plan · $cycle"
+        context.getString(R.string.insights_subtitle_two_parts, plan, localizedCycle)
     }
 }
 
@@ -1161,6 +1191,8 @@ private fun SpendingBreakdownCard(
     mainCurrency: String = "EUR",
 ) {
     val (spacing, _, _, cardDimensions) = LocalAppDimensions.current
+    val context = LocalContext.current
+    val currentLocale = LocalLocale.current
     var showMenu by remember { mutableStateOf(value = false) }
     var expandedKey by remember(breakdownDimension, spendingTimeframe) { mutableStateOf<String?>(null) }
 
@@ -1178,6 +1210,7 @@ private fun SpendingBreakdownCard(
         primaryColor,
         secondaryColor,
         tertiaryColor,
+        currentLocale,
     ) {
         derivedStateOf {
             if (breakdownMap.isNullOrEmpty()) {
@@ -1189,6 +1222,7 @@ private fun SpendingBreakdownCard(
                 val total = sorted.sumOf { it.value }
                 sorted.mapIndexed { index, (rawKey, amount) ->
                     val (displayName, color) = resolveBreakdownDisplay(
+                        context = context,
                         rawKey = rawKey,
                         index = index,
                         dimension = breakdownDimension,
@@ -1224,11 +1258,15 @@ private fun SpendingBreakdownCard(
         ) {
             Column {
                 Text(
-                    text = "Spending Breakdown",
+                    text = stringResource(R.string.insights_breakdown_title),
                     style = LocalDashboardTheme.current.sectionHeaderTextStyle,
                 )
                 Text(
-                    text = "${spendingTimeframe.name} · By ${breakdownDimension.label}",
+                    text = stringResource(
+                        R.string.insights_breakdown_subtitle,
+                        LocalizedLabelMapper.billingCycleLabel(spendingTimeframe.name),
+                        localizedDimensionLabel(context, breakdownDimension),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1238,7 +1276,7 @@ private fun SpendingBreakdownCard(
                     onClick = { showMenu = true },
                     shapes = IconButtonDefaults.shapes(),
                 ) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.insights_more_options))
                 }
                 AppOverflowMenu(
                     expanded = showMenu,
@@ -1246,7 +1284,7 @@ private fun SpendingBreakdownCard(
                 ) {
                     SpendingTimeframe.entries.forEach { timeframeOption ->
                         AppOverflowMenuItem(
-                            text = timeframeOption.name,
+                            text = LocalizedLabelMapper.billingCycleLabel(timeframeOption.name),
                             onClick = {
                                 onTimeframeSelected(timeframeOption)
                                 showMenu = false
@@ -1263,7 +1301,7 @@ private fun SpendingBreakdownCard(
             options = BreakdownDimension.entries,
             selectedOption = breakdownDimension,
             onOptionSelected = onBreakdownDimensionSelected,
-            label = { it.label },
+            label = { localizedDimensionLabel(context, it) },
             showCheckmarkOnSelected = false,
         )
 
@@ -1316,7 +1354,7 @@ private fun SpendingBreakdownCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No recurring spending data available.",
+                            text = stringResource(R.string.insights_no_recurring_data),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
@@ -1390,7 +1428,11 @@ private fun SpendingBreakdownCard(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Icon(
                                             imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                            contentDescription = if (isExpanded) "Collapse" else "Expand",
+                                            contentDescription = if (isExpanded) {
+                                                stringResource(R.string.insights_collapse)
+                                            } else {
+                                                stringResource(R.string.insights_expand)
+                                            },
                                             modifier = Modifier.size(16.dp),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -1466,6 +1508,7 @@ private fun SpendingBreakdownCard(
 }
 
 private fun resolveBreakdownDisplay(
+    context: Context,
     rawKey: String,
     index: Int,
     dimension: BreakdownDimension,
@@ -1479,20 +1522,20 @@ private fun resolveBreakdownDisplay(
     BreakdownDimension.Category -> {
         val matched = categories.find { it.name == rawKey }
         val label = when {
-            matched != null -> matched.name
-            rawKey == "Not set" -> "Uncategorized"
-            else -> rawKey
+            matched != null -> LocalizedLabelMapper.categoryLabel(context, matched.name)
+            rawKey == "Not set" -> context.getString(R.string.label_uncategorized)
+            else -> LocalizedLabelMapper.categoryLabel(context, rawKey)
         }
         label to (matched?.color ?: fallbackColor)
     }
     BreakdownDimension.PaymentMethod -> {
         if (rawKey == "Not set") {
-            "Unassigned" to fallbackColor
+            context.getString(R.string.insights_unassigned) to fallbackColor
         } else {
             val matched = customPaymentMethods.find { it.name == rawKey }
             val color = matched?.let { storedColorToComposeColor(it.colorValue) }
                 ?: fallbackPalette[index % fallbackPalette.size]
-            rawKey to color
+            LocalizedLabelMapper.paymentMethodLabel(context, rawKey) to color
         }
     }
     BreakdownDimension.BillingCycle -> {
@@ -1503,7 +1546,7 @@ private fun resolveBreakdownDisplay(
             "Weekly" -> fallbackPalette[0]
             else -> fallbackPalette[index % fallbackPalette.size]
         }
-        rawKey to color
+        LocalizedLabelMapper.billingCycleLabel(context, rawKey) to color
     }
 }
 
@@ -1666,7 +1709,7 @@ private fun SpendingForecastCard(
             .padding(top = spacing.section),
     ) {
         AppSectionHeader(
-            text = "Spending Forecast",
+            text = stringResource(R.string.insights_forecast_title),
             bottomPadding = spacing.md,
         )
 
@@ -1720,16 +1763,17 @@ private fun SpendingForecastCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "No active payables to forecast.",
+                                text = stringResource(R.string.insights_no_forecast_data),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
                     }
                     else -> {
                         val today = remember { LocalDate.now() }
-                        val thisMonthLabel = remember(today, platformLocale) {
-                            "Rest of ${today.month.getDisplayName(JavaTextStyle.SHORT, platformLocale)}"
+                        val thisMonthShort = remember(today, platformLocale) {
+                            today.month.getDisplayName(JavaTextStyle.SHORT, platformLocale)
                         }
+                        val thisMonthLabel = stringResource(R.string.insights_rest_of_month, thisMonthShort)
                         val nextMonthLabel = remember(today, platformLocale) {
                             today.plusMonths(1).month.getDisplayName(JavaTextStyle.FULL, platformLocale)
                         }
@@ -1764,21 +1808,21 @@ private fun SpendingForecastCard(
 
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                             ForecastPeriodItem(
-                                label = "Next 3 Months",
+                                label = stringResource(R.string.insights_next_3_months),
                                 amount = forecast.forecast3Months,
                                 mainCurrency = mainCurrency,
                                 trend = forecast.trend3Months,
                                 color = MaterialTheme.colorScheme.tertiary,
                             )
                             ForecastPeriodItem(
-                                label = "Next 6 Months",
+                                label = stringResource(R.string.insights_next_6_months),
                                 amount = forecast.forecast6Months,
                                 mainCurrency = mainCurrency,
                                 trend = forecast.trend6Months,
                                 color = MaterialTheme.colorScheme.secondary,
                             )
                             ForecastPeriodItem(
-                                label = "Next 1 Year",
+                                label = stringResource(R.string.insights_next_1_year),
                                 amount = forecast.forecast1Year,
                                 mainCurrency = mainCurrency,
                                 trend = forecast.trend1Year,
@@ -1851,14 +1895,18 @@ private fun MonthlyCashFlowTimeline(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "12-Month Cash Flow",
+                text = stringResource(R.string.insights_cash_flow_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
             )
             if ((peakPoint != null) && (peakPoint.amount > 0.0)) {
                 val peakMonth = peakPoint.month.month.getDisplayName(JavaTextStyle.SHORT, platformLocale)
                 Text(
-                    text = "Peak: $peakMonth (${CurrencyFormatter.formatCurrency(peakPoint.amount, mainCurrency, platformLocale)})",
+                    text = stringResource(
+                        R.string.insights_cash_flow_peak,
+                        peakMonth,
+                        CurrencyFormatter.formatCurrency(peakPoint.amount, mainCurrency, platformLocale),
+                    ),
                     style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -1937,17 +1985,17 @@ private fun ForecastBarChart(
         ForecastBar(
             progress = anim1.value,
             color = MaterialTheme.colorScheme.tertiary,
-            label = "3M",
+            label = stringResource(R.string.insights_forecast_short_3m),
         )
         ForecastBar(
             progress = anim2.value,
             color = MaterialTheme.colorScheme.secondary,
-            label = "6M",
+            label = stringResource(R.string.insights_forecast_short_6m),
         )
         ForecastBar(
             progress = anim3.value,
             color = MaterialTheme.colorScheme.primary,
-            label = "1Y",
+            label = stringResource(R.string.insights_forecast_short_1y),
         )
     }
 }
@@ -2028,9 +2076,15 @@ private fun ForecastPeriodItem(
             ForecastTrend.Stable -> Icons.AutoMirrored.Filled.TrendingFlat to MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         }
 
+        val trendContentDescription = when (trend) {
+            ForecastTrend.Up -> stringResource(R.string.insights_trend_up)
+            ForecastTrend.Down -> stringResource(R.string.insights_trend_down)
+            ForecastTrend.Stable -> stringResource(R.string.insights_trend_stable)
+        }
+
         Icon(
             imageVector = icon,
-            contentDescription = trend.name,
+            contentDescription = trendContentDescription,
             modifier = Modifier.size(16.dp),
             tint = tint,
         )
@@ -2062,7 +2116,7 @@ private fun SpendingHistoryCard(
             .padding(top = spacing.section),
     ) {
         AppSectionHeader(
-            text = "Spending History",
+            text = stringResource(R.string.insights_history_title),
             bottomPadding = spacing.md,
         )
 
@@ -2100,19 +2154,19 @@ private fun SpendingHistoryCard(
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
                     HistoryMetricTile(
-                        label = "This Month",
+                        label = stringResource(R.string.insights_history_this_month),
                         amount = summary.paidThisMonth,
                         mainCurrency = mainCurrency,
                         modifier = Modifier.weight(1f),
                     )
                     HistoryMetricTile(
-                        label = "Year-to-Date",
+                        label = stringResource(R.string.insights_history_ytd),
                         amount = summary.paidYearToDate,
                         mainCurrency = mainCurrency,
                         modifier = Modifier.weight(1f),
                     )
                     HistoryMetricTile(
-                        label = "All Time",
+                        label = stringResource(R.string.insights_history_all_time),
                         amount = summary.paidAllTime,
                         mainCurrency = mainCurrency,
                         modifier = Modifier.weight(1f),
@@ -2122,7 +2176,11 @@ private fun SpendingHistoryCard(
                 Spacer(modifier = Modifier.height(spacing.sm))
 
                 Text(
-                    text = "Across ${summary.totalPaymentsCount} recorded payment${if (summary.totalPaymentsCount == 1) "" else "s"} (incl. paused & finished)",
+                    text = if (summary.totalPaymentsCount == 1) {
+                        stringResource(R.string.insights_history_payments_one, summary.totalPaymentsCount)
+                    } else {
+                        stringResource(R.string.insights_history_payments_other, summary.totalPaymentsCount)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2133,7 +2191,7 @@ private fun SpendingHistoryCard(
                     Spacer(modifier = Modifier.height(spacing.md))
 
                     Text(
-                        text = "Recent Price Changes",
+                        text = stringResource(R.string.insights_recent_price_changes),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
                     )
@@ -2176,8 +2234,13 @@ private fun SpendingHistoryCard(
                                         MaterialTheme.colorScheme.primary
                                     }
                                     val formattedDelta = CurrencyFormatter.formatCurrency(abs(delta), mainCurrency, platformLocale)
+                                    val shortCycle = LocalizedLabelMapper.billingCycleShortLabel(change.billingCycle)
                                     Text(
-                                        text = "$sign$formattedDelta/${shortCycleLabel(change.billingCycle)}",
+                                        text = stringResource(
+                                            R.string.insights_cost_per_cycle,
+                                            "$sign$formattedDelta",
+                                            shortCycle,
+                                        ),
                                         style = MaterialTheme.typography.labelMedium.withTabularNumbers(),
                                         fontWeight = FontWeight.SemiBold,
                                         color = deltaColor,
@@ -2243,7 +2306,7 @@ private fun PausedAndExpiringCard(
             .padding(top = spacing.section),
     ) {
         AppSectionHeader(
-            text = "Savings & Expiring Soon",
+            text = stringResource(R.string.insights_savings_expiring_title),
             bottomPadding = spacing.md,
         )
 
@@ -2291,13 +2354,13 @@ private fun PausedAndExpiringCard(
                         Spacer(modifier = Modifier.width(spacing.sm))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Saved by Pausing (${summary.pausedCount})",
+                                text = stringResource(R.string.insights_saved_by_pausing, summary.pausedCount),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             val monthlyText = CurrencyFormatter.formatCurrency(summary.monthlySavedFromPaused, mainCurrency, platformLocale)
                             val yearlyText = CurrencyFormatter.formatCurrency(summary.yearlySavedFromPaused, mainCurrency, platformLocale)
                             Text(
-                                text = "$monthlyText/mo ($yearlyText/yr)",
+                                text = stringResource(R.string.insights_saved_monthly_yearly, monthlyText, yearlyText),
                                 style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
                                 color = MaterialTheme.colorScheme.tertiary,
                                 fontWeight = FontWeight.Medium,
@@ -2321,7 +2384,7 @@ private fun PausedAndExpiringCard(
                             )
                             Spacer(modifier = Modifier.width(spacing.xs))
                             Text(
-                                text = "Ending Within 90 Days",
+                                text = stringResource(R.string.insights_ending_within_90_days),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -2343,9 +2406,9 @@ private fun PausedAndExpiringCard(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     val daysLabel = when (expiring.daysRemaining) {
-                                        0L -> "Ends today"
-                                        1L -> "Ends tomorrow"
-                                        else -> "Ends in ${expiring.daysRemaining} days"
+                                        0L -> stringResource(R.string.insights_ends_today)
+                                        1L -> stringResource(R.string.insights_ends_tomorrow)
+                                        else -> stringResource(R.string.insights_ends_in_days, expiring.daysRemaining)
                                     }
                                     Text(
                                         text = daysLabel,
@@ -2355,7 +2418,10 @@ private fun PausedAndExpiringCard(
                                 }
                                 if (expiring.monthlyDropOff > 0.0) {
                                     Text(
-                                        text = "-${CurrencyFormatter.formatCurrency(expiring.monthlyDropOff, mainCurrency, platformLocale)}/mo",
+                                        text = stringResource(
+                                            R.string.insights_monthly_dropoff,
+                                            CurrencyFormatter.formatCurrency(expiring.monthlyDropOff, mainCurrency, platformLocale),
+                                        ),
                                         style = MaterialTheme.typography.bodySmall.withTabularNumbers(),
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium,

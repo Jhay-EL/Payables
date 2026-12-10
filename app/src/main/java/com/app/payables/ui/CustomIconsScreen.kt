@@ -49,12 +49,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
+import com.app.payables.R
 import com.app.payables.data.ImportedIconsStore
 import com.app.payables.theme.*
 import com.app.payables.util.BrandSearchOutcome
@@ -66,9 +68,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-private enum class CustomIconsTabDestination(val label: String) {
-    SearchByBrand("Search by Brand"),
-    ImportIcons("Import Icons"),
+private enum class CustomIconsTabDestination {
+    SearchByBrand,
+    ImportIcons,
 }
 
 private enum class IconSurfaceTone {
@@ -117,26 +119,26 @@ fun CustomIconsScreen(
                 is BrandSearchOutcome.Success -> {
                     brandSearchResults = outcome.results
                     if (outcome.results.isEmpty()) {
-                        brandErrorMessage = "No logos found. Try another brand name."
+                        brandErrorMessage = context.getString(R.string.custom_icon_error_no_logos)
                     }
                 }
                 is BrandSearchOutcome.NotFound -> {
-                    brandErrorMessage = "No logos found for \"${outcome.domain}\". Try entering the brand's domain (e.g., example.com)."
+                    brandErrorMessage = context.getString(R.string.custom_icon_error_not_found, outcome.domain)
                 }
                 is BrandSearchOutcome.MissingApiKey -> {
-                    brandErrorMessage = "No Brandfetch API key configured. Add one in Settings → App API."
+                    brandErrorMessage = context.getString(R.string.custom_icon_error_missing_key)
                 }
                 is BrandSearchOutcome.InvalidApiKey -> {
-                    brandErrorMessage = "Brandfetch API key was rejected (401/403). Update your key in Settings → App API."
+                    brandErrorMessage = context.getString(R.string.custom_icon_error_invalid_key)
                 }
                 is BrandSearchOutcome.RateLimitExceeded -> {
-                    brandErrorMessage = "Brandfetch rate limit reached (429). Try again later or add your own key in Settings → App API."
+                    brandErrorMessage = context.getString(R.string.custom_icon_error_rate_limit)
                 }
                 is BrandSearchOutcome.NetworkError -> {
-                    brandErrorMessage = "Network error while searching logos. Check your internet connection."
+                    brandErrorMessage = context.getString(R.string.custom_icon_error_network)
                 }
                 is BrandSearchOutcome.HttpError -> {
-                    brandErrorMessage = "Logo search failed (HTTP ${outcome.statusCode}). Please try again."
+                    brandErrorMessage = context.getString(R.string.custom_icon_error_http, outcome.statusCode)
                 }
             }
             isBrandSearchLoading = false
@@ -212,9 +214,9 @@ fun CustomIconsScreen(
                 when (mode) {
                     CustomIconsTopBarMode.Selection -> {
                         AppCompactTopAppBar(
-                            title = "${selectedIcons.size} selected",
+                            title = stringResource(R.string.custom_icon_selected_count, selectedIcons.size),
                             onBack = { exitSelectionMode() },
-                            backContentDescription = "Cancel selection",
+                            backContentDescription = stringResource(R.string.custom_icon_cd_cancel_selection),
                             backIcon = Icons.Filled.Close,
                             scrollBehavior = topBarScrollBehavior,
                             colors = appTransparentTopAppBarColors(
@@ -230,9 +232,9 @@ fun CustomIconsScreen(
                                         Icon(
                                             imageVector = Icons.Filled.SelectAll,
                                             contentDescription = if (selectedIcons.size == importedIcons.size) {
-                                                "Deselect all"
+                                                stringResource(R.string.custom_icon_cd_deselect_all)
                                             } else {
-                                                "Select all"
+                                                stringResource(R.string.custom_icon_cd_select_all)
                                             },
                                         )
                                     }
@@ -244,7 +246,7 @@ fun CustomIconsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Delete,
-                                        contentDescription = "Delete selected",
+                                        contentDescription = stringResource(R.string.custom_icon_cd_delete_selected),
                                         tint = if (selectedIcons.isNotEmpty()) {
                                             MaterialTheme.colorScheme.error
                                         } else {
@@ -265,7 +267,7 @@ fun CustomIconsScreen(
                                     brandSearchResults = emptyList()
                                 }
                             },
-                            placeholder = "Brand name or domain (e.g., Spotify)",
+                            placeholder = stringResource(R.string.custom_icon_search_placeholder),
                             onClose = { isBrandSearchBarActive = false },
                             onSubmit = { triggerBrandSearch() },
                             trailingActions = {
@@ -277,7 +279,7 @@ fun CustomIconsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Search,
-                                            contentDescription = "Run brand search",
+                                            contentDescription = stringResource(R.string.custom_icon_cd_run_search),
                                         )
                                     }
                                 }
@@ -286,7 +288,7 @@ fun CustomIconsScreen(
                     }
                     CustomIconsTopBarMode.Normal -> {
                         AppCompactTopAppBar(
-                            title = "Custom Icons",
+                            title = stringResource(R.string.custom_icon_title),
                             onBack = onBack,
                             scrollBehavior = topBarScrollBehavior,
                             actions = {
@@ -297,7 +299,7 @@ fun CustomIconsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Search,
-                                            contentDescription = "Search brands",
+                                            contentDescription = stringResource(R.string.custom_icon_cd_search_brands),
                                         )
                                     }
                                 }
@@ -322,6 +324,8 @@ fun CustomIconsScreen(
                 val activeTab = CustomIconsTabDestination.entries.getOrElse(pagerState.currentPage) {
                     CustomIconsTabDestination.SearchByBrand
                 }
+                val searchBrandTabLabel = stringResource(R.string.custom_icon_tab_search_brand)
+                val importIconsTabLabel = stringResource(R.string.custom_icon_tab_import)
                 AppConnectedButtonGroup(
                     options = CustomIconsTabDestination.entries,
                     selectedOption = activeTab,
@@ -330,7 +334,12 @@ fun CustomIconsScreen(
                             pagerState.animateScrollToPage(destination.ordinal)
                         }
                     },
-                    label = { it.label },
+                    label = { destination ->
+                        when (destination) {
+                            CustomIconsTabDestination.SearchByBrand -> searchBrandTabLabel
+                            CustomIconsTabDestination.ImportIcons -> importIconsTabLabel
+                        }
+                    },
                     leadingIcon = { destination, _ ->
                         Icon(
                             imageVector = when (destination) {
@@ -426,10 +435,14 @@ fun CustomIconsScreen(
         val dismissDialog = { showDeleteDialog = false }
         AppAlertDialog(
             onDismissRequest = dismissDialog,
-            title = { Text("Delete Icons") },
+            title = { Text(stringResource(R.string.custom_icon_delete_title)) },
             text = {
                 Text(
-                    "Delete ${selectedIcons.size} selected icon${if (selectedIcons.size > 1) "s" else ""}? This cannot be undone.",
+                    if (selectedIcons.size == 1) {
+                        stringResource(R.string.custom_icon_delete_message_one, selectedIcons.size)
+                    } else {
+                        stringResource(R.string.custom_icon_delete_message_other, selectedIcons.size)
+                    },
                 )
             },
             confirmButton = {
@@ -442,7 +455,7 @@ fun CustomIconsScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.custom_icon_delete))
                 }
             },
             dismissButton = {
@@ -450,7 +463,7 @@ fun CustomIconsScreen(
                     onClick = dismissDialog,
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.custom_icon_cancel))
                 }
             },
         )
@@ -576,7 +589,7 @@ private fun BrandSearchTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Logos",
+                        text = stringResource(R.string.custom_icon_logos_header),
                         style = MaterialTheme.typography.titleMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -585,7 +598,7 @@ private fun BrandSearchTab(
                         shape = CircleShape,
                     ) {
                         Text(
-                            text = "$totalVariations available",
+                            text = stringResource(R.string.custom_icon_logos_available, totalVariations),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -643,7 +656,7 @@ private fun BrandSearchTab(
 
                                                 onPick(fileUri, brandColors)
                                             } else {
-                                                onErrorMessageChange("Failed to download logo. Please try another format.")
+                                                onErrorMessageChange(context.getString(R.string.custom_icon_error_download))
                                             }
                                         }
                                     }
@@ -662,7 +675,11 @@ private fun BrandSearchTab(
                         AppContainedLoadingIndicator()
                         Spacer(Modifier.height(spacing.md))
                         Text(
-                            text = if (searchQuery.isNotBlank()) "Searching \"$searchQuery\"..." else "Searching for brands...",
+                            text = if (searchQuery.isNotBlank()) {
+                                stringResource(R.string.custom_icon_searching_query, searchQuery)
+                            } else {
+                                stringResource(R.string.custom_icon_searching_brands)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -692,14 +709,14 @@ private fun BrandSearchTab(
                         }
                         Spacer(Modifier.height(spacing.md))
                         Text(
-                            text = "Find brand logos",
+                            text = stringResource(R.string.custom_icon_empty_brand_title),
                             style = MaterialTheme.typography.titleMediumEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(spacing.xs))
                         Text(
-                            text = "Search by brand name or website domain to fetch logos and matching brand colors.",
+                            text = stringResource(R.string.custom_icon_empty_brand_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -715,7 +732,7 @@ private fun BrandSearchTab(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(spacing.sm))
-                            Text("Search Brands")
+                            Text(stringResource(R.string.custom_icon_search_brands_button))
                         }
                     }
                 }
@@ -794,7 +811,7 @@ private fun LogoVariationCard(
             ) {
                 AsyncImage(
                     model = logoUrl,
-                    contentDescription = "$brandName logo",
+                    contentDescription = stringResource(R.string.custom_icon_cd_brand_logo, brandName),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -902,7 +919,7 @@ private fun CustomIconsTab(
                         AppContainedLoadingIndicator()
                         Spacer(Modifier.height(spacing.md))
                         Text(
-                            text = "Importing icon...",
+                            text = stringResource(R.string.custom_icon_importing),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -932,14 +949,14 @@ private fun CustomIconsTab(
                         }
                         Spacer(Modifier.height(spacing.md))
                         Text(
-                            text = "No saved icons yet",
+                            text = stringResource(R.string.custom_icon_empty_saved_title),
                             style = MaterialTheme.typography.titleMediumEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(spacing.xs))
                         Text(
-                            text = "Import an image from your device or save a logo from Search by Brand.",
+                            text = stringResource(R.string.custom_icon_empty_saved_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -955,7 +972,7 @@ private fun CustomIconsTab(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(spacing.sm))
-                            Text("Import from Device")
+                            Text(stringResource(R.string.custom_icon_import_button))
                         }
                     }
                 }
@@ -997,7 +1014,7 @@ private fun CustomIconsTab(
                                 horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                             ) {
                                 Text(
-                                    text = "Saved Icons",
+                                    text = stringResource(R.string.custom_icon_saved_header),
                                     style = MaterialTheme.typography.titleMediumEmphasized,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
@@ -1014,7 +1031,11 @@ private fun CustomIconsTab(
                                 }
                             }
                             Text(
-                                text = if (isSelectionMode) "Tap to toggle" else "Hold to select",
+                                text = if (isSelectionMode) {
+                                    stringResource(R.string.custom_icon_hint_tap_toggle)
+                                } else {
+                                    stringResource(R.string.custom_icon_hint_hold_select)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1084,12 +1105,12 @@ private fun ImportFromDeviceCard(
                     .padding(horizontal = spacing.md),
             ) {
                 Text(
-                    text = "Import from device",
+                    text = stringResource(R.string.custom_icon_import_card_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "PNG, JPG, WebP, or SVG",
+                    text = stringResource(R.string.custom_icon_import_card_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1111,7 +1132,7 @@ private fun ImportFromDeviceCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Browse",
+                        text = stringResource(R.string.custom_icon_browse),
                         style = MaterialTheme.typography.labelLargeEmphasized,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -1325,7 +1346,7 @@ private fun IconPreviewCard(
                 IconSurfaceTone.Default -> {
                     AsyncImage(
                         model = uri,
-                        contentDescription = "Imported Icon",
+                        contentDescription = stringResource(R.string.custom_icon_cd_imported_icon),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
@@ -1350,7 +1371,7 @@ private fun IconPreviewCard(
                     ) {
                         AsyncImage(
                             model = uri,
-                            contentDescription = "Imported Icon",
+                            contentDescription = stringResource(R.string.custom_icon_cd_imported_icon),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1388,7 +1409,7 @@ private fun IconPreviewCard(
                     if (isSelected) {
                         Icon(
                             imageVector = Icons.Filled.Check,
-                            contentDescription = "Selected",
+                            contentDescription = stringResource(R.string.custom_icon_cd_selected),
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(14.dp),
                         )

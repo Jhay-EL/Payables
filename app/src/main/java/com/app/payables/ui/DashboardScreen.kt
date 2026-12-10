@@ -63,8 +63,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.data.SpendingInsightsCalculator
@@ -73,6 +75,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.app.payables.util.CurrencyFormatter
+import com.app.payables.util.LocalizedLabelMapper
 import com.app.payables.util.SettingsManager
 import androidx.compose.ui.text.font.FontWeight
 import java.util.Locale
@@ -530,30 +533,30 @@ fun DashboardScreen(
                                 onClick = { isEditingCategories = false },
                                 shapes = ButtonDefaults.shapes(),
                             ) {
-                                Text("Done")
+                                Text(stringResource(R.string.dash_done))
                             }
                         } else if (!isDualPane) {
                             AppTopBarOverflowMenu(
                                 expanded = showMenu,
                                 onExpandedChange = { showMenu = it },
-                                contentDescription = "More",
+                                contentDescription = stringResource(R.string.dash_cd_more),
                             ) {
                                 AppOverflowMenuItem(
-                                    text = "Add",
+                                    text = stringResource(R.string.dash_menu_add),
                                     onClick = {
                                         showMenu = false
                                         showAddSheet = true
                                     },
                                 )
                                 AppOverflowMenuItem(
-                                    text = "Hide Panel",
+                                    text = stringResource(R.string.dash_menu_hide_panel),
                                     onClick = {
                                         showMenu = false
                                         showHideSheet = true
                                     },
                                 )
                                 AppOverflowMenuItem(
-                                    text = "Settings",
+                                    text = stringResource(R.string.dash_menu_settings),
                                     onClick = {
                                         showMenu = false
                                         onOpenSettings()
@@ -722,7 +725,7 @@ fun DashboardScreen(
                         },
                         onOpenCustomIcons = { showCustomIconsFullScreen = true },
                         initialCategory = editingCategory,
-                        titleText = "Edit Category",
+                        titleText = stringResource(R.string.dash_edit_category_title),
                     )
                 } else {
                     LaunchedEffect(mutableCategories.size, editingCategoryId) {
@@ -795,12 +798,12 @@ fun DashboardScreen(
                 }
 
                 val totalAmountLabel = when (selectedPayableFilter) {
-                    is PayableFilter.All -> "Monthly expenses"
-                    is PayableFilter.ThisMonth -> "Remaining this month"
-                    is PayableFilter.ThisWeek -> "Due this week"
-                    is PayableFilter.Paused -> "Total paused"
-                    is PayableFilter.Finished -> "Total finished"
-                    is PayableFilter.Category -> "Category Total"
+                    is PayableFilter.All -> stringResource(R.string.dash_total_monthly_expenses)
+                    is PayableFilter.ThisMonth -> stringResource(R.string.dash_total_remaining_this_month)
+                    is PayableFilter.ThisWeek -> stringResource(R.string.dash_total_due_this_week)
+                    is PayableFilter.Paused -> stringResource(R.string.dash_total_paused)
+                    is PayableFilter.Finished -> stringResource(R.string.dash_total_finished)
+                    is PayableFilter.Category -> stringResource(R.string.dash_total_category)
                 }
 
                 PayableScreen(
@@ -827,7 +830,7 @@ fun DashboardScreen(
                         null
                     },
                     payables = filteredPayables,
-                    screenTitle = selectedPayableFilter.displayTitle,
+                    screenTitle = selectedPayableFilter.localizedTitle(),
                     totalAmountLabel = totalAmountLabel,
                     mainCurrency = mainCurrency,
                     isPausedList = selectedPayableFilter is PayableFilter.Paused,
@@ -1088,7 +1091,7 @@ fun DashboardScreen(
                     lastBackPressTime = currentTime
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar(
-                            message = "Press back again to exit",
+                            message = context.getString(R.string.dash_press_back_to_exit),
                             duration = SnackbarDuration.Short,
                         )
                     }
@@ -1113,10 +1116,11 @@ fun DashboardScreen(
             categoryToDeleteId = null
         }
         
+        val localizedDeleteCategoryName = LocalizedLabelMapper.categoryLabel(deleteCategoryName)
         AppAlertDialog(
             onDismissRequest = { closeDialog() },
-            title = { Text("Delete Category") },
-            text = { Text("Delete \"$deleteCategoryName\"?") },
+            title = { Text(stringResource(R.string.dash_delete_category_title)) },
+            text = { Text(stringResource(R.string.dash_delete_category_message, localizedDeleteCategoryName)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -1134,7 +1138,7 @@ fun DashboardScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.dash_delete))
                 }
             },
             dismissButton = {
@@ -1142,7 +1146,7 @@ fun DashboardScreen(
                     onClick = { closeDialog() },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.dash_cancel))
                 }
             },
         )
@@ -1185,7 +1189,11 @@ private fun DashboardFluidTopBar(
                 label = "dashboardTopBarTitleMode",
             ) { editing ->
                 Text(
-                    text = if (editing) "Categories edit mode" else "Payables",
+                    text = if (editing) {
+                        stringResource(R.string.dash_categories_edit_mode)
+                    } else {
+                        stringResource(R.string.dash_title_payables)
+                    },
                     style = MaterialTheme.typography.titleLargeEmphasized,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1246,7 +1254,7 @@ fun OverviewSection(
             .padding(horizontal = spacing.md),
     ) {
         Text(
-            text = "Payables",
+            text = stringResource(R.string.dash_title_payables),
             style = titleTextStyle,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
@@ -1259,12 +1267,12 @@ fun OverviewSection(
         )
 
         // Section Header
-        AppSectionHeader(text = "Overview")
+        AppSectionHeader(text = stringResource(R.string.dash_section_overview))
 
         // Overview Cards
         OverviewCard(
-            title = "All",
-            subtitle = "View all payables",
+            title = stringResource(R.string.dash_overview_all),
+            subtitle = stringResource(R.string.dash_overview_all_subtitle),
             count = (overviewCounts["All"] ?: 0).toString(),
             icon = Icons.Filled.Dashboard,
             isFirst = true,
@@ -1275,8 +1283,8 @@ fun OverviewSection(
         )
 
         OverviewCard(
-            title = "This Week",
-            subtitle = "Due this week",
+            title = stringResource(R.string.dash_overview_this_week),
+            subtitle = stringResource(R.string.dash_overview_this_week_subtitle),
             count = (overviewCounts["This Week"] ?: 0).toString(),
             icon = Icons.Filled.DateRange,
             isFirst = false,
@@ -1287,8 +1295,8 @@ fun OverviewSection(
         )
 
         OverviewCard(
-            title = "This Month",
-            subtitle = "Due this month",
+            title = stringResource(R.string.dash_overview_this_month),
+            subtitle = stringResource(R.string.dash_overview_this_month_subtitle),
             count = (overviewCounts["This Month"] ?: 0).toString(),
             icon = Icons.Filled.CalendarToday,
             isFirst = false,
@@ -1335,7 +1343,7 @@ fun OverviewCard(
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = "$title overview",
+                    contentDescription = stringResource(R.string.dash_cd_overview, title),
                     modifier = Modifier.size(iconSizes.sm),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
@@ -1395,21 +1403,21 @@ private fun AddNewSheetContent(
     ) {
         // Header
         Text(
-            text = "Add New",
+            text = stringResource(R.string.dash_add_new_title),
             style = MaterialTheme.typography.headlineSmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "What would you like to add?",
+            text = stringResource(R.string.dash_add_new_subtitle),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(spacing.section))
 
         AddOptionCard(
-            title = "Payable",
-            subtitle = "Add a new subscription or bill",
+            title = stringResource(R.string.dash_add_payable_title),
+            subtitle = stringResource(R.string.dash_add_payable_subtitle),
             icon = Icons.Filled.Edit,
             badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
             badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1418,8 +1426,8 @@ private fun AddNewSheetContent(
             isLast = false,
         )
         AddOptionCard(
-            title = "Category",
-            subtitle = "Create a new category for payables",
+            title = stringResource(R.string.dash_add_category_title),
+            subtitle = stringResource(R.string.dash_add_category_subtitle),
             icon = Icons.Filled.Category,
             badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
             badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1450,7 +1458,7 @@ private fun AddOptionCard(
             AppIconBadge(backgroundColor = badgeContainerColor) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = "Add $title",
+                    contentDescription = stringResource(R.string.dash_cd_add_item, title),
                     modifier = Modifier.size(iconSizes.sm),
                     tint = badgeContentColor,
                 )
@@ -1539,45 +1547,45 @@ private fun HidePanelSheetContent(
             .padding(bottom = spacing.lg),
     ) {
         Text(
-            text = "Hide Panel",
+            text = stringResource(R.string.dash_hide_panel_title),
             style = MaterialTheme.typography.headlineSmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Select which sections to hide",
+            text = stringResource(R.string.dash_hide_panel_subtitle),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(spacing.section))
 
         HideOptionCard(
-            title = "Hide Upcoming Payments",
-            subtitle = "Hide the Upcoming Payments section",
+            title = stringResource(R.string.dash_hide_upcoming_title),
+            subtitle = stringResource(R.string.dash_hide_upcoming_subtitle),
             isChecked = hideUpcomingPayments,
             onCheckedChange = onToggleUpcomingPayments,
             isFirst = true,
             isLast = false,
         )
         HideOptionCard(
-            title = "Hide Categories",
-            subtitle = "Hide the Categories section",
+            title = stringResource(R.string.dash_hide_categories_title),
+            subtitle = stringResource(R.string.dash_hide_categories_subtitle),
             isChecked = hideCategories,
             onCheckedChange = onToggleCategories,
             isFirst = false,
             isLast = false,
         )
         HideOptionCard(
-            title = "Hide Paused/Finished",
-            subtitle = "Hide the Paused/Finished section",
+            title = stringResource(R.string.dash_hide_paused_finished_title),
+            subtitle = stringResource(R.string.dash_hide_paused_finished_subtitle),
             isChecked = hidePausedFinished,
             onCheckedChange = onTogglePausedFinished,
             isFirst = false,
             isLast = false,
         )
         HideOptionCard(
-            title = "Hide Insights",
-            subtitle = "Hide the Spending Insights section",
+            title = stringResource(R.string.dash_hide_insights_title),
+            subtitle = stringResource(R.string.dash_hide_insights_subtitle),
             isChecked = hideInsights,
             onCheckedChange = onToggleInsights,
             isFirst = false,
@@ -1615,7 +1623,7 @@ fun LazyListScope.categoriesSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Categories",
+                text = stringResource(R.string.dash_section_categories),
                 style = LocalDashboardTheme.current.sectionHeaderTextStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 8.dp),
@@ -1639,12 +1647,16 @@ fun LazyListScope.categoriesSection(
 
         val isFirstCategory = index == 0
         val isLastCategory = index == categories.lastIndex
+        val moveUpLabel = stringResource(R.string.dash_a11y_move_up)
+        val moveDownLabel = stringResource(R.string.dash_a11y_move_down)
         val accessibilityActions = remember(
             isEditing,
             category.id,
             isFirstCategory,
             isLastCategory,
             onMoveAccessibility,
+            moveUpLabel,
+            moveDownLabel,
         ) {
             if (!isEditing || (onMoveAccessibility == null)) {
                 emptyList()
@@ -1652,7 +1664,7 @@ fun LazyListScope.categoriesSection(
                 buildList {
                     if (!isFirstCategory) {
                         add(
-                            CustomAccessibilityAction(label = "Move up") {
+                            CustomAccessibilityAction(label = moveUpLabel) {
                                 val currentIdx = categories.indexOfFirst { (_, _, _, _, id) -> id == category.id }
                                 if (currentIdx > 0) {
                                     onMoveAccessibility(currentIdx, currentIdx - 1)
@@ -1665,7 +1677,7 @@ fun LazyListScope.categoriesSection(
                     }
                     if (!isLastCategory) {
                         add(
-                            CustomAccessibilityAction(label = "Move down") {
+                            CustomAccessibilityAction(label = moveDownLabel) {
                                 val currentIdx = categories.indexOfFirst { (_, _, _, _, id) -> id == category.id }
                                 if (currentIdx in (0 until categories.lastIndex)) {
                                     onMoveAccessibility(currentIdx, currentIdx + 1)
@@ -1811,13 +1823,14 @@ fun CategoryCard(
                 .padding(spacing.card),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val displayCategoryName = LocalizedLabelMapper.categoryLabel(category.name)
             // Category icon (always show, regardless of edit mode)
             AppIconBadge(
                 backgroundColor = category.color.copy(alpha = 0.18f),
             ) {
                 Icon(
                     imageVector = category.icon,
-                    contentDescription = "${category.name} category",
+                    contentDescription = stringResource(R.string.dash_cd_category, displayCategoryName),
                     modifier = Modifier.size(iconSizes.sm),
                     tint = category.color,
                 )
@@ -1825,7 +1838,7 @@ fun CategoryCard(
 
             // Category Name
             AppHoldMarqueeText(
-                text = category.name,
+                text = displayCategoryName,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
@@ -1873,7 +1886,7 @@ fun CategoryCard(
                             ) {
                                 Icon(
                                     Icons.Filled.Edit,
-                                    contentDescription = "Edit ${category.name}",
+                                    contentDescription = stringResource(R.string.dash_cd_edit_category, displayCategoryName),
                                     modifier = Modifier.size(iconSizes.sm),
                                 )
                             }
@@ -1884,7 +1897,7 @@ fun CategoryCard(
                             ) {
                                 Icon(
                                     Icons.Filled.Delete,
-                                    contentDescription = "Delete ${category.name}",
+                                    contentDescription = stringResource(R.string.dash_cd_delete_category, displayCategoryName),
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(iconSizes.sm),
                                 )
@@ -1927,12 +1940,12 @@ fun PausedFinishedSection(
             .padding(top = spacing.section, start = spacing.md, end = spacing.md),
     ) {
         // Section Header
-        AppSectionHeader(text = "Paused/Finished")
+        AppSectionHeader(text = stringResource(R.string.dash_section_paused_finished))
 
         // Paused Card
         StatusCard(
-            title = "Paused",
-            subtitle = "Temporarily paused payables",
+            title = stringResource(R.string.dash_status_paused),
+            subtitle = stringResource(R.string.dash_status_paused_subtitle),
             count = pausedPayables.size.toString(),
             icon = Icons.Filled.Pause,
             color = MaterialTheme.colorScheme.tertiary,
@@ -1945,8 +1958,8 @@ fun PausedFinishedSection(
 
         // Finished Card
         StatusCard(
-            title = "Finished",
-            subtitle = "Completed payables",
+            title = stringResource(R.string.dash_status_finished),
+            subtitle = stringResource(R.string.dash_status_finished_subtitle),
             count = finishedPayables.size.toString(),
             icon = Icons.Filled.CheckCircle,
             color = MaterialTheme.colorScheme.secondary,
@@ -1993,7 +2006,7 @@ fun StatusCard(
             AppIconBadge(backgroundColor = color.copy(alpha = 0.18f)) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = "$title status",
+                    contentDescription = stringResource(R.string.dash_cd_status, title),
                     modifier = Modifier.size(iconSizes.sm),
                     tint = color,
                 )
@@ -2060,6 +2073,16 @@ private sealed class PayableFilter(val displayTitle: String) {
     object Paused : PayableFilter("Paused")
     object Finished : PayableFilter("Finished")
     data class Category(val categoryName: String) : PayableFilter(categoryName)
+
+    @Composable
+    fun localizedTitle(): String = when (this) {
+        All -> stringResource(R.string.dash_overview_all)
+        ThisWeek -> stringResource(R.string.dash_overview_this_week)
+        ThisMonth -> stringResource(R.string.dash_overview_this_month)
+        Paused -> stringResource(R.string.dash_status_paused)
+        Finished -> stringResource(R.string.dash_status_finished)
+        is Category -> LocalizedLabelMapper.categoryLabel(categoryName)
+    }
 }
 
 private fun payableEffectiveAmount(
@@ -2142,12 +2165,12 @@ private fun DashboardScreenContent() {
                     AppTopBarOverflowMenu(
                         expanded = showMenu,
                         onExpandedChange = { showMenu = it },
-                        contentDescription = "More",
+                        contentDescription = stringResource(R.string.dash_cd_more),
                     ) {
-                        AppOverflowMenuItem(text = "Add", onClick = { showMenu = false })
-                        AppOverflowMenuItem(text = "Edit", onClick = { showMenu = false })
-                        AppOverflowMenuItem(text = "Hide Panel", onClick = { showMenu = false })
-                        AppOverflowMenuItem(text = "Settings", onClick = { showMenu = false })
+                        AppOverflowMenuItem(text = stringResource(R.string.dash_menu_add), onClick = { showMenu = false })
+                        AppOverflowMenuItem(text = stringResource(R.string.dash_menu_edit), onClick = { showMenu = false })
+                        AppOverflowMenuItem(text = stringResource(R.string.dash_menu_hide_panel), onClick = { showMenu = false })
+                        AppOverflowMenuItem(text = stringResource(R.string.dash_menu_settings), onClick = { showMenu = false })
                     }
                 },
             )
@@ -2214,7 +2237,7 @@ fun InsightsPreviewCard(
                 end = spacing.md,
             ),
     ) {
-        AppSectionHeader(text = "Insights")
+        AppSectionHeader(text = stringResource(R.string.dash_section_insights))
 
         AppGroupedCard(
             onClick = onClick,
@@ -2250,7 +2273,7 @@ fun InsightsPreviewCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Spending Insights",
+                            text = stringResource(R.string.dash_insights_title),
                             style = MaterialTheme.typography.titleMediumEmphasized,
                         )
                         val subtitle = if ((monthlyTotal != null) && (activeCount > 0)) {
@@ -2261,16 +2284,16 @@ fun InsightsPreviewCard(
                             )
                             val topLabel = when (topCategoryName) {
                                 null -> null
-                                "Not set" -> "Uncategorized"
-                                else -> topCategoryName
+                                "Not set" -> LocalizedLabelMapper.categoryLabel("Uncategorized")
+                                else -> LocalizedLabelMapper.categoryLabel(topCategoryName)
                             }
                             if (topLabel != null) {
-                                "$formattedMonthly/mo · Top: $topLabel"
+                                stringResource(R.string.dash_insights_subtitle_top, formattedMonthly, topLabel)
                             } else {
-                                "$formattedMonthly/mo · $activeCount active"
+                                stringResource(R.string.dash_insights_subtitle_active, formattedMonthly, activeCount)
                             }
                         } else {
-                            "Tap to view a breakdown of your spending"
+                            stringResource(R.string.dash_insights_subtitle_empty)
                         }
                         AppHoldMarqueeText(
                             text = subtitle,
@@ -2282,7 +2305,7 @@ fun InsightsPreviewCard(
                 Spacer(modifier = Modifier.width(spacing.sm))
                 Icon(
                     Icons.Default.ChevronRight,
-                    contentDescription = "View Insights",
+                    contentDescription = stringResource(R.string.dash_cd_view_insights),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -2322,14 +2345,14 @@ fun InsightsPreviewCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "AI Savings Advisor",
+                            text = stringResource(R.string.dash_ai_advisor_title),
                             style = MaterialTheme.typography.titleMediumEmphasized,
                         )
                         AppHoldMarqueeText(
                             text = if (activeCount > 0) {
-                                "Spot overlaps, saving tips & cancellation simulator"
+                                stringResource(R.string.dash_ai_advisor_subtitle)
                             } else {
-                                "Add subscriptions to unlock AI savings insights"
+                                stringResource(R.string.dash_ai_advisor_subtitle_empty)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2339,7 +2362,7 @@ fun InsightsPreviewCard(
                 Spacer(modifier = Modifier.width(spacing.sm))
                 Icon(
                     Icons.Default.ChevronRight,
-                    contentDescription = "Open AI Savings Advisor",
+                    contentDescription = stringResource(R.string.dash_cd_open_ai_advisor),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -2371,7 +2394,7 @@ fun UpcomingPaymentsCarousel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Upcoming Payments",
+                text = stringResource(R.string.dash_upcoming_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -2380,7 +2403,7 @@ fun UpcomingPaymentsCarousel(
             // Show item count
             if (upcomingPayments.isNotEmpty()) {
                 Text(
-                    text = "${upcomingPayments.size} upcoming",
+                    text = stringResource(R.string.dash_upcoming_count, upcomingPayments.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2424,7 +2447,7 @@ fun UpcomingPaymentsCarousel(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "No upcoming payments",
+                        text = stringResource(R.string.dash_upcoming_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2626,7 +2649,7 @@ private fun UpcomingPaymentCard(
                     shape = RoundedCornerShape(radii.chip),
                 ) {
                     Text(
-                        text = payable.billingCycle,
+                        text = LocalizedLabelMapper.billingCycleLabel(payable.billingCycle),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

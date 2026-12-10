@@ -20,10 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
+import com.app.payables.R
 import com.app.payables.theme.*
 import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
@@ -35,7 +37,7 @@ fun AddCategoryScreen(
     onSave: (CategoryData) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onOpenCustomIcons: () -> Unit = {},
     initialCategory: CategoryData? = null,
-    titleText: String = if (initialCategory == null) "Add Category" else "Edit Category",
+    titleText: String = stringResource(if (initialCategory == null) R.string.add_cat_title_add else R.string.add_cat_title_edit),
 ) {
     val (spacing, radii, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
@@ -60,8 +62,8 @@ fun AddCategoryScreen(
         existing.id != initialCategory?.id && existing.name.trim().equals(trimmedName, ignoreCase = true)
     }
     val nameError: String? = when {
-        isReservedName -> "\"Not set\" is a reserved name"
-        isDuplicateName -> "A category with this name already exists"
+        isReservedName -> stringResource(R.string.add_cat_error_reserved_name)
+        isDuplicateName -> stringResource(R.string.add_cat_error_duplicate_name)
         else -> null
     }
     val canSave = trimmedName.isNotEmpty() && nameError == null
@@ -142,7 +144,7 @@ fun AddCategoryScreen(
                                 enabled = canSave,
                                 onClick = { performSave() },
                                 shapes = ButtonDefaults.shapes(),
-                            ) { Text("Save") }
+                            ) { Text(stringResource(R.string.add_cat_save)) }
                         },
                     )
                 },
@@ -169,7 +171,7 @@ fun AddCategoryScreen(
                     )
 
                     // Category Preview
-                    Text("Preview", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.add_cat_preview), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(8.dp))
                     CategoryPreviewCard(
                         name = name.text,
@@ -180,7 +182,7 @@ fun AddCategoryScreen(
                     Spacer(Modifier.height(32.dp))
 
                     // Name input
-                    Text("Category name", style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.add_cat_label_name), style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = name,
@@ -190,13 +192,13 @@ fun AddCategoryScreen(
                         isError = nameError != null,
                         supportingText = nameError?.let { msg -> { Text(msg) } },
                         shape = MaterialTheme.shapes.large,
-                        placeholder = { Text("e.g. Entertainment") },
+                        placeholder = { Text(stringResource(R.string.add_cat_placeholder_name)) },
                     )
 
                     Spacer(Modifier.height(spacing.section))
 
                     // Icon selection
-                    Text("Icon", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.add_cat_label_icon), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(8.dp))
                     ChangeIconCard(
                         onClick = { showDefaultIcons = true },
@@ -209,10 +211,10 @@ fun AddCategoryScreen(
                     Spacer(Modifier.height(spacing.section))
 
                     // Icon color (stacked card styled similar to WidgetScreen's Background color)
-                    Text("Choose icon color", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.add_cat_label_icon_color), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(8.dp))
                     OptionCard(
-                        title = "Default color",
+                        title = stringResource(R.string.add_cat_default_color),
                         isFirst = true,
                         isLast = false,
                     ) {
@@ -242,13 +244,13 @@ fun AddCategoryScreen(
                                 },
                                 shapes = IconButtonDefaults.shapes(),
                             ) {
-                                Icon(Icons.Filled.Casino, contentDescription = "Shuffle colors")
+                                Icon(Icons.Filled.Casino, contentDescription = stringResource(R.string.add_cat_cd_shuffle_colors))
                             }
                         }
                     }
 
                     OptionCard(
-                        title = "Custom icon color",
+                        title = stringResource(R.string.add_cat_custom_icon_color),
                         isFirst = false,
                         isLast = true,
                     ) {
@@ -260,7 +262,7 @@ fun AddCategoryScreen(
                             AppButton(
                                 onClick = { showCustomColor = true },
                                 shapes = ButtonDefaults.shapes(),
-                            ) { Text("Choose color") }
+                            ) { Text(stringResource(R.string.add_cat_choose_color)) }
                         }
                     }
 
@@ -285,13 +287,13 @@ fun AddCategoryScreen(
                             .padding(bottom = spacing.lg),
                     ) {
                         Text(
-                            text = "Default icons",
+                            text = stringResource(R.string.add_cat_default_icons_title),
                             style = MaterialTheme.typography.headlineSmallEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Choose a category icon",
+                            text = stringResource(R.string.add_cat_default_icons_subtitle),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -374,8 +376,8 @@ fun AddCategoryScreen(
     if (showSaveWarning) {
         AppAlertDialog(
             onDismissRequest = { showSaveWarning = false },
-            title = { Text("Unsaved changes") },
-            text = { Text("Do you want to save these changes?") },
+            title = { Text(stringResource(R.string.add_cat_unsaved_title)) },
+            text = { Text(stringResource(R.string.add_cat_unsaved_message)) },
             confirmButton = {
                 AppTextButton(
                     enabled = canSave,
@@ -385,7 +387,7 @@ fun AddCategoryScreen(
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.add_cat_save))
                 }
             },
             dismissButton = {
@@ -398,7 +400,7 @@ fun AddCategoryScreen(
                     tintColor = MaterialTheme.colorScheme.errorContainer,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Discard")
+                    Text(stringResource(R.string.add_cat_discard))
                 }
             },
         )
@@ -428,12 +430,12 @@ private fun ChangeIconCard(
                     .padding(start = 16.dp),
             ) {
                 Text(
-                    text = "Change icon",
+                    text = stringResource(R.string.add_cat_change_icon_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Pick from built-in icons",
+                    text = stringResource(R.string.add_cat_change_icon_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -499,7 +501,7 @@ private fun CategoryPreviewCard(
 
             // Category Name
             Text(
-                text = name.ifBlank { "Category Name" },
+                text = name.ifBlank { stringResource(R.string.add_cat_preview_name_placeholder) },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
