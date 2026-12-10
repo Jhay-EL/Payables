@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
@@ -32,9 +33,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.app.payables.PayablesApplication
 import com.app.payables.R
 import com.app.payables.theme.*
+import com.app.payables.util.SettingsManager
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
     onBack: () -> Unit = {},
@@ -43,6 +47,10 @@ fun AboutScreen(
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val app = context.applicationContext as? PayablesApplication
+    val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
+    val isOnDeviceMode = remember { settingsManager.isOnDeviceAiEnabled() }
+    val activeEngineLabel = remember { settingsManager.getActiveAiEngineDisplayName() }
     val versionName = remember {
         try {
             @Suppress("DEPRECATION")
@@ -54,9 +62,22 @@ fun AboutScreen(
     }
 
     var showPrivacyDialog by remember { mutableStateOf(value = false) }
+    var showAiDisclosureSheet by remember { mutableStateOf(value = false) }
 
     if (showPrivacyDialog) {
         PrivacyPolicyDialog { showPrivacyDialog = false }
+    }
+
+    if (showAiDisclosureSheet) {
+        AppModalBottomSheet(
+            onDismissRequest = { showAiDisclosureSheet = false },
+        ) {
+            AiPrivacyDisclosureSheetContent(
+                isOnDeviceMode = isOnDeviceMode,
+                activeEngineLabel = activeEngineLabel,
+                onDismiss = { showAiDisclosureSheet = false },
+            )
+        }
     }
 
     val scrollState = rememberScrollState()
@@ -162,6 +183,14 @@ fun AboutScreen(
                     isLast = false,
                 )
                 FeatureCard(
+                    icon = Icons.AutoMirrored.Filled.TrendingUp,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    title = stringResource(R.string.about_feature_price_tracker_title),
+                    description = stringResource(R.string.about_feature_price_tracker_desc),
+                    isFirst = false,
+                    isLast = false,
+                )
+                FeatureCard(
                     icon = Icons.Filled.Palette,
                     iconTint = MaterialTheme.colorScheme.tertiary,
                     title = stringResource(R.string.about_feature_widgets_title),
@@ -212,28 +241,56 @@ fun AboutScreen(
                     isFirst = false,
                     isLast = true,
                     content = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
                             Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(stringResource(R.string.about_privacy_policy_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.about_privacy_merged_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                                 Spacer(Modifier.height(4.dp))
-                                Text(stringResource(R.string.about_privacy_policy_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text(
+                                    text = stringResource(
+                                        if (isOnDeviceMode) {
+                                            R.string.about_privacy_merged_goal_on_device
+                                        } else {
+                                            R.string.about_privacy_merged_goal_cloud
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Text(
                                         text = stringResource(R.string.about_view_summary),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.clickable { showPrivacyDialog = true }
+                                        modifier = Modifier.clickable { showPrivacyDialog = true },
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.about_ai_disclosure),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable { showAiDisclosureSheet = true },
                                     )
                                     Text(
                                         text = stringResource(R.string.about_full_policy),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.clickable { 
+                                        modifier = Modifier.clickable {
                                             uriHandler.openUri("https://github.com/Jhay-EL/Payables/blob/main/PRIVACY_POLICY.md")
-                                        }
+                                        },
                                     )
                                 }
                             }
