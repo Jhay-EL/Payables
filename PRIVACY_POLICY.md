@@ -1,100 +1,134 @@
 # Privacy Policy
 
 **Effective Date:** December 9, 2026  
-**Last Updated:** December 9, 2026
+**Last Updated:** December 10, 2026
 
 ## Introduction
 
-Payables ("we", "our", or "the app") is a privacy-first subscription and bill tracking application developed by **Jhay EL**. We are committed to protecting your privacy and being completely transparent about how your data is handled.
+Payables ("we", "our", or "the app") is a privacy-first subscription and bill tracking application developed by **Jhay EL**. We are committed to protecting your privacy and being completely transparent about how every feature works and how your data is processed.
 
-**In short: Payables does not collect your personal data, has no developer-operated backend servers, and never sends your data to us. Everything stays on your device, and all connected or AI features are strictly opt-in and self-hosted / user-owned (Bring Your Own Key & accounts).**
+**In short: Payables has no developer-operated backend servers, collects no analytics or telemetry, and never sends your personal or financial data to us. Everything stays on your device, and all connected or AI features are strictly opt-in and operate directly from your device using your own accounts, keys, or on-device models.**
 
 ---
 
-## 1. Data Collection & Local Storage
+## 1. Local Storage, Encryption & Core Architecture
 
 ### What Is Stored Locally
-- **Payment & subscription details** you enter (titles, amounts, due dates, billing cycles, price history, categories, payment methods, notes)
-- **App preferences** (theme, color palette, currency, notification styles, widget configuration)
-- **Custom icons, categories, and payment methods** you create
-- **Optional user-supplied credentials & keys** (such as your own Gemini API key, Brandfetch/FreeCurrencyAPI keys, or IMAP/OAuth email scanner tokens)
+- **Payables & Price History:** Titles, descriptions, amounts, currencies, billing dates, billing cycles, end dates, paid-through dates, pause/finish timestamps, notes, websites, and historical `PriceHistoryEntry` records.
+- **Categories & Payment Methods:** Default and custom categories, custom icons, brand colors, and custom payment methods (display name and last four digits only).
+- **Cached Exchange Rates & Alerts:** Cached currency conversion rates, cached AI Advisor reports, pending AI-agent drafts awaiting your review, and Price Increase Tracker alerts.
+- **App Preferences & Credentials:** Theme, palette, frosted glass, currency, language, widget settings, notification schedules, and optional user-supplied credentials/API keys (Gemini API key, Brandfetch key, FreeCurrencyAPI key, Gmail/Outlook OAuth tokens, or IMAP credentials).
 
-### Where It Is Stored
-- **100% locally on your device** in a private, app-sandboxed SQLite database (via Room)
-- Sensitive preferences, API keys, and email credentials are protected using **AES-256-GCM encryption** via Android's `EncryptedSharedPreferences`
-- The developer has **zero access** to your database, preferences, keys, or backups
+### Where & How It Is Stored
+- **Sandboxed SQLite Database (Room):** All payables, categories, payment methods, and exchange rates are stored locally in the app's private internal database (`payables_database`).
+- **AES-256-GCM Encryption:** Sensitive settings, API keys, email credentials, cached AI reports, and price-hike alerts are encrypted locally via Android's `EncryptedSharedPreferences` backed by the Android Keystore (`AES256_SIV` keys, `AES256_GCM` values).
+- **OS Auto-Backup Disabled:** `android:allowBackup="false"` is configured in `AndroidManifest.xml` so Android does not silently upload your app database to unencrypted cloud backups.
 
 ### What We Never Collect
-- ❌ Personal identification information
-- ❌ Financial data on any developer server
-- ❌ Location data or contacts
-- ❌ Usage analytics, crash telemetry, or behavior tracking
+- ❌ Personal identification information on any developer server
+- ❌ Financial, billing, or subscription records
+- ❌ Location data, contacts, call logs, or SMS
+- ❌ Usage analytics, crash reporting SDKs, or behavioral telemetry
 - ❌ Advertising identifiers or third-party ad SDKs
 
 ---
 
-## 2. Self-Hosted & Bring-Your-Own-Key (BYOK) Features
+## 2. How Core Logic & Analytics Work On-Device
 
-Payables operates without any central server owned by the developer. To activate optional connected or AI features, you connect directly from your device using your **own accounts, credentials, or API keys**:
+All financial calculations in Payables run **100% locally in pure Kotlin** (`SpendingInsightsCalculator` and `Payable`) — no AI model or external server is used for math:
 
-| Feature | How It Works | Data Flow |
-|:--------|:-------------|:----------|
-| **On-Device AI (Gemini Nano)** | Runs locally via Android AICore on supported devices | **100% on-device** — no prompts or data leave your phone |
-| **Cloud AI (BYOK Gemini API)** | Opt-in using your own Google AI Studio API key | Sent **directly from your device to Google's Gemini API** (privacy-safe subscription summaries or pre-filtered billing email snippets only; never sent to Payables) |
-| **AI Email Scanner (Gmail / Outlook / IMAP)** | Opt-in, user-initiated scan using your own email account or self-hosted IMAP server | Connects **directly from your device to your email provider**; messages are pre-filtered locally on-device and never stored on external servers |
-| **AI Weekly & Monthly Summaries** | Opt-in notifications generated by your chosen AI engine | Uses On-Device Gemini Nano or your own Cloud Gemini API key directly |
-| **BrandFetch API (Logos)** | Fetch brand logos (supports your own key in Settings → App API) | Brand domain/name queries only (e.g., `"netflix.com"`) |
-| **FreeCurrencyAPI (Exchange Rates)** | Fetch currency conversion rates (supports your own key in Settings → App API) | Currency codes only (e.g., `"USD"`, `"EUR"`) |
-| **Google Drive Backup** | Optional cloud backup to your own Google Drive | Stored in your **personal Google Drive** app-specific folder |
-
-**No personal data is ever transmitted to the developer or any intermediary Payables server.**
+- **Cycle Normalization & Forecasting:** Active recurring payables are normalized to daily, weekly, monthly, and yearly run-rates using exact cycle math and scheduled forward over 3-month, 6-month, 1-year, and 12-month cash-flow timelines.
+- **Historical & Year-to-Date (YTD) Comparisons:** Paid occurrences are reconstructed locally from start dates, billing cycles, paid-through markers, pause/finish timestamps, and `PriceHistoryEntry` effective dates to compare this year's YTD spend against the same period last year and against your original price baseline.
+- **What-If Cancellation Simulator:** Toggling subscriptions calculates monthly/yearly savings and percentage reduction deterministically in real time on-device.
+- **Multi-Currency Conversion:** Foreign-currency items are converted locally using cached exchange rates (supporting direct and cross-rate calculation) stored in the local Room database.
+- **Offline Due-Date & Widget Updates:** Daily status checks (`PayableStatusWorker`), home-screen widget updates (`WidgetRefreshWorker`), and exact due-date/advance reminders (`AlarmScheduler` + `NotificationBroadcastReceiver`) execute locally without network access.
 
 ---
 
-## 3. On-Device AI Agents & External App API
+## 3. How AI Is Processed on the Device & Per Feature
 
-Payables includes optional local integration for on-device AI agents (Android `AppFunctions`) and 3rd-party apps (Android `ContentProvider`):
-- **Disabled by default (`OFF`)** in **Settings → AI Agents & External API**
-- Operates strictly **locally on your device** via Android IPC — no network transmission
-- Protected by a custom Android runtime permission (`com.app.payables.permission.READ_PAYABLES`) and granular user toggles for sharing item details and allowing write actions
+Payables supports two inference modes configured in **Settings → AI Engine**, plus a zero-AI local fallback for price-hike news:
+
+### Inference Modes
+1. **On-Device Gemini Nano (Android AICore / ML Kit GenAI)**
+   - Runs **100% locally** on your phone's NPU/GPU via Android AICore (`com.google.mlkit:genai-prompt`).
+   - Requires **no API key**, works **offline**, and **never transmits prompts, emails, or subscription data off your device**.
+2. **Cloud Gemini (Bring Your Own Key — BYOK)**
+   - Opt-in using your own Google AI Studio API key stored locally with AES-256 encryption.
+   - HTTPS requests go **directly from your device** to Google's Gemini REST API (`generativelanguage.googleapis.com`) using your own key — Payables operates **no proxy or intermediary server**.
+
+### Feature-by-Feature Data Processing & Minimization
+
+#### A. AI Subscription Advisor & Q&A (`AiSubscriptionAdvisorService`)
+- **Local Math First:** Totals, category breakdowns, and recent price changes are computed locally before any prompt is built.
+- **Privacy-Safe Snapshot:** Only a compact summary is passed to the AI engine: subscription titles, plan labels, billing cycles, normalized amounts in your main currency, category names, and recent price changes (capped at 40 items).
+- **Excluded Fields:** Personal notes, website URLs, payment method card details, and sensitive identifiers are **never included** in advisor prompts.
+- **Local Caching:** Generated advisor reports are cached locally in encrypted storage alongside a fingerprint hash so the AI engine isn't called redundantly when your subscriptions haven't changed.
+
+#### B. AI Email Scanner (`EmailPreFilter` + Gmail / Outlook / IMAP)
+- **Direct Device-to-Inbox Connection:** User-initiated scans connect straight from your device to Gmail (OAuth), Outlook (OAuth 2.0 PKCE), or your own IMAP server (`jakarta.mail`). Payables never sees your email password, tokens, or inbox contents.
+- **Local Pre-Filtering (`EmailPreFilter`):** Before AI touches anything, emails are filtered locally on-device:
+  - HTML scripts, styles, tracking URLs, and tags are stripped.
+  - Non-billing noise (verification codes, OTPs, password resets, login alerts, shipping/delivery notices) is discarded.
+  - Only messages matching billing keywords or monetary amounts within your chosen scan window (3, 6, or 12 months) proceed.
+- **Local PII Redaction & Truncation:** Full card numbers (preserving only the last 4 digits), IBANs, and OTP/verification codes are redacted locally, and email snippets are capped (up to 900 characters on Gemini Nano or 1,500 characters on Cloud Gemini).
+- **Local Deduplication:** Detected subscriptions are matched locally (`SubscriptionDeduplicator`) against existing payables and presented on a review screen before saving anything to your database.
+
+#### C. Subscription Price Increase Tracker (`PriceIncreaseNewsClient` & `PriceIncreaseTrackerService`)
+- **Service-Name-Only Queries:** Queries public **Google News RSS** feeds (`news.google.com/rss/search`) using only normalized subscription service names (e.g., `"Netflix"`). Generic personal bills (such as rent, mortgage, utilities, taxes, groceries, loans, insurance, or gym) are automatically skipped, and scans are capped at 20 unique active recurring services.
+- **No Personal Data in Search Queries:** Amounts, currencies, notes, billing dates, and user identities are **never** sent in RSS search queries.
+- **Local Headline Pre-Filtering:** Fetched RSS items are filtered locally to the last 60 days and checked for the service name plus price-hike keywords before AI runs.
+- **AI Verification or Local Heuristic Fallback:** Only when matching headlines exist does the app invoke your active AI engine (On-Device Gemini Nano or Cloud Gemini) to verify whether a price hike occurred and summarize it. If no AI engine is configured, Payables uses a deterministic on-device regex/heuristic analyzer with **zero AI calls**.
+- **Battery-Safe Background Scans:** Periodic background scanning (`PriceIncreaseScanWorker`) is **off by default**. When opted into under **Settings → Notifications**, it runs at most once every 24 hours via `WorkManager` **only on unmetered Wi-Fi** and **only when battery is not low**, notifying you only when brand-new alerts are discovered.
+
+#### D. AI Weekly & Monthly Summary Notifications (`AiSummaryNotificationWorker`)
+- **Opt-In Only:** Computes paid counts, remaining counts, and upcoming totals locally in Kotlin, then asks your active AI engine (or a local fallback template) to format a brief notification on Sundays (weekly) or the last day of the month (monthly).
 
 ---
 
-## 4. Google Drive Backup & Local Exports
+## 4. Other Connected Features (Opt-In / Minimal Queries)
 
-- **Google Drive Backup (Optional)**: Backups are written directly to your personal Google Drive app-specific folder. Only you and the app on your device can access them, and you can delete them at any time.
-- **Local Exports**: You can export your data directly to your device's Downloads folder in **JSON**, formatted **Excel (`.xlsx`)**, or **PDF** format without any internet connection.
+| Feature | Endpoint / Provider | What Is Sent | Local Control |
+|:--------|:--------------------|:-------------|:--------------|
+| **Brand Logos & Colors** (`LogoKitService`) | Brandfetch Brand API (`api.brandfetch.io`) | Brand domain or name query only (e.g., `netflix.com`) | User-initiated when adding/editing icons; supports your own API key in **Settings → App API** |
+| **Currency Exchange Rates** (`CurrencyApiService`) | FreeCurrencyAPI (`api.freecurrencyapi.com`) | Currency codes only (e.g., `EUR`, `USD`) | Skipped automatically when all payables use your main currency; syncs at most every 48 hours (`ExchangeRateSyncWorker`); supports your own API key |
+| **Google Drive Cloud Backup** (`GoogleDriveManager`) | Google Drive `appDataFolder` | Encrypted/JSON backup archive of your payables, categories, payment methods, and custom icons | Opt-in only; stored in your personal Google Drive app-specific folder; runs via `CloudBackupSyncWorker` |
+| **Local Exports** (`PayablesExportGenerator`) | Local device storage (Downloads) | JSON, formatted Excel (`.xlsx`), or PDF | 100% offline; never leaves your device |
 
 ---
 
-## 5. Permissions Used
+## 5. On-Device AI Agents & External App API
+
+Payables provides optional local integration for Android OS AI agents (Jetpack `AppFunctions` via `PayablesAppFunctionService`) and authorized local 3rd-party apps / automation tools (`PayablesApiContentProvider` at `content://com.app.payables.api/v1/...`):
+
+- **Disabled by Default (`OFF`):** Must be explicitly enabled in **Settings → AI Agents & External API**.
+- **Strictly Local IPC:** Operates solely on-device via Android binders/ContentProvider — no network server or remote endpoint.
+- **Custom Permission & Scopes:** Read access is guarded by the dangerous runtime permission `com.app.payables.permission.READ_PAYABLES`, plus separate toggles for sharing item details (`Share Payable Details`) and allowing agent write drafts (`Allow Agent Drafts`).
+- **Mandatory User Confirmation:** External agents cannot silently modify or insert payables; drafted payables are staged locally (`AgentPendingPayableStore`) and require your explicit review and confirmation in `AgentPayableReviewScreen`.
+
+---
+
+## 6. Permissions Used
 
 | Permission | Why It Is Needed |
 |:-----------|:-----------------|
-| **Internet** | Currency exchange rates, brand logo lookup, optional Google Drive backup, and opt-in BYOK Cloud AI / Email Scanner |
-| **Notifications** | Due-date payment reminders (Standard, Urgent, Silent) and optional AI summaries |
-| **Exact Alarm** | Precise scheduling of due-date reminders and snooze alerts |
-| **Boot Completed** | Reschedule payment reminders after device restart |
-| **`READ_PAYABLES` (Custom)** | Guards opt-in local read access for 3rd-party apps |
+| **`INTERNET`** | Currency exchange rates, brand logo lookup, optional Google Drive backup, Google News RSS price-hike checks, and opt-in BYOK Cloud AI / Email Scanner |
+| **`POST_NOTIFICATIONS`** | Due-date and advance payment reminders (Standard, Urgent, Silent) and opt-in AI summaries / price-hike alerts |
+| **`SCHEDULE_EXACT_ALARM`** | Precise scheduling of due-date reminders, advance reminders, and 1-hour snooze alerts |
+| **`RECEIVE_BOOT_COMPLETED`** | Reschedule local payment reminders and widgets after device restart |
+| **`WRITE_EXTERNAL_STORAGE` (Android 9 and below)** | Save exported JSON, Excel (`.xlsx`), or PDF files to Downloads on legacy Android versions |
+| **`com.app.payables.permission.READ_PAYABLES` (Custom)** | Guards opt-in local read access for authorized 3rd-party Android apps |
 
 ---
 
-## 6. Your Rights (GDPR Aligned)
+## 7. Your Rights & Controls (GDPR Aligned)
 
 You remain in complete control of your data at all times:
 
-- **Right to Access**: View all stored payables, categories, and settings directly in the app
-- **Right to Erasure**: Delete individual items or wipe all app data anytime via **Settings → About Payables → Erase data** (or Android system settings)
-- **Right to Portability**: Export your data locally to JSON, Excel (`.xlsx`), or PDF at any time
-- **Right to Restrict**: Disable notifications, revoke email/Drive connections, remove API keys, or keep everything 100% offline
-
----
-
-## 7. Data Security & Transparency
-
-- **Encryption**: Sensitive settings, API keys, and email credentials are encrypted with **AES-256-GCM**
-- **No Backend / No Tracking**: Zero analytics SDKs, zero ads, and zero developer servers
-- **Source-Available Transparency**: Inspect and audit the code in our [GitHub repository](https://github.com/Jhay-EL/Payables) to verify how your data is handled
+- **Right to Access:** Inspect all stored payables, price history, categories, alerts, and settings directly inside the app.
+- **Right to Erasure:** Delete individual items, dismiss or clear price alerts, or wipe **all** local data, keys, credentials, and caches anytime via **Settings → About Payables → Erase data** (or Android System Settings).
+- **Right to Portability:** Export your complete dataset locally as JSON, Excel (`.xlsx`), or PDF at any time without an internet connection.
+- **Right to Restrict / Offline Mode:** Disable notifications, keep Price Increase Tracker background scans off, turn off External API access, remove API keys/email accounts, or use On-Device Gemini Nano / pure offline mode.
 
 ---
 
@@ -106,23 +140,17 @@ Payables is not designed for or directed at children under 13. We do not knowing
 
 ## 9. Changes to This Policy
 
-We may update this Privacy Policy as new features are added. Any changes will be posted here with an updated "Last Updated" date.
+We may update this Privacy Policy as features evolve. Any changes will be posted here with an updated "Last Updated" date and reflected in the in-app **Privacy Policy · Encrypted & Private** summary and **AI Data & Privacy Disclosure** sheet.
 
 ---
 
-## Contact Us
+## Contact & Source Transparency
 
-If you have questions about this Privacy Policy:
-
+- **Developer:** Jhay EL
 - **Email:** [jl.temporary@outlook.it](mailto:jl.temporary@outlook.it)
 - **GitHub:** [github.com/Jhay-EL/Payables](https://github.com/Jhay-EL/Payables)
+- **License:** Distributed under a **Personal Use Only** license (see `LICENSE` in the repository). You can audit every data flow directly in the repository source code.
 
 ---
 
-## License & Source Transparency
-
-Payables is distributed under a **Personal Use Only** license (see `LICENSE` in the repository for terms). You can inspect and audit the source code in our [GitHub repository](https://github.com/Jhay-EL/Payables) to verify how your data is handled.
-
----
-
-*This privacy policy is designed to be transparent and human-readable. Your financial data belongs exclusively to you.*
+*This privacy policy reflects the exact behavior of the Payables codebase. Your financial data belongs exclusively to you.*
