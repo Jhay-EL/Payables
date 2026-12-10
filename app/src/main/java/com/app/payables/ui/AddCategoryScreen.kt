@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
 import com.app.payables.R
+import com.app.payables.data.Category
 import com.app.payables.theme.*
 import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
@@ -280,9 +282,11 @@ fun AddCategoryScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     dragHandle = { BottomSheetDefaults.DragHandle() },
                 ) {
+                    val sheetScrollState = rememberScrollState()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .verticalScroll(sheetScrollState)
                             .padding(horizontal = spacing.md)
                             .padding(bottom = spacing.lg),
                     ) {
@@ -300,30 +304,7 @@ fun AddCategoryScreen(
 
                         Spacer(modifier = Modifier.height(spacing.section))
 
-                        val defaultIcons = listOf(
-                            Icons.Filled.Category,
-                            Icons.Filled.PlayArrow,
-                            Icons.Filled.Cloud,
-                            Icons.Filled.Home,
-                            Icons.Filled.Phone,
-                            Icons.Filled.AccountBalance,
-                            Icons.Filled.ShoppingCart,
-                            Icons.Filled.Security,
-                            Icons.Filled.FitnessCenter,
-                            Icons.Filled.Fastfood,
-                            Icons.Filled.DirectionsCar,
-                            Icons.Filled.Pets,
-                            Icons.Filled.School,
-                            Icons.Filled.SportsEsports,
-                            Icons.Filled.Work,
-                            Icons.Filled.Wifi,
-                            Icons.Filled.MusicNote,
-                            Icons.Filled.Book,
-                            Icons.Filled.Flight,
-                            Icons.Filled.Restaurant,
-                        )
-
-                        val rows = defaultIcons.chunked(5)
+                        val rows = Category.DefaultIcons.chunked(5)
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             rows.forEach { row ->
                                 Row(
@@ -333,12 +314,14 @@ fun AddCategoryScreen(
                                     row.forEach { icon ->
                                         val isSelected = icon == selectedIcon
                                         val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                        val circleShape = RoundedCornerShape(percent = 50)
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .aspectRatio(1f)
-                                                .background(selectedColor.copy(alpha = 0.18f), RoundedCornerShape(percent = 50))
-                                                .border(2.dp, borderColor, RoundedCornerShape(percent = 50))
+                                                .clip(circleShape)
+                                                .background(selectedColor.copy(alpha = 0.18f), circleShape)
+                                                .border(2.dp, borderColor, circleShape)
                                                 .clickable {
                                                     selectedIcon = icon
                                                     showDefaultIcons = false

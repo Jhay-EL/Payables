@@ -873,32 +873,9 @@ data class Payable(
         internal fun getIconFromName(iconName: String): ImageVector {
             return when (iconName) {
                 "Payment" -> Icons.Filled.Payment
-                "PlayArrow" -> Icons.Filled.PlayArrow
-                "MusicNote" -> Icons.Filled.MusicNote
-                "Movie" -> Icons.Filled.Movie
                 "LocalShipping" -> Icons.Filled.LocalShipping
-                "Cloud" -> Icons.Filled.Cloud
-                "Home" -> Icons.Filled.Home
-                "Phone" -> Icons.Filled.Phone
-                "AccountBalance" -> Icons.Filled.AccountBalance
-                "Category" -> Icons.Filled.Category
-                "ShoppingCart" -> Icons.Filled.ShoppingCart
-                "Security" -> Icons.Filled.Security
-                "FitnessCenter" -> Icons.Filled.FitnessCenter
-                "Fastfood" -> Icons.Filled.Fastfood
-                "DirectionsCar" -> Icons.Filled.DirectionsCar
-                "Pets" -> Icons.Filled.Pets
-                "School" -> Icons.Filled.School
-                "SportsEsports" -> Icons.Filled.SportsEsports
-                "Work" -> Icons.Filled.Work
-                "Wifi" -> Icons.Filled.Wifi
-                "Book" -> Icons.Filled.Book
-                "Flight" -> Icons.Filled.Flight
-                "Restaurant" -> Icons.Filled.Restaurant
-                "CreditCard" -> Icons.Filled.CreditCard
-                "Subscriptions" -> Icons.Filled.Subscriptions
                 "MonetizationOn" -> Icons.Filled.MonetizationOn
-                else -> Icons.Filled.Payment // Default fallback
+                else -> Category.findIconByName(iconName) ?: Icons.Filled.Payment // Default fallback
             }
         }
     }
