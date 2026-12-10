@@ -240,7 +240,8 @@ object PayablesExportGenerator {
             fun drawFooter(c: Canvas, pageNum: Int) {
                 c.drawLine(margin, footerTopY, pageWidth - margin, footerTopY, strokePaint)
                 c.drawText("Payables · Personal Finance Report", margin, footerTopY + 14f, footerPaint)
-                c.drawText("Page $pageNum", pageWidth - margin, footerTopY + 14f, footerRightPaint)            }
+                c.drawText("Page $pageNum", pageWidth - margin, footerTopY + 14f, footerRightPaint)
+            }
 
             fun startNewPage(repeatTableHeader: Boolean = false) {
                 drawFooter(canvas, pageNumber)
@@ -260,21 +261,14 @@ object PayablesExportGenerator {
                     canvas.drawText("Category", colCategoryX + 2f, textY, tableHeaderTextPaint)
                     canvas.drawText("Method", colMethodX + 2f, textY, tableHeaderTextPaint)
                     y += 24f
-                }            }
+                }
+            }
 
             fun ensureSpace(needed: Float, repeatTableHeader: Boolean = false) {
                 if ((y + needed) > contentBottomLimit) {
                     startNewPage(repeatTableHeader = repeatTableHeader)
-                }            }
-
-            fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
-                if (text.isEmpty() || (paint.measureText(text) <= maxWidth)) return text
-                val ellipsis = "…"
-                var end = text.length
-                while ((end > 1) && (paint.measureText(text.substring(0, end) + ellipsis) > maxWidth)) {
-                    end--
                 }
-                return text.substring(0, end).trimEnd() + ellipsis            }
+            }
 
             // 1. Header Banner
             val bannerRect = RectF(margin, y, margin + contentWidth, y + 58f)
@@ -454,20 +448,13 @@ object PayablesExportGenerator {
             yearlyTotal = yearlyTotal,
         )
 
-        ZipOutputStream(outputStream).use { zip ->
-            fun putEntry(name: String, content: String) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(content.toByteArray(Charsets.UTF_8))
-                zip.closeEntry()            }
-
-            putEntry("[Content_Types].xml", CONTENT_TYPES_XML)
-            putEntry("_rels/.rels", ROOT_RELS_XML)
-            putEntry("xl/workbook.xml", WORKBOOK_XML)
-            putEntry("xl/_rels/workbook.xml.rels", WORKBOOK_RELS_XML)
-            putEntry("xl/styles.xml", STYLES_XML)
-            putEntry("xl/worksheets/sheet1.xml", payablesSheetXml)
-            putEntry("xl/worksheets/sheet2.xml", summarySheetXml)
-        }
+        writeXlsxPackage(
+            sheets = listOf(
+                "Payables" to payablesSheetXml,
+                "Summary" to summarySheetXml,
+            ),
+            outputStream = outputStream,
+        )
     }
 
     @Suppress("UseDestructuring")
@@ -720,7 +707,39 @@ object PayablesExportGenerator {
         }
     }
 
-    private fun colLetter(zeroBasedIndex: Int): String {
+    internal fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
+        if (text.isEmpty() || (paint.measureText(text) <= maxWidth)) return text
+        val ellipsis = "…"
+        var end = text.length
+        while ((end > 1) && (paint.measureText(text.substring(0, end) + ellipsis) > maxWidth)) {
+            end--
+        }
+        return text.substring(0, end).trimEnd() + ellipsis
+    }
+
+    internal fun writeXlsxPackage(
+        sheets: List<Pair<String, String>>,
+        outputStream: OutputStream,
+    ) {
+        ZipOutputStream(outputStream).use { zip ->
+            fun putEntry(name: String, content: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+
+            putEntry("[Content_Types].xml", buildContentTypesXml(sheets.size))
+            putEntry("_rels/.rels", ROOT_RELS_XML)
+            putEntry("xl/workbook.xml", buildWorkbookXml(sheets.map { it.first }))
+            putEntry("xl/_rels/workbook.xml.rels", buildWorkbookRelsXml(sheets.size))
+            putEntry("xl/styles.xml", STYLES_XML)
+            sheets.forEachIndexed { index, (_, sheetXml) ->
+                putEntry("xl/worksheets/sheet${index + 1}.xml", sheetXml)
+            }
+        }
+    }
+
+    internal fun colLetter(zeroBasedIndex: Int): String {
         var n = zeroBasedIndex
         val sb = StringBuilder()
         while (n >= 0) {
@@ -730,7 +749,7 @@ object PayablesExportGenerator {
         return sb.toString()
     }
 
-    private fun xmlEscape(text: String): String {
+    internal fun xmlEscape(text: String): String {
         val sb = StringBuilder(text.length)
         for (ch in text) {
             when (ch) {
@@ -740,30 +759,33 @@ object PayablesExportGenerator {
                 '"' -> sb.append("&quot;")
                 '\'' -> sb.append("&apos;")
                 '\n', '\r', '\t' -> sb.append(' ')
-                else -> if (ch.code >= 0x20) sb.append(ch)            }
+                else -> if (ch.code >= 0x20) sb.append(ch)
+            }
         }
         return sb.toString()
     }
 
-    private fun inlineStringCell(ref: String, value: String, style: Int): String {
+    internal fun inlineStringCell(ref: String, value: String, style: Int): String {
         return """<c r="$ref" s="$style" t="inlineStr"><is><t>${xmlEscape(value)}</t></is></c>"""
     }
 
-    private fun numberCell(ref: String, value: Double, style: Int): String {
+    internal fun numberCell(ref: String, value: Double, style: Int): String {
         val safe = if (value.isFinite()) value else 0.0
         return """<c r="$ref" s="$style" t="n"><v>${String.format(Locale.US, "%.2f", safe)}</v></c>"""
     }
 
-    private const val CONTENT_TYPES_XML =
-        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
-            """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""" +
-            """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""" +
-            """<Default Extension="xml" ContentType="application/xml"/>""" +
-            """<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>""" +
-            """<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""" +
-            """<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" +
-            """<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" +
-            """</Types>"""
+    private fun buildContentTypesXml(sheetCount: Int): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        append("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
+        append("""<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
+        append("""<Default Extension="xml" ContentType="application/xml"/>""")
+        append("""<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>""")
+        append("""<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""")
+        for (i in 1..sheetCount) {
+            append("""<Override PartName="/xl/worksheets/sheet$i.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")
+        }
+        append("""</Types>""")
+    }
 
     private const val ROOT_RELS_XML =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
@@ -771,22 +793,28 @@ object PayablesExportGenerator {
             """<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>""" +
             """</Relationships>"""
 
-    private const val WORKBOOK_XML =
-        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
-            """<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""" +
-            """<sheets>""" +
-            """<sheet name="Payables" sheetId="1" r:id="rId1"/>""" +
-            """<sheet name="Summary" sheetId="2" r:id="rId2"/>""" +
-            """</sheets>""" +
-            """</workbook>"""
+    private fun buildWorkbookXml(sheetNames: List<String>): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        append("""<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""")
+        append("""<sheets>""")
+        sheetNames.forEachIndexed { index, rawName ->
+            val cleanName = xmlEscape(rawName.replace(Regex("[\\\\/?*\\[\\]:]"), " ").trim().take(31).ifBlank { "Sheet${index + 1}" })
+            val sheetId = index + 1
+            append("""<sheet name="$cleanName" sheetId="$sheetId" r:id="rId$sheetId"/>""")
+        }
+        append("""</sheets>""")
+        append("""</workbook>""")
+    }
 
-    private const val WORKBOOK_RELS_XML =
-        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
-            """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""" +
-            """<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>""" +
-            """<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>""" +
-            """<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""" +
-            """</Relationships>"""
+    private fun buildWorkbookRelsXml(sheetCount: Int): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+        for (i in 1..sheetCount) {
+            append("""<Relationship Id="rId$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$i.xml"/>""")
+        }
+        append("""<Relationship Id="rId${sheetCount + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""")
+        append("""</Relationships>""")
+    }
 
     private const val STYLES_XML =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +

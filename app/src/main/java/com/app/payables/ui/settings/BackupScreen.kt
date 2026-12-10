@@ -3,11 +3,8 @@
 package com.app.payables.ui.settings
 
 import android.Manifest
-import android.content.ContentValues
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,18 +35,15 @@ import com.app.payables.R
 import com.app.payables.data.BackupRestoreManager
 import com.app.payables.theme.*
 import com.app.payables.util.GoogleDriveManager
+import com.app.payables.util.PayableFileExporter
 import com.app.payables.util.PayablesExportGenerator
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
-import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import android.os.Environment
 
 @Composable
 fun BackupScreen(
@@ -421,7 +415,7 @@ fun BackupScreen(
                             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
                             val filename = "payables_backup_$timestamp.json"
                             val saved = withContext(Dispatchers.IO) {
-                                saveToDownloads(context, filename, "application/json") { output ->
+                                PayableFileExporter.saveToDownloads(context, filename, "application/json") { output ->
                                     output.write(json.toByteArray(Charsets.UTF_8))
                                 }
                             }
@@ -446,7 +440,7 @@ fun BackupScreen(
                             val mainCurrency = settingsManager.getDefaultCurrency()
                             val saved = withContext(Dispatchers.IO) {
                                 val payables = payableRepository.getAllPayablesList()
-                                saveToDownloads(
+                                PayableFileExporter.saveToDownloads(
                                     context = context,
                                     filename = filename,
                                     mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -480,7 +474,7 @@ fun BackupScreen(
                         try {
                             val saved = withContext(Dispatchers.IO) {
                                 val payables = payableRepository.getAllPayablesList()
-                                saveToDownloads(context, filename, "application/pdf") { output ->
+                                PayableFileExporter.saveToDownloads(context, filename, "application/pdf") { output ->
                                     PayablesExportGenerator.writePdfReport(
                                         payables = payables,
                                         mainCurrency = mainCurrency,
@@ -589,47 +583,6 @@ private fun ExportOptionCard(
                 )
             }
         }
-    }
-}
-
-/**
- * Writes an exported file into the public Downloads folder using MediaStore on Android 10+
- * (Scoped Storage) or direct file output on Android 8–9.
- */
-private fun saveToDownloads(
-    context: Context,
-    filename: String,
-    mimeType: String,
-    writer: (OutputStream) -> Unit,
-): Boolean {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, filename)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-        try {
-            resolver.openOutputStream(uri)?.use(writer) ?: run {
-                resolver.delete(uri, null, null)
-                return false
-            }
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            true
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-    } else {
-        @Suppress("DEPRECATION")
-        val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (!downloadsDir.exists()) downloadsDir.mkdirs()
-        val file = File(downloadsDir, filename)
-        FileOutputStream(file).use(writer)
-        true
     }
 }
 

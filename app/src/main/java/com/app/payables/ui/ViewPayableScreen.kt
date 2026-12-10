@@ -2,45 +2,64 @@
 
 package com.app.payables.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PauseCircleOutline
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.R
 import com.app.payables.data.CustomPaymentMethodRepository
 import com.app.payables.data.Payable
+import com.app.payables.theme.*
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.LocalizedLabelMapper
+import com.app.payables.util.PayableFileExporter
+import com.app.payables.util.SettingsManager
+import com.app.payables.util.SinglePayableExportGenerator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import android.content.Intent
-import com.app.payables.theme.*
-import androidx.compose.material.icons.filled.Payment
 
 @Composable
 fun ViewPayableScreen(
@@ -60,12 +79,35 @@ fun ViewPayableScreen(
     val (spacing, radii, iconSizes, cardDimensions) = LocalAppDimensions.current
     val adaptiveInfo = LocalAdaptiveLayoutInfo.current
     val platformLocale = LocalLocale.current.platformLocale
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val settingsManager = remember { SettingsManager(context) }
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     
-    // Dialog and top bar overflow menu state
+    // Dialog, export sheet, and top bar overflow menu state
     var showDeleteDialog by remember { mutableStateOf(value = false) }
     var showMarkAsPaidDialog by remember { mutableStateOf(value = false) }
     var showMarkAsUnpaidDialog by remember { mutableStateOf(value = false) }
     var showTopBarMenu by remember { mutableStateOf(value = false) }
+    var showExportSheet by remember { mutableStateOf(value = false) }
+    var exportDestination by remember { mutableStateOf(SinglePayableExportDestination.SaveToDownloads) }
+    var activeExportFormat by remember { mutableStateOf<SinglePayableExportFormat?>(null) }
+    var pendingLegacyExportAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val action = pendingLegacyExportAction
+        pendingLegacyExportAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(resources.getString(R.string.view_payable_export_storage_permission))
+            }
+        }
+    }
 
     val customPaymentMethods by customPaymentMethodRepository?.getAllCustomPaymentMethods()
         ?.collectAsState(initial = emptyList())
@@ -93,8 +135,118 @@ fun ViewPayableScreen(
         derivedStateOf { titleTransitionState.value.heroAlpha < 0.05f }
     }
 
+    fun executeExport(
+        format: SinglePayableExportFormat,
+        destination: SinglePayableExportDestination,
+    ) {
+        if (activeExportFormat != null) return
+
+        val runExport: () -> Unit = {
+            activeExportFormat = format
+            coroutineScope.launch {
+                try {
+                    val mainCurrency = payable.mainCurrency ?: settingsManager.getDefaultCurrency()
+                    val exportData = withContext(Dispatchers.Default) {
+                        SinglePayableExportGenerator.prepareSinglePayableExportData(
+                            payable = payable,
+                            paymentMethodDetails = paymentMethodDetails,
+                            mainCurrencyOverride = mainCurrency,
+                            locale = platformLocale,
+                        )
+                    }
+                    val filename = PayableFileExporter.buildSafeExportFilename(
+                        baseName = payable.name,
+                        extension = format.extension,
+                    )
+
+                    // Preload bitmap on coroutine before entering synchronous OutputStream lambda
+                    val preloadedPdfBitmap = if (format == SinglePayableExportFormat.Pdf) {
+                        SinglePayableExportGenerator.loadCustomIconBitmap(
+                            context = context,
+                            customIconUri = payable.customIconUri,
+                        )
+                    } else {
+                        null
+                    }
+                    val syncWriter: (java.io.OutputStream) -> Unit = { outputStream ->
+                        when (format) {
+                            SinglePayableExportFormat.Pdf -> {
+                                SinglePayableExportGenerator.writeSinglePayablePdf(
+                                    data = exportData,
+                                    iconBitmap = preloadedPdfBitmap,
+                                    outputStream = outputStream,
+                                )
+                            }
+                            SinglePayableExportFormat.Excel -> {
+                                SinglePayableExportGenerator.writeSinglePayableExcel(
+                                    data = exportData,
+                                    outputStream = outputStream,
+                                )
+                            }
+                            SinglePayableExportFormat.Json -> {
+                                val jsonText = SinglePayableExportGenerator.buildSinglePayableJson(exportData)
+                                outputStream.write(jsonText.toByteArray(Charsets.UTF_8))
+                            }
+                        }
+                    }
+
+                    when (destination) {
+                        SinglePayableExportDestination.SaveToDownloads -> {
+                            val saved = withContext(Dispatchers.IO) {
+                                PayableFileExporter.saveToDownloads(
+                                    context = context,
+                                    filename = filename,
+                                    mimeType = format.mimeType,
+                                    writer = syncWriter,
+                                )
+                            }
+                            showExportSheet = false
+                            snackbarHostState.showSnackbar(
+                                if (saved) {
+                                    resources.getString(R.string.view_payable_export_saved, filename)
+                                } else {
+                                    resources.getString(R.string.view_payable_export_failed)
+                                },
+                            )
+                        }
+                        SinglePayableExportDestination.Share -> {
+                            val chooserIntent = withContext(Dispatchers.IO) {
+                                PayableFileExporter.prepareShareIntent(
+                                    context = context,
+                                    filename = filename,
+                                    mimeType = format.mimeType,
+                                    chooserTitle = resources.getString(R.string.view_payable_export_share_title, payable.name),
+                                    subject = resources.getString(R.string.view_payable_export_share_subject, payable.name),
+                                    writer = syncWriter,
+                                )
+                            }
+                            showExportSheet = false
+                            context.startActivity(chooserIntent)
+                        }
+                    }
+                } catch (_: Exception) {
+                    showExportSheet = false
+                    snackbarHostState.showSnackbar(resources.getString(R.string.view_payable_export_failed))
+                } finally {
+                    activeExportFormat = null
+                }
+            }
+        }
+
+        if ((destination == SinglePayableExportDestination.SaveToDownloads) &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) &&
+            (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
+        ) {
+            pendingLegacyExportAction = runExport
+            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            runExport()
+        }
+    }
+
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             AppCollapsingTopBar(
                 title = payable.name,
@@ -178,6 +330,13 @@ fun ViewPayableScreen(
                                 },
                             )
                         }
+                        AppOverflowMenuItem(
+                            text = stringResource(R.string.view_payable_menu_export),
+                            onClick = {
+                                showTopBarMenu = false
+                                showExportSheet = true
+                            },
+                        )
                         AppOverflowMenuItem(
                             text = stringResource(R.string.view_payable_delete),
                             onClick = {
@@ -486,7 +645,6 @@ fun ViewPayableScreen(
                         Spacer(modifier = Modifier.height(spacing.lg))
                         
                         // === BOTTOM SECTIONS: Website and Notes ===
-                        val context = LocalContext.current
                         
                         // Website Section
                         PayableDetailRow(
@@ -774,6 +932,203 @@ fun ViewPayableScreen(
                 onMarkAsUnpaid()
             },
         )
+    }
+
+    if (showExportSheet) {
+        ExportPayableBottomSheet(
+            payableTitle = payable.name,
+            selectedDestination = exportDestination,
+            onSelectDestination = { exportDestination = it },
+            activeExportFormat = activeExportFormat,
+            onSelectFormat = { format -> executeExport(format, exportDestination) },
+            onDismiss = {
+                if (activeExportFormat == null) {
+                    showExportSheet = false
+                }
+            },
+        )
+    }
+}
+
+private enum class SinglePayableExportDestination {
+    SaveToDownloads,
+    Share,
+}
+
+private enum class SinglePayableExportFormat(
+    val extension: String,
+    val mimeType: String,
+) {
+    Pdf(extension = "pdf", mimeType = "application/pdf"),
+    Excel(extension = "xlsx", mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    Json(extension = "json", mimeType = "application/json"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExportPayableBottomSheet(
+    payableTitle: String,
+    selectedDestination: SinglePayableExportDestination,
+    onSelectDestination: (SinglePayableExportDestination) -> Unit,
+    activeExportFormat: SinglePayableExportFormat?,
+    onSelectFormat: (SinglePayableExportFormat) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val saveLabel = stringResource(R.string.view_payable_export_dest_save)
+    val shareLabel = stringResource(R.string.view_payable_export_dest_share)
+    val isExporting = activeExportFormat != null
+
+    AppModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.lg)
+                .padding(bottom = spacing.xl),
+        ) {
+            Text(
+                text = stringResource(R.string.view_payable_export_sheet_title),
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = payableTitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+
+            Spacer(modifier = Modifier.height(spacing.md))
+
+            AppConnectedButtonGroup(
+                options = SinglePayableExportDestination.entries,
+                selectedOption = selectedDestination,
+                onOptionSelected = { if (!isExporting) onSelectDestination(it) },
+                label = { dest ->
+                    when (dest) {
+                        SinglePayableExportDestination.SaveToDownloads -> saveLabel
+                        SinglePayableExportDestination.Share -> shareLabel
+                    }
+                },
+                leadingIcon = { dest, _ ->
+                    Icon(
+                        imageVector = when (dest) {
+                            SinglePayableExportDestination.SaveToDownloads -> Icons.Filled.Download
+                            SinglePayableExportDestination.Share -> Icons.Filled.Share
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                optionEnabled = { !isExporting },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(spacing.lg))
+
+            ExportFormatOptionCard(
+                title = stringResource(R.string.view_payable_export_pdf_title),
+                subtitle = stringResource(R.string.view_payable_export_pdf_subtitle),
+                icon = Icons.Filled.PictureAsPdf,
+                iconTint = MaterialTheme.colorScheme.tertiary,
+                isLoading = activeExportFormat == SinglePayableExportFormat.Pdf,
+                enabled = !isExporting,
+                isFirst = true,
+                isLast = false,
+                onClick = { onSelectFormat(SinglePayableExportFormat.Pdf) },
+            )
+            ExportFormatOptionCard(
+                title = stringResource(R.string.view_payable_export_excel_title),
+                subtitle = stringResource(R.string.view_payable_export_excel_subtitle),
+                icon = Icons.Filled.GridOn,
+                iconTint = MaterialTheme.colorScheme.primary,
+                isLoading = activeExportFormat == SinglePayableExportFormat.Excel,
+                enabled = !isExporting,
+                isFirst = false,
+                isLast = false,
+                onClick = { onSelectFormat(SinglePayableExportFormat.Excel) },
+            )
+            ExportFormatOptionCard(
+                title = stringResource(R.string.view_payable_export_json_title),
+                subtitle = stringResource(R.string.view_payable_export_json_subtitle),
+                icon = Icons.Filled.Code,
+                iconTint = MaterialTheme.colorScheme.secondary,
+                isLoading = activeExportFormat == SinglePayableExportFormat.Json,
+                enabled = !isExporting,
+                isFirst = false,
+                isLast = true,
+                onClick = { onSelectFormat(SinglePayableExportFormat.Json) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExportFormatOptionCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    isLoading: Boolean,
+    enabled: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val interaction = remember { MutableInteractionSource() }
+    AppGroupedCard(
+        onClick = onClick,
+        isFirst = isFirst,
+        isLast = isLast,
+        enabled = enabled,
+        interactionSource = interaction,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+            ) {
+                if (isLoading) {
+                    AppLoadingIndicator(modifier = Modifier.size(22.dp))
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = spacing.md),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    },
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    },
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
     }
 }
 

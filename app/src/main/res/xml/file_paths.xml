@@ -6,4 +6,7 @@
     <files-path
         name="notification_sounds"
         path="notification_sounds/" />
+    <cache-path
+        name="shared_exports"
+        path="exports/" />
 </paths>
