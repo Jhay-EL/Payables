@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.widget.RemoteViews
 import com.app.payables.R
+import com.app.payables.util.AppLanguageManager
 
 class PayableWidgetProvider2x2 : BasePayableWidgetProvider() {
 
@@ -49,10 +50,13 @@ class PayableWidgetProvider2x2 : BasePayableWidgetProvider() {
                 views.setTextViewText(R.id.text_title, payable.title)
                 views.setTextViewText(
                     R.id.text_due_date,
-                    WidgetUtils.formatDueText(daysUntil, capitalizeUnit = true),
+                    WidgetUtils.formatDueText(daysUntil, capitalizeUnit = true, context = context),
                 )
             } else {
-                views.setTextViewText(R.id.text_title, "No Payables")
+                views.setTextViewText(
+                    R.id.text_title,
+                    AppLanguageManager.localizedContext(context).getString(R.string.widget_ui_no_payables),
+                )
                 views.setTextViewText(R.id.text_due_date, "")
             }
         }

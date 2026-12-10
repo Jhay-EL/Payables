@@ -30,6 +30,7 @@ import com.app.payables.R
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.theme.resolveAppColorScheme
+import com.app.payables.util.AppLanguageManager
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.storedColorToArgb
@@ -47,6 +48,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+enum class WidgetPayablesFilter(val storageKey: String, val label: String) {
+    All("all", "All"),
+    ThisWeek("this_week", "This Week"),
+    ThisMonth("this_month", "This Month");
+
+    companion object {
+        fun fromStoredValue(value: String?): WidgetPayablesFilter =
+            entries.firstOrNull {
+                it.storageKey.equals(value, ignoreCase = true) || it.name.equals(value, ignoreCase = true)
+            } ?: All
+    }
+}
 
 /**
  * Shared styling, calculation, formatting, and bitmap helpers for home-screen AppWidgets
@@ -227,7 +241,7 @@ object WidgetUtils {
         val daysUntil = ChronoUnit.DAYS.between(today, dueDate)
 
         views.setTextViewText(R.id.item_title, payable.title)
-        views.setTextViewText(R.id.item_due, formatDueText(daysUntil))
+        views.setTextViewText(R.id.item_due, formatDueText(daysUntil, context = context))
 
         views.setTextColor(R.id.item_title, textColor)
         views.setTextColor(R.id.item_due, withAlpha(textColor, 0x80))
@@ -333,21 +347,45 @@ object WidgetUtils {
             )
     }
 
+    private fun filterPayablesForWidget(
+        sorted: List<PayableWithDueDate>,
+        filter: WidgetPayablesFilter,
+        today: LocalDate,
+    ): List<PayableWithDueDate> = when (filter) {
+        WidgetPayablesFilter.All -> sorted
+        WidgetPayablesFilter.ThisWeek -> {
+            val endOfWeek = today.plusDays(6)
+            sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && !dueDate.isAfter(endOfWeek) }
+        }
+        WidgetPayablesFilter.ThisMonth -> {
+            val endOfMonth = today.withDayOfMonth(today.lengthOfMonth())
+            sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && !dueDate.isAfter(endOfMonth) }
+        }
+    }
+
+    fun getUpcomingPayables(
+        payables: List<Payable>,
+        filter: WidgetPayablesFilter,
+        today: LocalDate = LocalDate.now(),
+    ): List<PayableWithDueDate> {
+        val sorted = sortPayablesByDueDate(payables, today)
+        return filterPayablesForWidget(sorted, filter, today)
+    }
+
     fun getUpcomingPayables(
         payables: List<Payable>,
         showAllActive: Boolean,
         today: LocalDate = LocalDate.now(),
-    ): List<PayableWithDueDate> {
-        val sorted = sortPayablesByDueDate(payables, today)
-        if (showAllActive) return sorted
-        val monthEnd = today.plusMonths(1)
-        return sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && dueDate.isBefore(monthEnd) }
-    }
+    ): List<PayableWithDueDate> = getUpcomingPayables(
+        payables = payables,
+        filter = if (showAllActive) WidgetPayablesFilter.All else WidgetPayablesFilter.ThisMonth,
+        today = today,
+    )
 
     fun formatAmount(
         currencyCode: String,
         amount: Double,
-        locale: Locale = Locale.getDefault(),
+        locale: Locale = AppLanguageManager.getEffectiveLocale(),
     ): String {
         return CurrencyFormatter.formatCurrency(amount, currencyCode, locale)
     }
@@ -386,44 +424,105 @@ object WidgetUtils {
         ratesByCode: Map<String, ExchangeRate>,
         showTomorrow: Boolean,
         today: LocalDate = LocalDate.now(),
+        payablesFilter: WidgetPayablesFilter = if (showTomorrow) WidgetPayablesFilter.All else WidgetPayablesFilter.ThisMonth,
+        context: Context? = null,
     ): FourByTwoSummary {
+        val locCtx = context?.let { AppLanguageManager.localizedContext(it) }
+        val activeLocale = AppLanguageManager.getEffectiveLocale(locCtx)
         val sorted = sortPayablesByDueDate(payables, today)
-        val monthEnd = today.plusMonths(1)
-        val dueSoonPayables = sorted.filter { (_, dueDate) -> !dueDate.isBefore(today) && dueDate.isBefore(monthEnd) }
+        val filteredPayables = filterPayablesForWidget(sorted, payablesFilter, today)
+        val countLabel = when (payablesFilter) {
+            WidgetPayablesFilter.All -> locCtx?.getString(R.string.widget_ui_total_active) ?: "Total Active"
+            WidgetPayablesFilter.ThisWeek -> locCtx?.getString(R.string.widget_ui_filter_this_week) ?: "This Week"
+            WidgetPayablesFilter.ThisMonth -> if (showTomorrow) {
+                locCtx?.getString(R.string.widget_ui_filter_this_month) ?: "This Month"
+            } else {
+                locCtx?.getString(R.string.widget_ui_due_soon) ?: "Due Soon"
+            }
+        }
 
         return if (showTomorrow) {
-            val nextDue = sorted.firstOrNull()
+            val nextDue = filteredPayables.firstOrNull()
             val formattedNext = if (nextDue == null) {
-                formatAmount(mainCurrency, 0.0)
+                formatAmount(mainCurrency, 0.0, activeLocale)
             } else {
                 val converted = convertPayableAmountOrNull(nextDue.payable, mainCurrency, ratesByCode, today)
                 if (converted != null) {
-                    formatAmount(mainCurrency, converted)
+                    formatAmount(mainCurrency, converted, activeLocale)
                 } else {
-                    formatAmount(nextDue.payable.currency, nextDue.payable.amount.toDoubleOrNull() ?: 0.0)
+                    formatAmount(nextDue.payable.currency, nextDue.payable.amount.toDoubleOrNull() ?: 0.0, activeLocale)
                 }
             }
             FourByTwoSummary(
                 formattedAmount = formattedNext,
-                primaryLabel = "Next Due",
-                count = sorted.size,
-                countLabel = "Total Active",
-                upcomingPayables = sorted,
+                primaryLabel = locCtx?.getString(R.string.widget_ui_next_due) ?: "Next Due",
+                count = filteredPayables.size,
+                countLabel = countLabel,
+                upcomingPayables = filteredPayables,
             )
         } else {
-            val totalDueSoon = dueSoonPayables.sumOf { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode, today) }
-            val monthName = today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
+            val totalFiltered = filteredPayables.sumOf { (payable) -> convertPayableAmount(payable, mainCurrency, ratesByCode, today) }
+            val monthName = today.month.getDisplayName(TextStyle.FULL, activeLocale)
+            val primaryLabel = when (payablesFilter) {
+                WidgetPayablesFilter.All -> locCtx?.getString(R.string.widget_ui_all_active) ?: "All Active"
+                WidgetPayablesFilter.ThisWeek -> locCtx?.getString(R.string.widget_ui_filter_this_week) ?: "This Week"
+                WidgetPayablesFilter.ThisMonth -> "$monthName ${today.year}"
+            }
             FourByTwoSummary(
-                formattedAmount = formatAmount(mainCurrency, totalDueSoon),
-                primaryLabel = "$monthName ${today.year}",
-                count = dueSoonPayables.size,
-                countLabel = "Due Soon",
-                upcomingPayables = dueSoonPayables,
+                formattedAmount = formatAmount(mainCurrency, totalFiltered, activeLocale),
+                primaryLabel = primaryLabel,
+                count = filteredPayables.size,
+                countLabel = countLabel,
+                upcomingPayables = filteredPayables,
             )
         }
     }
 
-    fun formatDueText(daysUntil: Long, withDuePrefix: Boolean = false, capitalizeUnit: Boolean = false): String {
+    fun formatDueText(
+        daysUntil: Long,
+        withDuePrefix: Boolean = false,
+        capitalizeUnit: Boolean = false,
+        context: Context? = null,
+    ): String {
+        val locCtx = context?.let { AppLanguageManager.localizedContext(it) }
+        if (locCtx != null) {
+            return when {
+                daysUntil < 0L -> locCtx.getString(R.string.widget_ui_overdue)
+                daysUntil == 0L -> locCtx.getString(
+                    if (withDuePrefix) R.string.widget_ui_due_today else R.string.widget_ui_today,
+                )
+                daysUntil == 1L -> locCtx.getString(
+                    if (withDuePrefix) R.string.widget_ui_due_tomorrow else R.string.widget_ui_tomorrow,
+                )
+                daysUntil < 7L -> when {
+                    withDuePrefix -> locCtx.getString(R.string.widget_ui_due_in_days, daysUntil.toInt())
+                    capitalizeUnit -> locCtx.getString(R.string.widget_ui_days_count_cap, daysUntil.toInt())
+                    else -> locCtx.getString(R.string.widget_ui_days_count, daysUntil.toInt())
+                }
+                daysUntil < 30L -> {
+                    val weeks = (daysUntil / 7L).toInt()
+                    when {
+                        withDuePrefix && weeks == 1 -> locCtx.getString(R.string.widget_ui_due_in_week_one)
+                        withDuePrefix -> locCtx.getString(R.string.widget_ui_due_in_weeks, weeks)
+                        weeks == 1 && capitalizeUnit -> locCtx.getString(R.string.widget_ui_week_one_cap)
+                        weeks == 1 -> locCtx.getString(R.string.widget_ui_week_one)
+                        capitalizeUnit -> locCtx.getString(R.string.widget_ui_weeks_count_cap, weeks)
+                        else -> locCtx.getString(R.string.widget_ui_weeks_count, weeks)
+                    }
+                }
+                else -> {
+                    val months = (daysUntil / 30L).toInt()
+                    when {
+                        withDuePrefix && months == 1 -> locCtx.getString(R.string.widget_ui_due_in_month_one)
+                        withDuePrefix -> locCtx.getString(R.string.widget_ui_due_in_months, months)
+                        months == 1 && capitalizeUnit -> locCtx.getString(R.string.widget_ui_month_one_cap)
+                        months == 1 -> locCtx.getString(R.string.widget_ui_month_one)
+                        capitalizeUnit -> locCtx.getString(R.string.widget_ui_months_count_cap, months)
+                        else -> locCtx.getString(R.string.widget_ui_months_count, months)
+                    }
+                }
+            }
+        }
         val base = when {
             daysUntil < 0L -> "Overdue"
             daysUntil == 0L -> if (withDuePrefix) "Due today" else "Today"

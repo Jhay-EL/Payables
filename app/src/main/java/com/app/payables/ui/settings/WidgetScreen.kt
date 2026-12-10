@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
-import android.provider.Settings
 import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,9 +54,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -68,11 +66,13 @@ import com.app.payables.R
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.Payable
 import com.app.payables.theme.*
+import com.app.payables.util.SystemSettingsNavigator
 import com.app.payables.util.composeColorToStoredArgb
 import com.app.payables.util.storedColorToComposeColor
 import com.app.payables.widget.PayableWidgetProvider
 import com.app.payables.widget.PayableWidgetProvider2x1
 import com.app.payables.widget.PayableWidgetProvider2x2
+import com.app.payables.widget.WidgetPayablesFilter
 import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -173,6 +173,7 @@ fun WidgetScreen(
     var showTomorrow by remember { mutableStateOf(settingsManager.getWidgetShowTomorrow()) }
     var showUpcoming by remember { mutableStateOf(settingsManager.getWidgetShowUpcoming()) }
     var showPayablesCount by remember { mutableStateOf(settingsManager.getWidgetShowCount()) }
+    var payablesFilter by remember { mutableStateOf(settingsManager.getWidgetPayablesFilter()) }
 
     var updateTick by remember { mutableIntStateOf(0) }
     var pendingBroadcast by remember { mutableStateOf(value = false) }
@@ -273,7 +274,8 @@ fun WidgetScreen(
         (customBackground != null) ||
         !showTomorrow ||
         !showUpcoming ||
-        !showPayablesCount
+        !showPayablesCount ||
+        (payablesFilter != WidgetPayablesFilter.All)
 
     fun resetToDefaults() {
         settingsManager.clearWidgetCustomization()
@@ -290,6 +292,7 @@ fun WidgetScreen(
         showTomorrow = true
         showUpcoming = true
         showPayablesCount = true
+        payablesFilter = WidgetPayablesFilter.All
         pendingTransparencySave = false
         pendingBlurSave = false
         pendingBroadcast = false
@@ -307,7 +310,7 @@ fun WidgetScreen(
         scrollBehavior = topBarScrollBehavior,
         topBar = {
             AppCollapsingTopBar(
-                title = "Widget Settings",
+                title = stringResource(R.string.wset_title),
                 titleTransitionState = titleTransitionState,
                 scrollBehavior = topBarScrollBehavior,
                 onBack = onBack,
@@ -317,7 +320,7 @@ fun WidgetScreen(
                         shapes = ButtonDefaults.shapes(),
                         enabled = hasAnyCustomization,
                     ) {
-                        Text("Reset")
+                        Text(stringResource(R.string.wset_reset))
                     }
                 },
             )
@@ -341,7 +344,7 @@ fun WidgetScreen(
                 ),
         ) {
             AppHeroTitle(
-                text = "Widget Settings",
+                text = stringResource(R.string.wset_title),
                 titleTransitionState = titleTransitionState,
             )
 
@@ -408,6 +411,7 @@ fun WidgetScreen(
                             showTomorrow = showTomorrow,
                             showUpcoming = showUpcoming,
                             showPayablesCount = showPayablesCount,
+                            payablesFilter = payablesFilter,
                             payables = payables,
                             mainCurrency = mainCurrency,
                             exchangeRatesMap = exchangeRatesMap,
@@ -433,7 +437,7 @@ fun WidgetScreen(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Hold and drag this widget to your homescreen",
+                        text = stringResource(R.string.wset_drag_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -443,15 +447,18 @@ fun WidgetScreen(
             Spacer(Modifier.height(spacing.md))
 
             // Widget size connected button group
+            val size4x2Label = stringResource(R.string.wset_size_4x2)
+            val size2x2Label = stringResource(R.string.wset_size_2x2)
+            val size2x1Label = stringResource(R.string.wset_size_2x1)
             AppConnectedButtonGroup(
                 options = listOf(WidgetSize.FourByTwo, WidgetSize.TwoByTwo, WidgetSize.TwoByOne),
                 selectedOption = widgetSize,
                 onOptionSelected = { widgetSize = it },
                 label = { size ->
                     when (size) {
-                        WidgetSize.FourByTwo -> "4×2"
-                        WidgetSize.TwoByTwo -> "2×2"
-                        WidgetSize.TwoByOne -> "2×1"
+                        WidgetSize.FourByTwo -> size4x2Label
+                        WidgetSize.TwoByTwo -> size2x2Label
+                        WidgetSize.TwoByOne -> size2x1Label
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -461,18 +468,18 @@ fun WidgetScreen(
 
             if (!hasUnrestrictedBackground) {
                 SystemNotificationWarningCard(
-                    title = "Keep widget active when closed",
-                    message = "Battery optimization or sleeping-app limits are active. Allow unrestricted background activity so your widget stays active after closing the app.",
-                    actionLabel = "Allow Unrestricted",
+                    title = stringResource(R.string.wset_warning_bg_title),
+                    message = stringResource(R.string.wset_warning_bg_message),
+                    actionLabel = stringResource(R.string.wset_warning_bg_action),
                 ) { openUnrestrictedBatterySettings(context) }
                 Spacer(Modifier.height(spacing.section))
             }
 
             // Customization
-            SectionHeader(text = "Customization")
+            SectionHeader(text = stringResource(R.string.wset_section_customization))
             Column {
                 CustomizationCard(
-                    title = "Custom background image",
+                    title = stringResource(R.string.wset_custom_bg_image),
                     isFirst = true,
                     isLast = false,
                 ) {
@@ -526,7 +533,7 @@ fun WidgetScreen(
                                 } else {
                                     Toast.makeText(
                                         imageContext,
-                                        "Unable to load selected image",
+                                        imageContext.getString(R.string.wset_unable_to_load_image),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -540,7 +547,15 @@ fun WidgetScreen(
                                 imagePicker.launch(arrayOf("image/*"))
                             },
                             shapes = ButtonDefaults.shapes(),
-                        ) { Text(if (customBackground != null) "Change image" else "Choose image") }
+                        ) {
+                            Text(
+                                if (customBackground != null) {
+                                    stringResource(R.string.wset_change_image)
+                                } else {
+                                    stringResource(R.string.wset_choose_image)
+                                },
+                            )
+                        }
                         if (customBackground != null) {
                             AppButton(
                                 onClick = {
@@ -554,13 +569,13 @@ fun WidgetScreen(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError,
                                 ),
-                            ) { Text("Remove image") }
+                            ) { Text(stringResource(R.string.wset_remove_image)) }
                         }
                     }
                 }
 
                 CustomizationCard(
-                    title = "Background blur",
+                    title = stringResource(R.string.wset_background_blur),
                     isFirst = false,
                     isLast = false,
                 ) {
@@ -585,7 +600,7 @@ fun WidgetScreen(
                 }
 
                 CustomizationCard(
-                    title = "Transparency",
+                    title = stringResource(R.string.wset_transparency),
                     isFirst = false,
                     isLast = false,
                 ) {
@@ -609,7 +624,7 @@ fun WidgetScreen(
                 }
 
                 CustomizationCard(
-                    title = "Background color",
+                    title = stringResource(R.string.wset_background_color),
                     isFirst = false,
                     isLast = false,
                 ) {
@@ -627,7 +642,7 @@ fun WidgetScreen(
                 }
 
                 CustomizationCard(
-                    title = "Text color",
+                    title = stringResource(R.string.wset_text_color),
                     isFirst = false,
                     isLast = true,
                 ) {
@@ -648,7 +663,7 @@ fun WidgetScreen(
             Spacer(Modifier.height(spacing.section))
 
             // Options
-            SectionHeader(text = "Options")
+            SectionHeader(text = stringResource(R.string.wset_section_options))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(bottom = LocalAppDimensions.current.spacing.cardToHeader),
@@ -660,26 +675,53 @@ fun WidgetScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Changes in this section apply only to the 4×2 widget.",
+                    text = stringResource(R.string.wset_options_4x2_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Column {
+                CustomizationCard(
+                    title = stringResource(R.string.wset_payables_to_display),
+                    isFirst = true,
+                    isLast = false,
+                ) {
+                    Text(
+                        text = stringResource(R.string.wset_payables_to_display_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    AppConnectedButtonGroup(
+                        options = listOf(
+                            WidgetPayablesFilter.All,
+                            WidgetPayablesFilter.ThisWeek,
+                            WidgetPayablesFilter.ThisMonth,
+                        ),
+                        selectedOption = payablesFilter,
+                        onOptionSelected = { filter ->
+                            payablesFilter = filter
+                            settingsManager.setWidgetPayablesFilter(filter)
+                            scheduleWidgetUpdate()
+                        },
+                        label = { filter -> filter.label },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 OptionToggleCard(
-                    title = "Show Tomorrow",
-                    subtitle = "Display the next due amount on the left",
+                    title = stringResource(R.string.wset_show_tomorrow_title),
+                    subtitle = stringResource(R.string.wset_show_tomorrow_subtitle),
                     checked = showTomorrow,
                     onCheckedChange = {
                         showTomorrow = it
                         settingsManager.setWidgetShowTomorrow(it)
                         scheduleWidgetUpdate()
                     },
-                    isFirst = true,
+                    isFirst = false,
                 )
                 OptionToggleCard(
-                    title = "Show Upcoming",
-                    subtitle = "Show the list of upcoming payables",
+                    title = stringResource(R.string.wset_show_upcoming_title),
+                    subtitle = stringResource(R.string.wset_show_upcoming_subtitle),
                     checked = showUpcoming,
                     onCheckedChange = {
                         showUpcoming = it
@@ -689,8 +731,8 @@ fun WidgetScreen(
                     isFirst = false,
                 )
                 OptionToggleCard(
-                    title = "Show Payables Count",
-                    subtitle = "Show count pill at the bottom",
+                    title = stringResource(R.string.wset_show_count_title),
+                    subtitle = stringResource(R.string.wset_show_count_subtitle),
                     checked = showPayablesCount,
                     onCheckedChange = {
                         showPayablesCount = it
@@ -832,6 +874,7 @@ private fun WidgetLivePreview(
     showTomorrow: Boolean,
     showUpcoming: Boolean,
     showPayablesCount: Boolean,
+    payablesFilter: WidgetPayablesFilter = WidgetPayablesFilter.All,
     payables: List<Payable> = emptyList(),
     mainCurrency: String = "EUR",
     exchangeRatesMap: Map<String, ExchangeRate> = emptyMap(),
@@ -850,7 +893,7 @@ private fun WidgetLivePreview(
         if (backgroundImageUri != null) {
             AsyncImage(
                 model = backgroundImageUri,
-                contentDescription = "Widget background",
+                contentDescription = stringResource(R.string.wset_preview_bg_cd),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
@@ -874,6 +917,7 @@ private fun WidgetLivePreview(
                         ratesByCode = exchangeRatesMap,
                         showTomorrow = showTomorrow,
                         today = today,
+                        payablesFilter = payablesFilter,
                     )
                     val visibleUpcoming = upcomingPayables.take(5)
 
@@ -984,7 +1028,7 @@ private fun WidgetLivePreview(
 
                                 if (visibleUpcoming.isEmpty()) {
                                     Text(
-                                        text = "No upcoming payables",
+                                        text = stringResource(R.string.wset_preview_no_upcoming),
                                         color = textColor.copy(alpha = 0.8f),
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
@@ -1031,7 +1075,7 @@ private fun WidgetLivePreview(
                                 )
                             } else {
                                 Text(
-                                    text = "No Payables",
+                                    text = stringResource(R.string.wset_preview_no_payables),
                                     color = textColor,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
@@ -1056,7 +1100,7 @@ private fun WidgetLivePreview(
                         val label = if ((payable != null) && (daysUntil != null)) {
                             WidgetUtils.formatDueText(daysUntil, withDuePrefix = true)
                         } else {
-                            "No Payables"
+                            stringResource(R.string.wset_preview_no_payables)
                         }
                         Text(
                             text = label,
@@ -1104,7 +1148,7 @@ private fun requestPinWidget(context: Context, widgetSize: WidgetSize) {
     if (!appWidgetManager.isRequestPinAppWidgetSupported) {
         Toast.makeText(
             context,
-            "Your launcher doesn't support adding widgets directly. Add Payables from your home screen's Widgets menu.",
+            context.getString(R.string.wset_pin_not_supported),
             Toast.LENGTH_LONG,
         ).show()
         return
@@ -1139,24 +1183,14 @@ private fun requestPinWidget(context: Context, widgetSize: WidgetSize) {
     if (!requested) {
         Toast.makeText(
             context,
-            "Unable to add widget directly. Please add it from your home screen's Widgets menu.",
+            context.getString(R.string.wset_pin_failed),
             Toast.LENGTH_LONG,
         ).show()
     }
 }
 
 private fun openUnrestrictedBatterySettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        return
-    } catch (_: Exception) {
-        // Fallback to app details settings
-    }
-    try {
-        openAppDetailsSettings(context)
-    } catch (_: Exception) {
-        // Ignore if no Settings handler exists
-    }
+    SystemSettingsNavigator.openBatteryRestrictionsSettings(context)
 }
 
 @Composable
@@ -1175,16 +1209,16 @@ private fun BackgroundActivityStatusCard(
                 .padding(LocalAppDimensions.current.spacing.card),
         ) {
             Text(
-                text = "Background activity",
+                text = stringResource(R.string.wset_bg_activity_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (isUnrestricted) {
-                    "Unrestricted — widget stays active even when app is closed"
+                    stringResource(R.string.wset_bg_activity_unrestricted)
                 } else {
-                    "Optimized or restricted — tap to allow unrestricted background access"
+                    stringResource(R.string.wset_bg_activity_restricted)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

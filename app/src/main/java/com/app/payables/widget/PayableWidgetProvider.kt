@@ -95,11 +95,14 @@ class PayableWidgetProvider : BasePayableWidgetProvider() {
             val categoryColorsByName = categoryDao.getAllCategoriesList().associateBy(Category::name, Category::colorValue)
             val mainCurrency = settings.getDefaultCurrency()
             val showTomorrow = settings.getWidgetShowTomorrow()
+            val payablesFilter = settings.getWidgetPayablesFilter()
             val (formattedAmount, primaryLabel, count, countLabel, upcomingPayables) = WidgetUtils.buildFourByTwoSummary(
                 payables = payables,
                 mainCurrency = mainCurrency,
                 ratesByCode = ratesByCode,
                 showTomorrow = showTomorrow,
+                payablesFilter = payablesFilter,
+                context = context,
             )
 
             views.setTextViewText(R.id.text_total_amount, formattedAmount)

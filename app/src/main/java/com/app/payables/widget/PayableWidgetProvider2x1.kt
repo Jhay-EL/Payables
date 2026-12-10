@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.widget.RemoteViews
 import com.app.payables.R
+import com.app.payables.util.AppLanguageManager
 
 class PayableWidgetProvider2x1 : BasePayableWidgetProvider() {
 
@@ -47,10 +48,13 @@ class PayableWidgetProvider2x1 : BasePayableWidgetProvider() {
             if ((payable != null) && (daysUntil != null)) {
                 views.setTextViewText(
                     R.id.text_label,
-                    WidgetUtils.formatDueText(daysUntil, withDuePrefix = true),
+                    WidgetUtils.formatDueText(daysUntil, withDuePrefix = true, context = context),
                 )
             } else {
-                views.setTextViewText(R.id.text_label, "No Payables")
+                views.setTextViewText(
+                    R.id.text_label,
+                    AppLanguageManager.localizedContext(context).getString(R.string.widget_ui_no_payables),
+                )
             }
         }
     }

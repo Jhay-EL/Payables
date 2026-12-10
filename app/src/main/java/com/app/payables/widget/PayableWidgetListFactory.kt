@@ -21,14 +21,14 @@ class PayableWidgetListFactory(private val context: Context) : RemoteViewsServic
         val app = (context.applicationContext as? PayablesApplication) ?: return
         val dao = app.database.payableDao()
         val categoryDao = app.database.categoryDao()
-        val showAllActive = app.settingsManager.getWidgetShowTomorrow()
+        val filter = app.settingsManager.getWidgetPayablesFilter()
 
         runBlocking {
             try {
                 val allPayables = dao.getActivePayablesList()
                 val categories = categoryDao.getAllCategoriesList()
                 categoryColorsByName = categories.associateBy(Category::name, Category::colorValue)
-                payables = WidgetUtils.getUpcomingPayables(allPayables, showAllActive)
+                payables = WidgetUtils.getUpcomingPayables(allPayables, filter)
             } catch (e: Exception) {
                 e.printStackTrace()
                 payables = emptyList()
