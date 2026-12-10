@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.app.payables.MainActivity
 import com.app.payables.R
 import com.app.payables.data.Payable
@@ -36,13 +37,9 @@ class AppNotificationManager(private val context: Context) {
     companion object {
         private const val TAG = "AppNotificationManager"
         const val CHANNEL_ID = "payable_reminders"
-        private const val CHANNEL_NAME = "Payable Reminders"
         const val URGENT_CHANNEL_ID = "payable_reminders_urgent"
-        private const val URGENT_CHANNEL_NAME = "Urgent Payable Alerts"
         const val SILENT_CHANNEL_ID = "payable_reminders_silent"
-        private const val SILENT_CHANNEL_NAME = "Silent Payable Reminders"
         const val SUMMARY_CHANNEL_ID = "ai_payable_summaries"
-        private const val SUMMARY_CHANNEL_NAME = "AI Payable Summaries"
         private const val WEEKLY_SUMMARY_NOTIFICATION_ID = 9001
         private const val MONTHLY_SUMMARY_NOTIFICATION_ID = 9002
         private const val AGENT_REVIEW_NOTIFICATION_ID = 9003
@@ -56,7 +53,7 @@ class AppNotificationManager(private val context: Context) {
     }
 
     fun getDefaultPayablesSoundUri(): Uri {
-        return Uri.parse("android.resource://${context.packageName}/${R.raw.payables_default}")
+        return "android.resource://${context.packageName}/${R.raw.payables_default}".toUri()
     }
 
     fun resolveActiveNotificationSoundUri(): Uri? {
@@ -66,7 +63,7 @@ class AppNotificationManager(private val context: Context) {
             }
             SettingsManager.NOTIFICATION_SOUND_SILENT -> null
             SettingsManager.NOTIFICATION_SOUND_CUSTOM -> {
-                settingsManager.getNotificationSoundUri()?.let { Uri.parse(it) }
+                settingsManager.getNotificationSoundUri()?.toUri()
                     ?: getDefaultPayablesSoundUri()
             }
             else -> getDefaultPayablesSoundUri()
@@ -86,7 +83,7 @@ class AppNotificationManager(private val context: Context) {
     }
 
     private fun grantSystemUiReadPermissionIfNeeded(uri: Uri?) {
-        if (uri == null || uri.scheme != "content") return
+        if ((uri == null) || (uri.scheme != "content")) return
         try {
             context.grantUriPermission(
                 "com.android.systemui",
@@ -163,9 +160,9 @@ class AppNotificationManager(private val context: Context) {
             val existing = notificationManager.notificationChannels ?: return
             for (channel in existing) {
                 val id = channel.id ?: continue
-                val isObsoleteReminder = (id == CHANNEL_ID) || (id.startsWith("${CHANNEL_ID}_v") && id != activeReminderId)
-                val isObsoleteUrgent = (id == URGENT_CHANNEL_ID) || (id.startsWith("${URGENT_CHANNEL_ID}_v") && id != activeUrgentId)
-                val isObsoleteSummary = (id == SUMMARY_CHANNEL_ID) || (id.startsWith("${SUMMARY_CHANNEL_ID}_v") && id != activeSummaryId)
+                val isObsoleteReminder = (id == CHANNEL_ID) || (id.startsWith("${CHANNEL_ID}_v") && (id != activeReminderId))
+                val isObsoleteUrgent = (id == URGENT_CHANNEL_ID) || (id.startsWith("${URGENT_CHANNEL_ID}_v") && (id != activeUrgentId))
+                val isObsoleteSummary = (id == SUMMARY_CHANNEL_ID) || (id.startsWith("${SUMMARY_CHANNEL_ID}_v") && (id != activeSummaryId))
                 if (isObsoleteReminder || isObsoleteUrgent || isObsoleteSummary) {
                     notificationManager.deleteNotificationChannel(id)
                 }
@@ -366,7 +363,7 @@ class AppNotificationManager(private val context: Context) {
         } else {
             null
         }
-        val methodSuffix = if (showAmount && payable.paymentMethod.isNotBlank() && payable.paymentMethod != "Not set") {
+        val methodSuffix = if (showAmount && payable.paymentMethod.isNotBlank() && (payable.paymentMethod != "Not set")) {
             val methodLabel = LocalizedLabelMapper.paymentMethodLabel(locCtx, payable.paymentMethod)
             locCtx.getString(R.string.notif_via_method, methodLabel)
         } else {

@@ -24,11 +24,6 @@ object LocalizedLabelMapper {
         return stringResource(resId)
     }
 
-    fun billingCycleShortLabel(context: Context, cycle: String): String {
-        val resId = billingCycleShortResId(cycle) ?: return cycle
-        return context.getString(resId)
-    }
-
     @Composable
     fun billingCycleShortLabel(cycle: String): String {
         val resId = billingCycleShortResId(cycle) ?: return cycle

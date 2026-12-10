@@ -13,7 +13,7 @@ import java.util.Locale
 enum class AppLanguage(
     val tag: String,
     val nativeName: String,
-    @StringRes val localizedNameRes: Int,
+    @param:StringRes val localizedNameRes: Int,
 ) {
     SystemDefault("", "", R.string.language_system_default),
     English("en", "English", R.string.language_name_en),
@@ -34,8 +34,7 @@ enum class AppLanguage(
             if (tag.isNullOrBlank()) return SystemDefault
             val normalized = tag.replace('_', '-')
             entries.firstOrNull { it.tag.equals(normalized, ignoreCase = true) }?.let { return it }
-            val primary = normalized.substringBefore('-').lowercase(Locale.ROOT)
-            return when (primary) {
+            return when (normalized.substringBefore('-').lowercase(Locale.ROOT)) {
                 "en" -> English
                 "es" -> Spanish
                 "fr" -> French
@@ -59,8 +58,6 @@ object AppLanguageManager {
         return AppLanguage.fromLanguageTag(locales.toLanguageTags().substringBefore(','))
     }
 
-    fun getSelectedLanguageTag(): String = getSelectedLanguage().tag
-
     fun getDeviceSystemLocale(): Locale {
         val systemLocales = android.content.res.Resources.getSystem().configuration.locales
         return if (!systemLocales.isEmpty) systemLocales[0] else Locale.getDefault()
@@ -72,7 +69,7 @@ object AppLanguageManager {
             appLocales[0]?.let { return it }
         }
         val contextLocales = context?.resources?.configuration?.locales
-        if (contextLocales != null && !contextLocales.isEmpty) {
+        if ((contextLocales != null) && !contextLocales.isEmpty) {
             return contextLocales[0]
         }
         return getDeviceSystemLocale()
@@ -90,6 +87,7 @@ object AppLanguageManager {
     fun localizedContext(context: Context): Context {
         val locale = getEffectiveLocale(context)
         val config = Configuration(context.resources.configuration)
+        @Suppress("UsePropertyAccessSyntax")
         config.setLocales(LocaleList(locale))
         return context.createConfigurationContext(config)
     }

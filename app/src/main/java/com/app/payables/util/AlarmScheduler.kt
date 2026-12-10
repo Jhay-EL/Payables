@@ -44,15 +44,8 @@ class AlarmScheduler(private val context: Context) {
      * Returns true if exact alarms can be scheduled on this device/OS version.
      */
     fun canScheduleExactAlarms(): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        return (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) || alarmManager.canScheduleExactAlarms()
     }
-
-    /**
-     * Schedule an alarm for a specific payable at the given time.
-     * Defaults to [ReminderAlarmKind.DUE_DATE] for backward compatibility.
-     */
-    fun scheduleAlarm(payableId: String, timeInMillis: Long): Boolean =
-        scheduleAlarmForKind(ReminderAlarmKind.DUE_DATE, payableId, timeInMillis)
 
     /**
      * Schedule an alarm of [kind] for a specific payable at [timeInMillis].
