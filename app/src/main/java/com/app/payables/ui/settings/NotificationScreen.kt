@@ -40,11 +40,12 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -77,6 +78,7 @@ fun NotificationScreen(
     var pendingEnableAfterSettings by remember { mutableStateOf(value = false) }
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val settingsManager = remember { SettingsManager(context) }
     val notificationManager = remember { AppNotificationManager(context) }
@@ -134,7 +136,7 @@ fun NotificationScreen(
             } else {
                 val resolvedTitle = runCatching {
                     RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context)
-                }.getOrNull()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.notif_set_custom_tone)
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: resources.getString(R.string.notif_set_custom_tone)
                 settingsManager.setCustomNotificationSound(pickedUri.toString(), resolvedTitle)
                 applyNotificationSoundSelection(previewUri = pickedUri)
             }
@@ -152,7 +154,7 @@ fun NotificationScreen(
                 if (imported != null) {
                     val (savedUri, title) = imported
                     settingsManager.setCustomNotificationSound(savedUri, title)
-                    applyNotificationSoundSelection(previewUri = Uri.parse(savedUri))
+                    applyNotificationSoundSelection(previewUri = savedUri.toUri())
                 }
             }
         }
@@ -161,7 +163,7 @@ fun NotificationScreen(
     fun launchSystemRingtonePicker() {
         val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
             putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.notif_set_choose_sound_picker_title))
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, resources.getString(R.string.notif_set_choose_sound_picker_title))
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, notificationManager.resolveActiveNotificationSoundUri())
@@ -188,7 +190,7 @@ fun NotificationScreen(
     var monthlySummaryEnabled by remember { mutableStateOf(settingsManager.isAiMonthlySummaryEnabled()) }
     var isOnDeviceAi by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
     var hasCloudApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
-    var nanoAvailable by remember { mutableStateOf(false) }
+    var nanoAvailable by remember { mutableStateOf(value = false) }
 
     val isAiEnabled = if (isOnDeviceAi) nanoAvailable else hasCloudApiKey
 
@@ -251,7 +253,7 @@ fun NotificationScreen(
                 dueSelectedTime = formatNotificationTime(dueHour, dueMinute, is24Hour)
                 isOnDeviceAi = settingsManager.isOnDeviceAiEnabled()
                 hasCloudApiKey = settingsManager.hasGeminiApiKey()
-                if (isOnDeviceAi && app != null) {
+                if (isOnDeviceAi && (app != null)) {
                     coroutineScope.launch {
                         nanoAvailable = app.geminiNanoSubscriptionService.checkAvailability() is NanoAvailability.Available
                     }
@@ -490,10 +492,9 @@ fun NotificationScreen(
                     applyNotificationSoundSelection(previewUri = null)
                 },
                 onPickSystemRingtone = ::launchSystemRingtonePicker,
-                onImportAudioFile = {
-                    runCatching { audioFilePickerLauncher.launch(arrayOf("audio/*")) }
-                },
-            )
+            ) {
+                runCatching { audioFilePickerLauncher.launch(arrayOf("audio/*")) }
+            }
 
             // Lockscreen note
             Text(
@@ -521,12 +522,11 @@ fun NotificationScreen(
                         activeTimePicker = ActiveTimePickerTarget.AdvanceReminder
                     }
                 },
-                onSelectDays = { days ->
-                    advanceReminderDays = days
-                    settingsManager.setAdvanceReminderDays(days)
-                    rescheduleInBackground()
-                },
-            )
+            ) { days ->
+                advanceReminderDays = days
+                settingsManager.setAdvanceReminderDays(days)
+                rescheduleInBackground()
+            }
 
             Spacer(modifier = Modifier.height(spacing.section))
 
@@ -557,11 +557,10 @@ fun NotificationScreen(
                     dueShowAmount = show
                     settingsManager.setDueNotificationShowAmount(show)
                 },
-                onToggleQuickActions = { show ->
-                    dueQuickActions = show
-                    settingsManager.setDueNotificationQuickActions(show)
-                },
-            )
+            ) { show ->
+                dueQuickActions = show
+                settingsManager.setDueNotificationQuickActions(show)
+            }
 
             Spacer(modifier = Modifier.height(spacing.section))
 
@@ -628,13 +627,6 @@ private fun openNotificationChannelSettings(context: Context) {
 
 private fun openExactAlarmSettings(context: Context) {
     SystemSettingsNavigator.openExactAlarmSettings(context)
-}
-
-internal fun openAppDetailsSettings(context: Context) {
-    SystemSettingsNavigator.openAppDetailsSettings(
-        context,
-        highlightKey = SystemSettingsNavigator.APP_INFO_KEY_PERMISSIONS,
-    )
 }
 
 @Composable
@@ -714,7 +706,7 @@ private fun NotificationSettingsGroup(
     val (spacing) = LocalAppDimensions.current
     val pushInteraction = remember { MutableInteractionSource() }
     val lockscreenInteraction = remember { MutableInteractionSource() }
-    var soundMenuExpanded by remember { mutableStateOf(false) }
+    var soundMenuExpanded by remember { mutableStateOf(value = false) }
 
     // Top card - Push Notifications
     AppGroupedCard(
@@ -1062,8 +1054,6 @@ private fun AdvanceReminderOptionsGroup(
             else -> stringResource(R.string.notif_set_advance_time_subtitle)
         },
         enabled = subEnabled,
-        isFirst = false,
-        isLast = false,
         onClick = onPickTime,
     )
 
@@ -1081,8 +1071,6 @@ private fun AlertTimeCard(
     selectedTime: String,
     subtitle: String,
     enabled: Boolean,
-    isFirst: Boolean,
-    isLast: Boolean,
     onClick: () -> Unit,
 ) {
     val (spacing) = LocalAppDimensions.current
@@ -1091,8 +1079,8 @@ private fun AlertTimeCard(
 
     AppGroupedCard(
         onClick = onClick,
-        isFirst = isFirst,
-        isLast = isLast,
+        isFirst = false,
+        isLast = false,
         enabled = enabled,
         modifier = Modifier.graphicsLayer { alpha = cardAlpha },
         interactionSource = interaction,
@@ -1274,11 +1262,13 @@ private fun DueDateNotificationOptionsGroup(
         ),
     )
     val enabled = pushEnabled && dueDateEnabled
-    var styleMenuExpanded by remember { mutableStateOf(false) }
+    var styleMenuExpanded by remember { mutableStateOf(value = false) }
     LaunchedEffect(enabled) {
         if (!enabled) styleMenuExpanded = false
     }
-    val selectedOption = styleOptions.firstOrNull { it.first == selectedStyle } ?: styleOptions.first()
+    val (_, selectedStyleLabel, selectedStyleDescription) = styleOptions.firstOrNull { (styleKey) ->
+        styleKey == selectedStyle
+    } ?: styleOptions.first()
 
     val (spacing) = LocalAppDimensions.current
     val toggleAlpha = if (pushEnabled) 1f else 0.5f
@@ -1344,8 +1334,6 @@ private fun DueDateNotificationOptionsGroup(
             else -> stringResource(R.string.notif_set_due_date_time_subtitle)
         },
         enabled = enabled,
-        isFirst = false,
-        isLast = false,
         onClick = onPickTime,
     )
 
@@ -1387,7 +1375,7 @@ private fun DueDateNotificationOptionsGroup(
                     text = when {
                         !pushEnabled -> stringResource(R.string.notif_set_enable_push_first)
                         !dueDateEnabled -> stringResource(R.string.notif_set_enable_due_date_first)
-                        else -> selectedOption.third
+                        else -> selectedStyleDescription
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1398,7 +1386,7 @@ private fun DueDateNotificationOptionsGroup(
             Box {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = selectedOption.second,
+                        text = selectedStyleLabel,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = spacing.sm),
@@ -1574,7 +1562,7 @@ private fun AiSummaryNotificationsGroup(
         },
         isFirst = true,
         isLast = false,
-        enabled = canToggle || (pushEnabled && !aiEnabled && onConfigureAi != null),
+        enabled = canToggle || (pushEnabled && (onConfigureAi != null)),
         modifier = Modifier.graphicsLayer { alpha = cardAlpha },
     ) {
         Row(
@@ -1632,7 +1620,7 @@ private fun AiSummaryNotificationsGroup(
         },
         isFirst = false,
         isLast = true,
-        enabled = canToggle || (pushEnabled && !aiEnabled && onConfigureAi != null),
+        enabled = canToggle || (pushEnabled && (onConfigureAi != null)),
         modifier = Modifier.graphicsLayer { alpha = cardAlpha },
     ) {
         Row(
@@ -1689,7 +1677,7 @@ private fun TimePickerDialog(
     onConfirm: () -> Unit,
     timePickerState: TimePickerState,
 ) {
-    var showDial by remember { mutableStateOf(true) }
+    var showDial by remember { mutableStateOf(value = true) }
 
     AppTimePickerDialog(
         onDismissRequest = onCancel,

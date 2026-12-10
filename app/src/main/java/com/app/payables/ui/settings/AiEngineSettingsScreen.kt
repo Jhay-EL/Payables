@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,7 +42,6 @@ import kotlinx.coroutines.launch
  * (On-Device Gemini Nano via Android AICore vs. Cloud Gemini API Key).
  * Used across both AI Subscription Advisor and AI Email Scanner.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiEngineSettingsScreen(
     onBack: () -> Unit = {},
@@ -51,6 +51,7 @@ fun AiEngineSettingsScreen(
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
     val geminiService = remember { app?.geminiSubscriptionService }
@@ -60,7 +61,7 @@ fun AiEngineSettingsScreen(
     var selectedAiEngine by remember { mutableStateOf(settingsManager.getEmailScannerAiEngine()) }
     var geminiApiKey by remember { mutableStateOf(settingsManager.getGeminiApiKey()) }
     var selectedModel by remember { mutableStateOf(settingsManager.getGeminiModel()) }
-    var modelDropdownExpanded by remember { mutableStateOf(false) }
+    var modelDropdownExpanded by remember { mutableStateOf(value = false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -73,13 +74,13 @@ fun AiEngineSettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var isTestingKey by remember { mutableStateOf(false) }
+    var isTestingKey by remember { mutableStateOf(value = false) }
     var keyStatusMessage by remember { mutableStateOf<String?>(null) }
     var keyStatusSuccess by remember { mutableStateOf<Boolean?>(null) }
 
     var nanoAvailability by remember { mutableStateOf<NanoAvailability?>(null) }
-    var isCheckingNano by remember { mutableStateOf(false) }
-    var isDownloadingNano by remember { mutableStateOf(false) }
+    var isCheckingNano by remember { mutableStateOf(value = false) }
+    var isDownloadingNano by remember { mutableStateOf(value = false) }
     var nanoDownloadProgress by remember { mutableFloatStateOf(0f) }
     var nanoStatusError by remember { mutableStateOf<String?>(null) }
 
@@ -91,7 +92,7 @@ fun AiEngineSettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val isNanoUnsupported = nanoAvailability is NanoAvailability.Unavailable
-    val isOnDeviceMode = selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE && !isNanoUnsupported
+    val isOnDeviceMode = (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE) && !isNanoUnsupported
     val hasKey = geminiApiKey.trim().isNotEmpty()
 
     LaunchedEffect(geminiNanoService) {
@@ -106,7 +107,7 @@ fun AiEngineSettingsScreen(
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
             }
         } else {
-            nanoAvailability = NanoAvailability.Unavailable(context.getString(R.string.ai_eng_nano_not_supported))
+            nanoAvailability = NanoAvailability.Unavailable(resources.getString(R.string.ai_eng_nano_not_supported))
             if (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE) {
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
@@ -188,7 +189,7 @@ fun AiEngineSettingsScreen(
                                     coroutineScope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         snackbarHostState.showSnackbar(
-                                            message = context.getString(R.string.ai_eng_nano_not_supported),
+                                            message = resources.getString(R.string.ai_eng_nano_not_supported),
                                             duration = SnackbarDuration.Short,
                                         )
                                     }
@@ -269,7 +270,7 @@ fun AiEngineSettingsScreen(
                                 is NanoAvailability.Downloadable,
                                 is NanoAvailability.Downloading,
                                 -> {
-                                    if (isDownloadingNano || status is NanoAvailability.Downloading) {
+                                    if (isDownloadingNano || (status is NanoAvailability.Downloading)) {
                                         Text(
                                             text = stringResource(R.string.ai_eng_nano_downloading),
                                             style = MaterialTheme.typography.bodySmall,
@@ -301,7 +302,7 @@ fun AiEngineSettingsScreen(
                                                         nanoAvailability = geminiNanoService.checkAvailability()
                                                     } else {
                                                         nanoStatusError = res.exceptionOrNull()?.message
-                                                            ?: context.getString(R.string.ai_eng_nano_download_error)
+                                                            ?: resources.getString(R.string.ai_eng_nano_download_error)
                                                     }
                                                 }
                                             },
@@ -373,7 +374,7 @@ fun AiEngineSettingsScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                             val selectedModelLabel = SettingsManager.SUPPORTED_GEMINI_MODELS
-                                .firstOrNull { it.first == selectedModel }
+                                .firstOrNull { (id) -> id == selectedModel }
                                 ?.second
                                 ?.let { stringResource(R.string.ai_eng_gemini_model_name, it) }
                                 ?: selectedModel
@@ -478,38 +479,38 @@ fun AiEngineSettingsScreen(
                                         when (val result = geminiService.validateApiKey(geminiApiKey, selectedModel)) {
                                             is GeminiResult.Success -> {
                                                 keyStatusSuccess = true
-                                                keyStatusMessage = context.getString(R.string.ai_eng_key_verified, selectedModel)
+                                                keyStatusMessage = resources.getString(R.string.ai_eng_key_verified, selectedModel)
                                             }
                                             is GeminiResult.MissingApiKey -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = context.getString(R.string.ai_eng_key_enter_first)
+                                                keyStatusMessage = resources.getString(R.string.ai_eng_key_enter_first)
                                             }
                                             is GeminiResult.InvalidApiKey -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = result.detail ?: context.getString(R.string.ai_eng_key_invalid)
+                                                keyStatusMessage = result.detail ?: resources.getString(R.string.ai_eng_key_invalid)
                                             }
                                             is GeminiResult.RateLimitExceeded -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = context.getString(R.string.ai_eng_key_rate_limit)
+                                                keyStatusMessage = resources.getString(R.string.ai_eng_key_rate_limit)
                                             }
                                             is GeminiResult.HttpError -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = context.getString(
+                                                keyStatusMessage = resources.getString(
                                                     R.string.ai_eng_key_http_error,
                                                     result.statusCode,
-                                                    result.detail ?: context.getString(R.string.ai_eng_key_check_model_key),
+                                                    result.detail ?: resources.getString(R.string.ai_eng_key_check_model_key),
                                                 )
                                             }
                                             is GeminiResult.NetworkError -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = context.getString(
+                                                keyStatusMessage = resources.getString(
                                                     R.string.ai_eng_key_network_error,
-                                                    result.message ?: context.getString(R.string.ai_eng_key_check_internet),
+                                                    result.message ?: resources.getString(R.string.ai_eng_key_check_internet),
                                                 )
                                             }
                                             is GeminiResult.ParseError -> {
                                                 keyStatusSuccess = false
-                                                keyStatusMessage = context.getString(R.string.ai_eng_key_parse_error)
+                                                keyStatusMessage = resources.getString(R.string.ai_eng_key_parse_error)
                                             }
                                         }
                                         isTestingKey = false
@@ -553,13 +554,13 @@ fun AiEngineSettingsScreen(
                 }
             }
 
-            if (onOpenAiAdvisor != null || onOpenEmailScanner != null) {
+            if ((onOpenAiAdvisor != null) || (onOpenEmailScanner != null)) {
                 Spacer(modifier = Modifier.height(spacing.section))
                 AppSectionHeader(text = stringResource(R.string.ai_eng_section_powered_features))
 
-                if (onOpenAiAdvisor != null) {
+                onOpenAiAdvisor?.let { openAdvisor ->
                     AppGroupedCard(
-                        onClick = onOpenAiAdvisor,
+                        onClick = openAdvisor,
                         isFirst = true,
                         isLast = onOpenEmailScanner == null,
                     ) {
@@ -590,9 +591,9 @@ fun AiEngineSettingsScreen(
                     }
                 }
 
-                if (onOpenEmailScanner != null) {
+                onOpenEmailScanner?.let { openScanner ->
                     AppGroupedCard(
-                        onClick = onOpenEmailScanner,
+                        onClick = openScanner,
                         isFirst = onOpenAiAdvisor == null,
                         isLast = true,
                     ) {

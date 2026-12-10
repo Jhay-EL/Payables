@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +35,6 @@ import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentApiSettingsScreen(
     onBack: () -> Unit = {},
@@ -42,6 +42,7 @@ fun AgentApiSettingsScreen(
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
     val queryService = app?.payablesQueryService
@@ -59,7 +60,7 @@ fun AgentApiSettingsScreen(
     var allowWrites by remember { mutableStateOf(settingsManager.isExternalApiAllowWrites()) }
 
     var previewJson by remember { mutableStateOf<String?>(null) }
-    var isLoadingPreview by remember { mutableStateOf(false) }
+    var isLoadingPreview by remember { mutableStateOf(value = false) }
 
     val scrollState = rememberScrollState()
     val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
@@ -67,11 +68,12 @@ fun AgentApiSettingsScreen(
     val titleFlingBehavior = rememberTitleFlingBehavior(scrollState = scrollState)
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
+    @Suppress("UsePropertyAccessSyntax")
     fun copyToClipboard(label: String, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText(label, text))
         coroutineScope.launch {
-            snackbarHostState.showSnackbar(context.getString(R.string.agent_api_copied_snackbar, label))
+            snackbarHostState.showSnackbar(resources.getString(R.string.agent_api_copied_snackbar, label))
         }
     }
 
@@ -390,7 +392,7 @@ fun AgentApiSettingsScreen(
 
                     AppButton(
                         onClick = {
-                            if (queryService == null || isLoadingPreview) return@AppButton
+                            if ((queryService == null) || isLoadingPreview) return@AppButton
                             isLoadingPreview = true
                             coroutineScope.launch {
                                 previewJson = queryService.getPreviewJson()
@@ -439,7 +441,7 @@ fun AgentApiSettingsScreen(
                                     AppTextButton(
                                         onClick = {
                                             copyToClipboard(
-                                                context.getString(R.string.agent_api_json_clip_label),
+                                                resources.getString(R.string.agent_api_json_clip_label),
                                                 previewJson.orEmpty(),
                                             )
                                         },

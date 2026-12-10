@@ -27,12 +27,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.app.payables.PayablesApplication
 import com.app.payables.R
@@ -47,7 +47,6 @@ import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectEmailAccountScreen(
     onBack: () -> Unit = {},
@@ -55,6 +54,7 @@ fun ConnectEmailAccountScreen(
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
     val gmailClient = remember { app?.gmailOAuthScannerClient }
@@ -65,17 +65,17 @@ fun ConnectEmailAccountScreen(
     val defaultOutlookClientId = remember(outlookClient) { outlookClient?.defaultClientId().orEmpty() }
 
     var selectedProvider by remember { mutableStateOf(EmailProvider.GMAIL) }
-    var useManualImap by remember { mutableStateOf(false) }
+    var useManualImap by remember { mutableStateOf(value = false) }
     var outlookClientId by remember { mutableStateOf(defaultOutlookClientId) }
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
+    var showPassword by remember { mutableStateOf(value = false) }
     var customHost by remember { mutableStateOf(EmailProvider.GMAIL.defaultHost) }
     var customPort by remember { mutableStateOf(EmailProvider.GMAIL.defaultPort.toString()) }
 
-    var isConnecting by remember { mutableStateOf(false) }
-    var isTestingImap by remember { mutableStateOf(false) }
+    var isConnecting by remember { mutableStateOf(value = false) }
+    var isTestingImap by remember { mutableStateOf(value = false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusSuccess by remember { mutableStateOf<Boolean?>(null) }
 
@@ -87,8 +87,8 @@ fun ConnectEmailAccountScreen(
 
     fun saveAndFinish(newAccount: EmailAccountConfig) {
         val existingAccounts = EmailAccountStore.loadAccounts(settingsManager)
-        val existingIdx = existingAccounts.indexOfFirst {
-            it.email.equals(newAccount.email, ignoreCase = true) && it.provider == newAccount.provider
+        val existingIdx = existingAccounts.indexOfFirst { (_, existingProvider, existingEmail) ->
+            (existingEmail.equals(newAccount.email, ignoreCase = true)) && (existingProvider == newAccount.provider)
         }
         val updated = if (existingIdx >= 0) {
             existingAccounts.mapIndexed { idx, existing ->
@@ -154,7 +154,7 @@ fun ConnectEmailAccountScreen(
     val showImapForm = !supportsDirectOAuth || useManualImap
     val canSaveImap = email.trim().contains("@") &&
         password.isNotBlank() &&
-        (selectedProvider != EmailProvider.CUSTOM_IMAP || customHost.trim().isNotEmpty())
+        ((selectedProvider != EmailProvider.CUSTOM_IMAP) || customHost.trim().isNotEmpty())
 
     AppTopBarScaffold(
         scrollBehavior = topBarScrollBehavior,
@@ -320,7 +320,7 @@ fun ConnectEmailAccountScreen(
                                     onClick = {
                                         if (gmailClient == null) {
                                             statusSuccess = false
-                                            statusMessage = context.getString(R.string.connect_email_google_unavailable)
+                                            statusMessage = resources.getString(R.string.connect_email_google_unavailable)
                                             return@AppButton
                                         }
                                         isConnecting = true
@@ -363,7 +363,7 @@ fun ConnectEmailAccountScreen(
                                 }
                             }
                         }
-                    } else if (!manualImap && provider == EmailProvider.OUTLOOK) {
+                    } else if (!manualImap && (provider == EmailProvider.OUTLOOK)) {
                         AppGroupedCard(
                             onClick = {},
                             enabled = false,
@@ -443,11 +443,11 @@ fun ConnectEmailAccountScreen(
                                                 .onFailure {
                                                     isConnecting = false
                                                     statusSuccess = false
-                                                    statusMessage = context.getString(R.string.connect_email_ms_browser_error)
+                                                    statusMessage = resources.getString(R.string.connect_email_ms_browser_error)
                                                 }
                                         } else {
                                             statusSuccess = false
-                                            statusMessage = context.getString(R.string.connect_email_ms_unavailable)
+                                            statusMessage = resources.getString(R.string.connect_email_ms_unavailable)
                                         }
                                     },
                                     enabled = outlookClientId.trim().isNotEmpty() && !isConnecting,
@@ -601,7 +601,7 @@ fun ConnectEmailAccountScreen(
                                                 when (val res = imapClient.testConnection(candidate)) {
                                                     is ImapConnectionResult.Success -> {
                                                         statusSuccess = true
-                                                        statusMessage = context.getString(R.string.connect_email_connection_verified, res.inboxMessageCount)
+                                                        statusMessage = resources.getString(R.string.connect_email_connection_verified, res.inboxMessageCount)
                                                     }
                                                     is ImapConnectionResult.AuthenticationFailed -> {
                                                         statusSuccess = false

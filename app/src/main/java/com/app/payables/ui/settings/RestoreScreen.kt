@@ -3,7 +3,7 @@
 package com.app.payables.ui.settings
 
 import android.app.Activity
-import android.content.Context
+import android.content.res.Resources
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ fun RestoreScreen(
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val application = context.applicationContext as PayablesApplication
     val database = application.database
@@ -98,7 +100,7 @@ fun RestoreScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             retry?.invoke()
         } else {
-            Toast.makeText(context, context.getString(R.string.restore_drive_permission_denied), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.restore_drive_permission_denied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -125,7 +127,7 @@ fun RestoreScreen(
             }
             is GoogleDriveManager.BackupInfoResult.NeedsConsent -> {
                 lastBackupInfo = null
-                driveStatusError = context.getString(R.string.restore_drive_additional_permission)
+                driveStatusError = resources.getString(R.string.restore_drive_additional_permission)
                 pendingConsentRetry = {
                     coroutineScope.launch { refreshBackupInfo() }
                 }
@@ -153,7 +155,7 @@ fun RestoreScreen(
                     isSignedIn = true
                     signedInEmail = signInResult.account.email
                     refreshBackupInfo()
-                    Toast.makeText(context, context.getString(R.string.restore_signed_in_as, signInResult.account.email), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.restore_signed_in_as, signInResult.account.email), Toast.LENGTH_SHORT).show()
                 }
                 is GoogleDriveManager.SignInResult.Failure -> {
                     Toast.makeText(context, signInResult.message, Toast.LENGTH_LONG).show()
@@ -164,7 +166,7 @@ fun RestoreScreen(
 
     suspend fun runRestore(backupData: BackupData, sourceLabel: String) {
         if (backupData.isEmpty()) {
-            Toast.makeText(context, context.getString(R.string.restore_backup_empty), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.restore_backup_empty), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -180,11 +182,11 @@ fun RestoreScreen(
         }.await()
 
         if (summary == null) {
-            Toast.makeText(context, context.getString(R.string.restore_cancelled), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.restore_cancelled), Toast.LENGTH_SHORT).show()
             return
         }
 
-        val message = formatRestoreSummaryToast(context, summary, sourceLabel)
+        val message = formatRestoreSummaryToast(resources, summary, sourceLabel)
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
@@ -278,7 +280,7 @@ fun RestoreScreen(
                                     signedInEmail = null
                                     lastBackupInfo = null
                                     driveStatusError = null
-                                    Toast.makeText(context, context.getString(R.string.restore_signed_out), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.restore_signed_out), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             enabled = !isRestoring,
@@ -313,31 +315,31 @@ fun RestoreScreen(
                                         BackupData.fromJsonOrNull(downloadResult.jsonData)
                                     }
                                     if (backupData == null) {
-                                        Toast.makeText(context, context.getString(R.string.restore_invalid_backup_file), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, resources.getString(R.string.restore_invalid_backup_file), Toast.LENGTH_SHORT).show()
                                     } else {
-                                        runRestore(backupData, context.getString(R.string.restore_source_google_drive))
+                                        runRestore(backupData, resources.getString(R.string.restore_source_google_drive))
                                     }
                                 }
                                 is GoogleDriveManager.DownloadResult.NotFound -> {
                                     lastBackupInfo = null
-                                    Toast.makeText(context, context.getString(R.string.restore_no_backup_on_drive), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.restore_no_backup_on_drive), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.DownloadResult.NotSignedIn -> {
                                     isSignedIn = false
                                     signedInEmail = null
                                     lastBackupInfo = null
-                                    Toast.makeText(context, context.getString(R.string.restore_drive_sign_in_again), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.restore_drive_sign_in_again), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.DownloadResult.NeedsConsent -> {
                                     pendingConsentRetry = { triggerCloudRestore() }
                                     consentLauncher.launch(downloadResult.intent)
                                 }
                                 is GoogleDriveManager.DownloadResult.Failure -> {
-                                    Toast.makeText(context, context.getString(R.string.restore_failed_with_reason, downloadResult.message), Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, resources.getString(R.string.restore_failed_with_reason, downloadResult.message), Toast.LENGTH_LONG).show()
                                 }
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.restore_failed_with_reason, e.message), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.restore_failed_with_reason, e.message), Toast.LENGTH_SHORT).show()
                         } finally {
                             isRestoring = false
                         }
@@ -394,16 +396,16 @@ fun RestoreScreen(
                                 }
                             }
                             if (backupData == null) {
-                                Toast.makeText(context, context.getString(R.string.restore_invalid_or_unsupported), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.restore_invalid_or_unsupported), Toast.LENGTH_SHORT).show()
                             } else {
-                                runRestore(backupData, context.getString(R.string.restore_source_local_backup))
+                                runRestore(backupData, resources.getString(R.string.restore_source_local_backup))
                             }
                         } catch (e: Exception) {
                             Toast.makeText(
                                 context,
-                                context.getString(
+                                resources.getString(
                                     R.string.restore_failed_backup_reason,
-                                    e.localizedMessage ?: context.getString(R.string.restore_unknown_error),
+                                    e.localizedMessage ?: resources.getString(R.string.restore_unknown_error),
                                 ),
                                 Toast.LENGTH_SHORT,
                             ).show()
@@ -509,15 +511,15 @@ fun RestoreScreen(
     }
 }
 
-private fun formatRestoreSummaryToast(context: Context, summary: RestoreSummary, sourceLabel: String): String {
+private fun formatRestoreSummaryToast(resources: Resources, summary: RestoreSummary, sourceLabel: String): String {
     val restoredTotal = summary.payablesRestored + summary.categoriesRestored + summary.paymentMethodsRestored
     return when {
         (restoredTotal == 0) && (summary.iconsRestored == 0) && (summary.skippedCount > 0) ->
-            context.getString(R.string.restore_summary_nothing_restored, summary.skippedCount)
+            resources.getString(R.string.restore_summary_nothing_restored, summary.skippedCount)
         summary.skippedCount > 0 ->
-            context.getString(R.string.restore_summary_with_skipped, sourceLabel, summary.payablesRestored, summary.skippedCount)
+            resources.getString(R.string.restore_summary_with_skipped, sourceLabel, summary.payablesRestored, summary.skippedCount)
         else ->
-            context.getString(R.string.restore_summary_completed, sourceLabel, summary.payablesRestored)
+            resources.getString(R.string.restore_summary_completed, sourceLabel, summary.payablesRestored)
     }
 }
 

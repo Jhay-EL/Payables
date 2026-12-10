@@ -22,9 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,7 +41,6 @@ import com.app.payables.theme.*
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmailScannerSettingsScreen(
     onBack: () -> Unit = {},
@@ -51,6 +50,7 @@ fun EmailScannerSettingsScreen(
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
     val geminiNanoService = remember { app?.geminiNanoSubscriptionService }
@@ -62,7 +62,7 @@ fun EmailScannerSettingsScreen(
     var isOnDeviceMode by remember { mutableStateOf(settingsManager.isOnDeviceAiEnabled()) }
     var activeEngineLabel by remember { mutableStateOf(settingsManager.getActiveAiEngineDisplayName()) }
     var hasApiKey by remember { mutableStateOf(settingsManager.hasGeminiApiKey()) }
-    var nanoReady by remember { mutableStateOf(false) }
+    var nanoReady by remember { mutableStateOf(value = false) }
     var scanWindowMonths by remember { mutableIntStateOf(settingsManager.getEmailScanWindowMonths()) }
     var accounts by remember { mutableStateOf(EmailAccountStore.loadAccounts(settingsManager)) }
 
@@ -81,7 +81,7 @@ fun EmailScannerSettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         refreshStateFromPrefs()
-        if (isOnDeviceMode && geminiNanoService != null) {
+        if (isOnDeviceMode && (geminiNanoService != null)) {
             nanoReady = geminiNanoService.checkAvailability() is NanoAvailability.Available
         }
     }
@@ -89,7 +89,7 @@ fun EmailScannerSettingsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshStateFromPrefs()
-                if (isOnDeviceMode && geminiNanoService != null) {
+                if (isOnDeviceMode && (geminiNanoService != null)) {
                     coroutineScope.launch {
                         nanoReady = geminiNanoService.checkAvailability() is NanoAvailability.Available
                     }
@@ -119,8 +119,8 @@ fun EmailScannerSettingsScreen(
     ) {
         val targetId = pendingConsentAccountId
         pendingConsentAccountId = null
-        if (targetId != null) {
-            accountStatusById = accountStatusById + (targetId to (true to context.getString(R.string.email_scan_permission_approved)))
+        targetId?.let { id ->
+            accountStatusById += (id to (true to resources.getString(R.string.email_scan_permission_approved)))
         }
     }
 
@@ -318,15 +318,15 @@ fun EmailScannerSettingsScreen(
                                             val entry: Pair<Boolean, String> = when (account.authMode) {
                                                 EmailAuthMode.GOOGLE_OAUTH -> {
                                                     if (gmailClient == null) {
-                                                        false to context.getString(R.string.email_scan_gmail_unavailable)
+                                                        false to resources.getString(R.string.email_scan_gmail_unavailable)
                                                     } else {
                                                         when (val res = gmailClient.testConnection(account.email)) {
                                                             is GmailTestResult.Success ->
-                                                                true to context.getString(R.string.email_scan_connected_google, res.totalMessages)
+                                                                true to resources.getString(R.string.email_scan_connected_google, res.totalMessages)
                                                             is GmailTestResult.NeedsConsent -> {
                                                                 pendingConsentAccountId = account.id
                                                                 gmailConsentLauncher.launch(res.intent)
-                                                                false to context.getString(R.string.email_scan_approve_gmail_permission)
+                                                                false to resources.getString(R.string.email_scan_approve_gmail_permission)
                                                             }
                                                             is GmailTestResult.Failure ->
                                                                 false to res.message
@@ -335,11 +335,11 @@ fun EmailScannerSettingsScreen(
                                                 }
                                                 EmailAuthMode.MICROSOFT_OAUTH -> {
                                                     if (outlookClient == null) {
-                                                        false to context.getString(R.string.email_scan_outlook_unavailable)
+                                                        false to resources.getString(R.string.email_scan_outlook_unavailable)
                                                     } else {
                                                         when (val res = outlookClient.testConnection(account, settingsManager)) {
                                                             is ImapConnectionResult.Success ->
-                                                                true to context.getString(R.string.email_scan_connected_microsoft, res.inboxMessageCount)
+                                                                true to resources.getString(R.string.email_scan_connected_microsoft, res.inboxMessageCount)
                                                             is ImapConnectionResult.AuthenticationFailed ->
                                                                 false to res.message
                                                             is ImapConnectionResult.ConnectionError ->
@@ -349,11 +349,11 @@ fun EmailScannerSettingsScreen(
                                                 }
                                                 EmailAuthMode.IMAP_PASSWORD -> {
                                                     if (imapClient == null) {
-                                                        false to context.getString(R.string.email_scan_imap_unavailable)
+                                                        false to resources.getString(R.string.email_scan_imap_unavailable)
                                                     } else {
                                                         when (val res = imapClient.testConnection(account)) {
                                                             is ImapConnectionResult.Success ->
-                                                                true to context.getString(R.string.email_scan_connected_imap, res.inboxMessageCount)
+                                                                true to resources.getString(R.string.email_scan_connected_imap, res.inboxMessageCount)
                                                             is ImapConnectionResult.AuthenticationFailed ->
                                                                 false to res.message
                                                             is ImapConnectionResult.ConnectionError ->
@@ -362,7 +362,7 @@ fun EmailScannerSettingsScreen(
                                                     }
                                                 }
                                             }
-                                            accountStatusById = accountStatusById + (account.id to entry)
+                                            accountStatusById += (account.id to entry)
                                             testingAccountId = null
                                         }
                                     },
@@ -393,11 +393,11 @@ fun EmailScannerSettingsScreen(
                                 }
                             }
 
-                            if (statusEntry != null) {
+                            statusEntry?.let { (ok, message) ->
                                 Text(
-                                    text = statusEntry.second,
+                                    text = message,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (statusEntry.first) {
+                                    color = if (ok) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.error
@@ -563,8 +563,8 @@ fun EmailScannerSettingsScreen(
             confirmButton = {
                 AppTextButton(
                     onClick = {
-                        persistAccounts(accounts.filterNot { it.id == target.id })
-                        accountStatusById = accountStatusById - target.id
+                        persistAccounts(accounts.filterNot { (id) -> id == target.id })
+                        accountStatusById -= target.id
                         accountPendingDelete = null
                     },
                     shapes = ButtonDefaults.shapes(),

@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -224,6 +225,7 @@ fun AppearanceScreen(
             SectionHeader(text = stringResource(R.string.appear_section_app_icon))
 
             val context = LocalContext.current
+            val resources = LocalResources.current
             var selectedAppIcon by remember {
                 mutableStateOf(
                     runCatching { AppIconManager.getActiveIcon(context) }.getOrDefault(AppIconOption.Default),
@@ -232,25 +234,24 @@ fun AppearanceScreen(
             AppIconPickerCard(
                 selectedIcon = selectedAppIcon,
                 iconBackgroundColor = iconBackgroundColor,
-                onSelectIcon = { option ->
-                    if (option == selectedAppIcon) return@AppIconPickerCard
-                    val applied = AppIconManager.applyIcon(context, option)
-                    if (applied) {
-                        selectedAppIcon = option
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.appear_app_icon_updated, option.displayName),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    } else {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.appear_app_icon_failed),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                },
-            )
+            ) { option ->
+                if (option == selectedAppIcon) return@AppIconPickerCard
+                val applied = AppIconManager.applyIcon(context, option)
+                if (applied) {
+                    selectedAppIcon = option
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.appear_app_icon_updated, option.displayName),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.appear_app_icon_failed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }

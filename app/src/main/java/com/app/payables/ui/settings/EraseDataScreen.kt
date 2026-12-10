@@ -11,8 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
 import com.app.payables.R
@@ -26,6 +26,7 @@ fun EraseDataScreen(
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val application = context.applicationContext as? PayablesApplication
     val payableRepository = application?.payableRepository
@@ -84,8 +85,8 @@ fun EraseDataScreen(
                     isFirst = true,
                     isLast = false,
                     onClick = {
-                        dialogTitle = context.getString(R.string.erase_active_title)
-                        dialogText = context.getString(R.string.erase_active_confirm_message)
+                        dialogTitle = resources.getString(R.string.erase_active_title)
+                        dialogText = resources.getString(R.string.erase_active_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deleteActivePayables(categoryRepository)
@@ -100,8 +101,8 @@ fun EraseDataScreen(
                     isFirst = false,
                     isLast = false,
                     onClick = {
-                        dialogTitle = context.getString(R.string.erase_finished_title)
-                        dialogText = context.getString(R.string.erase_finished_confirm_message)
+                        dialogTitle = resources.getString(R.string.erase_finished_title)
+                        dialogText = resources.getString(R.string.erase_finished_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deleteFinishedPayables(categoryRepository)
@@ -116,8 +117,8 @@ fun EraseDataScreen(
                     isFirst = false,
                     isLast = true,
                     onClick = {
-                        dialogTitle = context.getString(R.string.erase_paused_title)
-                        dialogText = context.getString(R.string.erase_paused_confirm_message)
+                        dialogTitle = resources.getString(R.string.erase_paused_title)
+                        dialogText = resources.getString(R.string.erase_paused_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deletePausedPayables(categoryRepository)
@@ -136,8 +137,8 @@ fun EraseDataScreen(
                     isFirst = true,
                     isLast = false,
                     onClick = {
-                        dialogTitle = context.getString(R.string.erase_payment_methods_dialog_title)
-                        dialogText = context.getString(R.string.erase_payment_methods_confirm_message)
+                        dialogTitle = resources.getString(R.string.erase_payment_methods_dialog_title)
+                        dialogText = resources.getString(R.string.erase_payment_methods_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.resetAllPaymentMethods()
@@ -153,8 +154,8 @@ fun EraseDataScreen(
                     isFirst = false,
                     isLast = false,
                     onClick = {
-                        dialogTitle = context.getString(R.string.erase_custom_categories_dialog_title)
-                        dialogText = context.getString(R.string.erase_custom_categories_confirm_message)
+                        dialogTitle = resources.getString(R.string.erase_custom_categories_dialog_title)
+                        dialogText = resources.getString(R.string.erase_custom_categories_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 categoryRepository?.deleteAllCustomCategories()
@@ -169,8 +170,8 @@ fun EraseDataScreen(
                     isFirst = false,
                     isLast = true,
                     onClick = {
-                        dialogTitle = context.getString(R.string.erase_custom_icons_dialog_title)
-                        dialogText = context.getString(R.string.erase_custom_icons_confirm_message)
+                        dialogTitle = resources.getString(R.string.erase_custom_icons_dialog_title)
+                        dialogText = resources.getString(R.string.erase_custom_icons_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 ImportedIconsStore.clearAllIcons(context)
@@ -189,8 +190,8 @@ fun EraseDataScreen(
                     isFirst = true,
                     isLast = true,
                     onClick = {
-                        dialogTitle = context.getString(R.string.erase_all_title)
-                        dialogText = context.getString(R.string.erase_all_confirm_message)
+                        dialogTitle = resources.getString(R.string.erase_all_title)
+                        dialogText = resources.getString(R.string.erase_all_confirm_message)
                         onConfirm = {
                             coroutineScope.launch {
                                 payableRepository?.deleteAllPayables(categoryRepository)

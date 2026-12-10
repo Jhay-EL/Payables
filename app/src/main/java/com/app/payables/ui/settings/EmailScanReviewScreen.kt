@@ -3,6 +3,7 @@
 package com.app.payables.ui.settings
 
 import android.content.Context
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -27,16 +28,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.app.payables.PayablesApplication
 import com.app.payables.R
+import com.app.payables.data.CustomPaymentMethod
 import com.app.payables.data.DetectedSubscription
+import com.app.payables.data.EmailAccountConfig
 import com.app.payables.data.EmailAccountStore
 import com.app.payables.data.EmailAuthMode
 import com.app.payables.data.FilteredEmailMessage
@@ -52,6 +55,7 @@ import com.app.payables.data.SubscriptionDeduplicator
 import com.app.payables.data.SubscriptionMatchStatus
 import com.app.payables.theme.*
 import com.app.payables.ui.AddPayableScreen
+import com.app.payables.ui.CategoryData
 import com.app.payables.ui.PayableItemData
 import com.app.payables.util.BrandSearchOutcome
 import com.app.payables.util.CurrencyFormatter
@@ -70,7 +74,6 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmailScanReviewScreen(
     onBack: () -> Unit = {},
@@ -78,6 +81,7 @@ fun EmailScanReviewScreen(
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val platformLocale = LocalLocale.current.platformLocale
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
@@ -95,28 +99,28 @@ fun EmailScanReviewScreen(
     var progress by remember { mutableStateOf<ScanProgress>(ScanProgress.Idle) }
     var reviewItems by remember { mutableStateOf<List<ReviewedSubscriptionItem>>(emptyList()) }
     var editingItemIndex by remember { mutableStateOf<Int?>(null) }
-    var isImporting by remember { mutableStateOf(false) }
+    var isImporting by remember { mutableStateOf(value = false) }
     var importResultMessage by remember { mutableStateOf<String?>(null) }
 
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
 
     // Execute scan + AI extraction + Brandfetch logo/color enrichment pipeline
     LaunchedEffect(scanRunNonce) {
-        if (geminiService == null || imapClient == null || payableRepository == null) {
-            progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_services_unavailable))
+        if ((geminiService == null) || (imapClient == null) || (payableRepository == null)) {
+            progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_services_unavailable))
             return@LaunchedEffect
         }
 
         val useOnDeviceNano = settingsManager.getEmailScannerAiEngine() == SettingsManager.AI_ENGINE_ON_DEVICE
         val apiKey = settingsManager.getGeminiApiKey()
         if (!useOnDeviceNano && apiKey.isBlank()) {
-            progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_missing_api_key_detail))
+            progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_missing_api_key_detail))
             return@LaunchedEffect
         }
 
-        val enabledAccounts = EmailAccountStore.loadAccounts(settingsManager).filter { it.enabled }
+        val enabledAccounts = EmailAccountStore.loadAccounts(settingsManager).filter(EmailAccountConfig::enabled)
         if (enabledAccounts.isEmpty()) {
-            progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_no_accounts))
+            progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_no_accounts))
             return@LaunchedEffect
         }
 
@@ -124,10 +128,10 @@ fun EmailScanReviewScreen(
         val model = settingsManager.getGeminiModel()
         val defaultCurrency = settingsManager.getDefaultCurrency()
         val existingCategories = runCatching {
-            categoryRepository?.getAllCategories()?.first()?.map { it.name }.orEmpty()
+            categoryRepository?.getAllCategories()?.first()?.map(CategoryData::name).orEmpty()
         }.getOrDefault(emptyList())
         val existingPaymentMethods = runCatching {
-            val saved = customPaymentMethodRepository?.getAllCustomPaymentMethodsList()?.map { it.name }.orEmpty()
+            val saved = customPaymentMethodRepository?.getAllCustomPaymentMethodsList()?.map(CustomPaymentMethod::name).orEmpty()
             (saved + listOf("PayPal", "Apple Pay", "Google Pay", "Credit Card", "Debit Card", "Bank Transfer")).distinct()
         }.getOrDefault(emptyList())
 
@@ -150,27 +154,19 @@ fun EmailScanReviewScreen(
                 }
                 val fetchResult = when (account.authMode) {
                     EmailAuthMode.GOOGLE_OAUTH -> {
-                        if (gmailClient != null) {
-                            gmailClient.fetchBillingCandidates(
-                                account = account,
-                                windowMonths = windowMonths,
-                                onMatchedProgress = onProgress,
-                            )
-                        } else {
-                            ImapFetchResult.Error(context.getString(R.string.scan_rev_error_gmail_unavailable))
-                        }
+                        gmailClient?.fetchBillingCandidates(
+                            account = account,
+                            windowMonths = windowMonths,
+                            onMatchedProgress = onProgress,
+                        ) ?: ImapFetchResult.Error(resources.getString(R.string.scan_rev_error_gmail_unavailable))
                     }
                     EmailAuthMode.MICROSOFT_OAUTH -> {
-                        if (outlookClient != null) {
-                            outlookClient.fetchBillingCandidates(
-                                account = account,
-                                windowMonths = windowMonths,
-                                settingsManager = settingsManager,
-                                onMatchedProgress = onProgress,
-                            )
-                        } else {
-                            ImapFetchResult.Error(context.getString(R.string.scan_rev_error_outlook_unavailable))
-                        }
+                        outlookClient?.fetchBillingCandidates(
+                            account = account,
+                            windowMonths = windowMonths,
+                            settingsManager = settingsManager,
+                            onMatchedProgress = onProgress,
+                        ) ?: ImapFetchResult.Error(resources.getString(R.string.scan_rev_error_outlook_unavailable))
                     }
                     EmailAuthMode.IMAP_PASSWORD -> {
                         imapClient.fetchBillingCandidates(
@@ -191,7 +187,7 @@ fun EmailScanReviewScreen(
                 }
             }
 
-            if (accountsScanned == 0 && warnings.isNotEmpty()) {
+            if ((accountsScanned == 0) && warnings.isNotEmpty()) {
                 progress = ScanProgress.Failed(warnings.first())
                 return@LaunchedEffect
             }
@@ -210,23 +206,18 @@ fun EmailScanReviewScreen(
             }
 
             val extractionResult = if (useOnDeviceNano) {
-                if (geminiNanoService == null) {
-                    GeminiResult.NetworkError(context.getString(R.string.scan_rev_error_nano_unavailable))
-                } else {
-                    geminiNanoService.extractSubscriptions(
-                        emails = allCandidates,
-                        existingCategoryNames = existingCategories,
-                        existingPaymentMethods = existingPaymentMethods,
-                        defaultCurrency = defaultCurrency,
-                        onEmailProgress = { emailIndex, totalEmails ->
-                            progress = ScanProgress.Analyzing(
-                                batchIndex = emailIndex,
-                                totalBatches = totalEmails,
-                                totalCandidates = allCandidates.size,
-                            )
-                        },
+                geminiNanoService?.extractSubscriptions(
+                    emails = allCandidates,
+                    existingCategoryNames = existingCategories,
+                    existingPaymentMethods = existingPaymentMethods,
+                    defaultCurrency = defaultCurrency,
+                ) { emailIndex, totalEmails ->
+                    progress = ScanProgress.Analyzing(
+                        batchIndex = emailIndex,
+                        totalBatches = totalEmails,
+                        totalCandidates = allCandidates.size,
                     )
-                }
+                } ?: GeminiResult.NetworkError(resources.getString(R.string.scan_rev_error_nano_unavailable))
             } else {
                 geminiService.extractSubscriptions(
                     emails = allCandidates,
@@ -235,14 +226,13 @@ fun EmailScanReviewScreen(
                     model = model,
                     defaultCurrency = defaultCurrency,
                     existingPaymentMethods = existingPaymentMethods,
-                    onBatchProgress = { batchIndex, totalBatches ->
-                        progress = ScanProgress.Analyzing(
-                            batchIndex = batchIndex,
-                            totalBatches = totalBatches,
-                            totalCandidates = allCandidates.size,
-                        )
-                    },
-                )
+                ) { batchIndex, totalBatches ->
+                    progress = ScanProgress.Analyzing(
+                        batchIndex = batchIndex,
+                        totalBatches = totalBatches,
+                        totalCandidates = allCandidates.size,
+                    )
+                }
             }
 
             when (extractionResult) {
@@ -260,11 +250,10 @@ fun EmailScanReviewScreen(
                         enrichWithBrandAssets(
                             context = context,
                             items = classified,
-                            onItemEnriched = {
-                                val c = doneCount.incrementAndGet()
-                                progress = ScanProgress.Enriching(completed = c, total = classified.size)
-                            },
-                        )
+                        ) {
+                            val c = doneCount.incrementAndGet()
+                            progress = ScanProgress.Enriching(completed = c, total = classified.size)
+                        }
                     } else {
                         classified
                     }
@@ -281,37 +270,37 @@ fun EmailScanReviewScreen(
                     )
                 }
                 is GeminiResult.MissingApiKey ->
-                    progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_missing_api_key))
+                    progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_missing_api_key))
                 is GeminiResult.InvalidApiKey ->
-                    progress = ScanProgress.Failed(extractionResult.detail ?: context.getString(R.string.scan_rev_error_invalid_api_key))
+                    progress = ScanProgress.Failed(extractionResult.detail ?: resources.getString(R.string.scan_rev_error_invalid_api_key))
                 is GeminiResult.RateLimitExceeded ->
-                    progress = ScanProgress.Failed(context.getString(R.string.scan_rev_error_rate_limit))
+                    progress = ScanProgress.Failed(resources.getString(R.string.scan_rev_error_rate_limit))
                 is GeminiResult.HttpError ->
                     progress = ScanProgress.Failed(
-                        context.getString(R.string.scan_rev_error_http, extractionResult.statusCode, extractionResult.detail.orEmpty()),
+                        resources.getString(R.string.scan_rev_error_http, extractionResult.statusCode, extractionResult.detail.orEmpty()),
                     )
                 is GeminiResult.NetworkError ->
                     progress = ScanProgress.Failed(
-                        context.getString(R.string.scan_rev_error_network, extractionResult.message.orEmpty()),
+                        resources.getString(R.string.scan_rev_error_network, extractionResult.message.orEmpty()),
                     )
                 is GeminiResult.ParseError ->
                     progress = ScanProgress.Failed(
-                        context.getString(R.string.scan_rev_error_parse, extractionResult.message.orEmpty()),
+                        resources.getString(R.string.scan_rev_error_parse, extractionResult.message.orEmpty()),
                     )
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            progress = ScanProgress.Failed(e.message ?: context.getString(R.string.scan_rev_error_generic))
+            progress = ScanProgress.Failed(e.message ?: resources.getString(R.string.scan_rev_error_generic))
         }
     }
 
     // Full Edit Payable Screen with smooth shared-axis transition when user taps Edit on a detected subscription
     val activeEditIdx = editingItemIndex
     val activeEditItem = activeEditIdx?.let { reviewItems.getOrNull(it) }
-    val isEditingItem = activeEditIdx != null && activeEditItem != null
+    val isEditingItem = (activeEditIdx != null) && (activeEditItem != null)
     var lastEditingPair by remember { mutableStateOf<Pair<Int, ReviewedSubscriptionItem>?>(null) }
-    if (activeEditIdx != null && activeEditItem != null) {
+    if ((activeEditIdx != null) && (activeEditItem != null)) {
         lastEditingPair = activeEditIdx to activeEditItem
     }
 
@@ -319,7 +308,7 @@ fun EmailScanReviewScreen(
         editingItemIndex = null
     }
 
-    val selectedCount = remember(reviewItems) { reviewItems.count { it.selected } }
+    val selectedCount = remember(reviewItems) { reviewItems.count(ReviewedSubscriptionItem::selected) }
 
     AnimatedContent(
         targetState = isEditingItem,
@@ -330,7 +319,7 @@ fun EmailScanReviewScreen(
         modifier = Modifier.fillMaxSize(),
     ) { editing ->
         if (editing) {
-            val pair = if (activeEditIdx != null && activeEditItem != null) {
+            val pair = if ((activeEditIdx != null) && (activeEditItem != null)) {
                 activeEditIdx to activeEditItem
             } else {
                 lastEditingPair
@@ -338,7 +327,7 @@ fun EmailScanReviewScreen(
             if (pair != null) {
                 val (editIdx, editItem) = pair
                 val draftItemData = remember(editItem.detected) {
-                    editItem.detected.toDraftPayableItemData(context)
+                    editItem.detected.toDraftPayableItemData(resources)
                 }
                 AddPayableScreen(
                     onBack = { editingItemIndex = null },
@@ -367,7 +356,7 @@ fun EmailScanReviewScreen(
                     AppTopBarBackButton(onClick = onBack)
                 },
                 actions = {
-                    if (progress is ScanProgress.Completed || progress is ScanProgress.Failed) {
+                    if ((progress is ScanProgress.Completed) || (progress is ScanProgress.Failed)) {
                         IconButton(
                             onClick = { scanRunNonce++ },
                             shapes = IconButtonDefaults.shapes(),
@@ -550,7 +539,7 @@ fun EmailScanReviewScreen(
 
                                 itemsIndexed(
                                     items = reviewItems,
-                                    key = { _, item -> item.detected.id },
+                                    key = { _, (detected) -> detected.id },
                                 ) { index, item ->
                                     ReviewedSubscriptionCard(
                                         item = item,
@@ -562,8 +551,7 @@ fun EmailScanReviewScreen(
                                                 if (i == index) existing.copy(selected = checked) else existing
                                             }
                                         },
-                                        onEditClick = { editingItemIndex = index },
-                                    )
+                                    ) { editingItemIndex = index }
                                 }
                             }
                         }
@@ -571,7 +559,7 @@ fun EmailScanReviewScreen(
                 }
             }
 
-            if (progress is ScanProgress.Completed && reviewItems.isNotEmpty()) {
+            if ((progress is ScanProgress.Completed) && reviewItems.isNotEmpty()) {
                 Surface(
                     tonalElevation = 3.dp,
                     modifier = Modifier.fillMaxWidth(),
@@ -586,22 +574,21 @@ fun EmailScanReviewScreen(
                     ) {
                         AppButton(
                             onClick = {
-                                if (payableRepository == null || isImporting) return@AppButton
+                                if ((payableRepository == null) || isImporting) return@AppButton
                                 isImporting = true
                                 coroutineScope.launch {
                                     var inserted = 0
                                     var updated = 0
-                                    val selectedItems = reviewItems.filter { it.selected }
-                                    for (item in selectedItems) {
-                                        val d = item.detected
+                                    val selectedItems = reviewItems.filter(ReviewedSubscriptionItem::selected)
+                                    for ((d, status, matchedPayableId) in selectedItems) {
                                         val billingDate = runCatching { LocalDate.parse(d.billingDate.take(10)) }
                                             .getOrElse { LocalDate.now() }
                                         val endDate = d.endDate?.takeIf { it.isNotBlank() }?.let {
                                             runCatching { LocalDate.parse(it.take(10)) }.getOrNull()
                                         }
 
-                                        if (item.status == SubscriptionMatchStatus.PRICE_CHANGED && item.matchedPayableId != null) {
-                                            val existing = payableRepository.getPayableById(item.matchedPayableId)
+                                        if ((status == SubscriptionMatchStatus.PRICE_CHANGED) && (matchedPayableId != null)) {
+                                            val existing = payableRepository.getPayableById(matchedPayableId)
                                             if (existing != null) {
                                                 val todayMillis = LocalDate.now().toEpochDay() * Payable.MILLIS_PER_DAY
                                                 val history = existing.priceHistory.toMutableList()
@@ -639,16 +626,18 @@ fun EmailScanReviewScreen(
                                             if (!d.customIconUri.isNullOrBlank()) {
                                                 val hexes = d.brandColorsCsv
                                                     ?.split(",")
+                                                    ?.asSequence()
                                                     ?.map { it.trim() }
                                                     ?.filter { it.isNotEmpty() }
+                                                    ?.toList()
                                                     .orEmpty()
                                                 ImportedIconsStore.addIcon(context, d.customIconUri, hexes)
                                             }
                                             val finalNotes = d.notes.ifBlank {
                                                 if (d.sourceSubject.isNotBlank()) {
-                                                    context.getString(R.string.scan_rev_imported_note_with_subject, d.sourceSubject)
+                                                    resources.getString(R.string.scan_rev_imported_note_with_subject, d.sourceSubject)
                                                 } else {
-                                                    context.getString(R.string.scan_rev_imported_note)
+                                                    resources.getString(R.string.scan_rev_imported_note)
                                                 }
                                             }
                                             payableRepository.insertPayable(
@@ -677,22 +666,22 @@ fun EmailScanReviewScreen(
                                     }
                                     isImporting = false
                                     importResultMessage = when {
-                                        inserted > 0 && updated > 0 ->
-                                            context.getString(R.string.scan_rev_import_result_both, inserted, updated)
+                                        (inserted > 0) && (updated > 0) ->
+                                            resources.getString(R.string.scan_rev_import_result_both, inserted, updated)
                                         inserted == 1 ->
-                                            context.getString(R.string.scan_rev_import_result_inserted_one, inserted)
+                                            resources.getString(R.string.scan_rev_import_result_inserted_one, inserted)
                                         inserted > 1 ->
-                                            context.getString(R.string.scan_rev_import_result_inserted_many, inserted)
+                                            resources.getString(R.string.scan_rev_import_result_inserted_many, inserted)
                                         updated == 1 ->
-                                            context.getString(R.string.scan_rev_import_result_updated_one, updated)
+                                            resources.getString(R.string.scan_rev_import_result_updated_one, updated)
                                         updated > 1 ->
-                                            context.getString(R.string.scan_rev_import_result_updated_many, updated)
+                                            resources.getString(R.string.scan_rev_import_result_updated_many, updated)
                                         else ->
-                                            context.getString(R.string.scan_rev_import_result_none)
+                                            resources.getString(R.string.scan_rev_import_result_none)
                                     }
                                 }
                             },
-                            enabled = selectedCount > 0 && !isImporting,
+                            enabled = (selectedCount > 0) && !isImporting,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             if (isImporting) {
@@ -762,13 +751,17 @@ private suspend fun enrichWithBrandAssets(
                             }
                             val localIconUri = cachedPath?.let { File(it).toUri().toString() }
                             val colorHexes = brand.colors
-                                .mapNotNull { c ->
-                                    val h = c.hex.trim()
+                                .asSequence()
+                                .mapNotNull { (hex) ->
+                                    val h = hex.trim()
                                     if (Regex("""^#[0-9A-Fa-f]{6}$""").matches(h)) h.uppercase() else null
                                 }
                                 .distinct()
+                                .toList()
                             val preferredBrandHex = brand.colors
-                                .firstOrNull { it.type.equals("accent", ignoreCase = true) || it.type.equals("primary", ignoreCase = true) }
+                                .firstOrNull { (_, type) ->
+                                    type.equals("accent", ignoreCase = true) || type.equals("primary", ignoreCase = true)
+                                }
                                 ?.hex
                                 ?.takeIf { Regex("""^#[0-9A-Fa-f]{6}$""").matches(it.trim()) }
                                 ?.uppercase()
@@ -802,25 +795,24 @@ private suspend fun enrichWithBrandAssets(
 
 private fun pickBestLogoUrl(logos: List<com.app.payables.util.BrandLogo>): String? {
     if (logos.isEmpty()) return null
-    val rankedLogos = logos.sortedBy { logo ->
-        when (logo.type.lowercase()) {
+    val rankedLogos = logos.sortedBy { (type) ->
+        when (type.lowercase()) {
             "icon" -> 0
             "symbol" -> 1
             "logo" -> 2
             else -> 3
         }
     }
-    for (logo in rankedLogos) {
-        val rankedFormats = logo.formats.sortedBy { fmt ->
-            when (fmt.format.lowercase()) {
+    for ((_, _, formats) in rankedLogos) {
+        val rankedFormats = formats.sortedBy { (_, format) ->
+            when (format.lowercase()) {
                 "png" -> 0
                 "svg" -> 1
                 "webp" -> 2
                 else -> 3
             }
         }
-        val url = rankedFormats.firstOrNull { it.src.isNotBlank() }?.src
-        if (url != null) return url
+        rankedFormats.firstOrNull { (src) -> src.isNotBlank() }?.src?.let { return it }
     }
     return null
 }
@@ -839,7 +831,7 @@ private fun colorToHex(color: Color): String {
     )
 }
 
-private fun DetectedSubscription.toDraftPayableItemData(context: Context): PayableItemData {
+private fun DetectedSubscription.toDraftPayableItemData(resources: Resources): PayableItemData {
     val parsedBillingDate = runCatching { LocalDate.parse(billingDate.take(10)) }
         .getOrElse { LocalDate.now() }
     val parsedEndDate = endDate?.takeIf { it.isNotBlank() }?.let {
@@ -848,7 +840,7 @@ private fun DetectedSubscription.toDraftPayableItemData(context: Context): Payab
     val resolvedColor = parseBrandColor(brandColorHex) ?: Color(0xFF2196F3)
     val effectiveNotes = notes.ifBlank {
         if (sourceSubject.isNotBlank()) {
-            context.getString(R.string.scan_rev_imported_note_with_subject, sourceSubject)
+            resources.getString(R.string.scan_rev_imported_note_with_subject, sourceSubject)
         } else {
             ""
         }
@@ -919,7 +911,7 @@ private fun ScanInProgressContent(
         )
         is ScanProgress.Fetching -> stringResource(R.string.scan_rev_status_fetching, progress.accountLabel)
         is ScanProgress.Analyzing -> {
-            if (progress.totalBatches == progress.totalCandidates && progress.totalCandidates > 1) {
+            if ((progress.totalBatches == progress.totalCandidates) && (progress.totalCandidates > 1)) {
                 stringResource(R.string.scan_rev_status_analyzing_email, progress.batchIndex, progress.totalBatches)
             } else {
                 stringResource(R.string.scan_rev_status_analyzing_batch, progress.batchIndex, progress.totalBatches)
@@ -959,18 +951,30 @@ private fun ScanInProgressContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(spacing.lg))
-        when {
-            progress is ScanProgress.Analyzing && progress.totalBatches > 0 -> {
-                LinearProgressIndicator(
-                    progress = { progress.batchIndex.toFloat() / progress.totalBatches.toFloat() },
-                    modifier = Modifier.fillMaxWidth(0.75f),
-                )
+        when (progress) {
+            is ScanProgress.Analyzing -> {
+                if (progress.totalBatches > 0) {
+                    LinearProgressIndicator(
+                        progress = { progress.batchIndex.toFloat() / progress.totalBatches.toFloat() },
+                        modifier = Modifier.fillMaxWidth(0.75f),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(0.75f),
+                    )
+                }
             }
-            progress is ScanProgress.Enriching && progress.total > 0 -> {
-                LinearProgressIndicator(
-                    progress = { progress.completed.toFloat() / progress.total.toFloat() },
-                    modifier = Modifier.fillMaxWidth(0.75f),
-                )
+            is ScanProgress.Enriching -> {
+                if (progress.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { progress.completed.toFloat() / progress.total.toFloat() },
+                        modifier = Modifier.fillMaxWidth(0.75f),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(0.75f),
+                    )
+                }
             }
             else -> {
                 LinearProgressIndicator(
@@ -998,7 +1002,7 @@ private fun ReviewedSubscriptionCard(
     onEditClick: () -> Unit,
 ) {
     val (spacing, radii, iconSizes) = LocalAppDimensions.current
-    val d = item.detected
+    val (d, status, _, _, matchedPayableAmount, matchedPayableCurrency, selected) = item
     val formattedPrice = CurrencyFormatter.formatCurrency(
         amount = d.amount.toDoubleOrNull() ?: 0.0,
         currencyCode = d.currency,
@@ -1006,7 +1010,7 @@ private fun ReviewedSubscriptionCard(
     )
     val brandAccent = parseBrandColor(d.brandColorHex) ?: MaterialTheme.colorScheme.primary
 
-    val (badgeLabel, badgeBg, badgeFg) = when (item.status) {
+    val (badgeLabel, badgeBg, badgeFg) = when (status) {
         SubscriptionMatchStatus.NEW -> Triple(
             stringResource(R.string.scan_rev_badge_new),
             MaterialTheme.colorScheme.primaryContainer,
@@ -1025,7 +1029,7 @@ private fun ReviewedSubscriptionCard(
     }
 
     AppGroupedCard(
-        onClick = { onToggleSelect(!item.selected) },
+        onClick = { onToggleSelect(!selected) },
         isFirst = isFirst,
         isLast = isLast,
     ) {
@@ -1037,7 +1041,7 @@ private fun ReviewedSubscriptionCard(
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             Checkbox(
-                checked = item.selected,
+                checked = selected,
                 onCheckedChange = onToggleSelect,
             )
 
@@ -1124,9 +1128,7 @@ private fun ReviewedSubscriptionCard(
                     null
                 }
                 val detailsLine = buildList {
-                    if (localizedPaymentMethod != null) {
-                        add(localizedPaymentMethod)
-                    }
+                    localizedPaymentMethod?.let { add(it) }
                     if (d.website.isNotBlank()) {
                         add(d.website)
                     }
@@ -1140,11 +1142,11 @@ private fun ReviewedSubscriptionCard(
                     )
                 }
 
-                val metaLine = when (item.status) {
+                val metaLine = when (status) {
                     SubscriptionMatchStatus.PRICE_CHANGED -> {
                         val oldPrice = CurrencyFormatter.formatCurrency(
-                            amount = item.matchedPayableAmount?.toDoubleOrNull() ?: 0.0,
-                            currencyCode = item.matchedPayableCurrency ?: d.currency,
+                            amount = matchedPayableAmount?.toDoubleOrNull() ?: 0.0,
+                            currencyCode = matchedPayableCurrency ?: d.currency,
                             locale = locale,
                         )
                         stringResource(R.string.scan_rev_meta_price_changed, oldPrice, formattedPrice)

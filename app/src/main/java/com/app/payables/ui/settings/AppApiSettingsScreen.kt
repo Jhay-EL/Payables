@@ -2,7 +2,7 @@
 
 package com.app.payables.ui.settings
 
-import android.content.Context
+import android.content.res.Resources
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,6 +49,7 @@ fun AppApiSettingsScreen(
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
     val app = context.applicationContext as? PayablesApplication
@@ -60,13 +62,13 @@ fun AppApiSettingsScreen(
     var geminiKey by remember { mutableStateOf(savedGeminiKey) }
     var brandfetchKey by remember { mutableStateOf(savedBrandfetchKey) }
     var freecurrencyKey by remember { mutableStateOf(savedFreecurrencyKey) }
-    var showGeminiKey by remember { mutableStateOf(false) }
-    var showBrandfetchKey by remember { mutableStateOf(false) }
-    var showFreecurrencyKey by remember { mutableStateOf(false) }
+    var showGeminiKey by remember { mutableStateOf(value = false) }
+    var showBrandfetchKey by remember { mutableStateOf(value = false) }
+    var showFreecurrencyKey by remember { mutableStateOf(value = false) }
     var geminiError by remember { mutableStateOf<String?>(null) }
     var brandfetchError by remember { mutableStateOf<String?>(null) }
     var freecurrencyError by remember { mutableStateOf<String?>(null) }
-    var isValidating by remember { mutableStateOf(false) }
+    var isValidating by remember { mutableStateOf(value = false) }
 
     val hasBuiltInBrandfetch = remember { LogoKitService.sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY).isNotEmpty() }
     val hasBuiltInFreecurrency = remember { CurrencyApiService.sanitizeApiKey(BuildConfig.FREECURRENCY_API_KEY).isNotEmpty() }
@@ -231,7 +233,7 @@ fun AppApiSettingsScreen(
                         val mainCurrency = settingsManager.getDefaultCurrency()
                         val selectedModel = settingsManager.getGeminiModel()
                         val (geminiOutcome, bfOutcome, fcOutcome) = coroutineScope {
-                            val geminiDeferred = if (cleanGemini.isNotEmpty() && cleanGemini != savedGeminiKey) {
+                            val geminiDeferred = if (cleanGemini.isNotEmpty() && (cleanGemini != savedGeminiKey)) {
                                 async {
                                     (app?.geminiSubscriptionService ?: GeminiSubscriptionService())
                                         .validateApiKey(cleanGemini, selectedModel)
@@ -260,11 +262,11 @@ fun AppApiSettingsScreen(
                             Triple(geminiDeferred?.await(), bfDeferred?.await(), fcDeferred?.await())
                         }
 
-                        val nextGeminiError = geminiOutcome?.let { mapGeminiValidationError(context, it) }
-                        val nextBrandfetchError = bfOutcome?.let { mapBrandfetchValidationError(context, it) }
-                        val nextFreecurrencyError = fcOutcome?.let { mapFreecurrencyValidationError(context, it) }
+                        val nextGeminiError = geminiOutcome?.let { mapGeminiValidationError(resources, it) }
+                        val nextBrandfetchError = bfOutcome?.let { mapBrandfetchValidationError(resources, it) }
+                        val nextFreecurrencyError = fcOutcome?.let { mapFreecurrencyValidationError(resources, it) }
 
-                        if (nextGeminiError != null || nextBrandfetchError != null || nextFreecurrencyError != null) {
+                        if ((nextGeminiError != null) || (nextBrandfetchError != null) || (nextFreecurrencyError != null)) {
                             geminiError = nextGeminiError
                             brandfetchError = nextBrandfetchError
                             freecurrencyError = nextFreecurrencyError
@@ -284,7 +286,7 @@ fun AppApiSettingsScreen(
                             WidgetUtils.notifyAllWidgetsUpdated(context)
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.app_api_toast_saved_rates_updated),
+                                resources.getString(R.string.app_api_toast_saved_rates_updated),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } else if (hadSavedFreecurrency) {
@@ -298,13 +300,13 @@ fun AppApiSettingsScreen(
                             }
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.app_api_toast_reverted_default),
+                                resources.getString(R.string.app_api_toast_reverted_default),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } else {
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.app_api_toast_saved),
+                                resources.getString(R.string.app_api_toast_saved),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -444,60 +446,61 @@ private fun resolveApiKeyStatusColor(
     }
 }
 
-private fun mapGeminiValidationError(context: Context, result: GeminiResult<Unit>): String? {
+private fun mapGeminiValidationError(resources: Resources, result: GeminiResult<Unit>): String? {
     return when (result) {
         is GeminiResult.Success -> null
         is GeminiResult.MissingApiKey ->
-            context.getString(R.string.app_api_error_gemini_empty)
+            resources.getString(R.string.app_api_error_gemini_empty)
         is GeminiResult.InvalidApiKey ->
-            result.detail ?: context.getString(R.string.app_api_error_gemini_invalid)
+            result.detail ?: resources.getString(R.string.app_api_error_gemini_invalid)
         is GeminiResult.RateLimitExceeded ->
-            context.getString(R.string.app_api_error_gemini_rate_limit)
+            resources.getString(R.string.app_api_error_gemini_rate_limit)
         is GeminiResult.HttpError ->
-            context.getString(
+            resources.getString(
                 R.string.app_api_error_gemini_http,
                 result.statusCode,
-                result.detail ?: context.getString(R.string.app_api_error_gemini_check_key_model),
+                result.detail ?: resources.getString(R.string.app_api_error_gemini_check_key_model),
             )
         is GeminiResult.NetworkError ->
-            context.getString(R.string.app_api_error_gemini_network)
+            resources.getString(R.string.app_api_error_gemini_network)
         is GeminiResult.ParseError ->
-            context.getString(R.string.app_api_error_gemini_parse)
+            resources.getString(R.string.app_api_error_gemini_parse)
     }
 }
 
-private fun mapBrandfetchValidationError(context: Context, outcome: BrandSearchOutcome): String? {
+private fun mapBrandfetchValidationError(resources: Resources, outcome: BrandSearchOutcome): String? {
     return when (outcome) {
         is BrandSearchOutcome.Success,
-        is BrandSearchOutcome.NotFound -> null
+        is BrandSearchOutcome.NotFound,
+        -> null
         is BrandSearchOutcome.InvalidApiKey ->
-            context.getString(R.string.app_api_error_brandfetch_invalid)
+            resources.getString(R.string.app_api_error_brandfetch_invalid)
         is BrandSearchOutcome.RateLimitExceeded ->
-            context.getString(R.string.app_api_error_brandfetch_rate_limit)
+            resources.getString(R.string.app_api_error_brandfetch_rate_limit)
         is BrandSearchOutcome.NetworkError ->
-            context.getString(R.string.app_api_error_brandfetch_network)
+            resources.getString(R.string.app_api_error_brandfetch_network)
         is BrandSearchOutcome.HttpError ->
-            context.getString(R.string.app_api_error_brandfetch_http, outcome.statusCode)
+            resources.getString(R.string.app_api_error_brandfetch_http, outcome.statusCode)
         is BrandSearchOutcome.MissingApiKey ->
-            context.getString(R.string.app_api_error_brandfetch_empty)
+            resources.getString(R.string.app_api_error_brandfetch_empty)
     }
 }
 
-private fun mapFreecurrencyValidationError(context: Context, result: CurrencyFetchResult): String? {
+private fun mapFreecurrencyValidationError(resources: Resources, result: CurrencyFetchResult): String? {
     return when (result) {
         is CurrencyFetchResult.Success -> null
         is CurrencyFetchResult.InvalidApiKey ->
-            context.getString(R.string.app_api_error_freecurrency_invalid)
+            resources.getString(R.string.app_api_error_freecurrency_invalid)
         is CurrencyFetchResult.RateLimitExceeded ->
-            context.getString(R.string.app_api_error_freecurrency_rate_limit)
+            resources.getString(R.string.app_api_error_freecurrency_rate_limit)
         is CurrencyFetchResult.NetworkError ->
-            context.getString(R.string.app_api_error_freecurrency_network)
+            resources.getString(R.string.app_api_error_freecurrency_network)
         is CurrencyFetchResult.HttpError ->
-            context.getString(R.string.app_api_error_freecurrency_http, result.statusCode)
+            resources.getString(R.string.app_api_error_freecurrency_http, result.statusCode)
         is CurrencyFetchResult.UnsupportedCurrency ->
-            context.getString(R.string.app_api_error_freecurrency_unsupported_currency, result.currencyCode)
+            resources.getString(R.string.app_api_error_freecurrency_unsupported_currency, result.currencyCode)
         is CurrencyFetchResult.MissingApiKey ->
-            context.getString(R.string.app_api_error_freecurrency_empty)
+            resources.getString(R.string.app_api_error_freecurrency_empty)
     }
 }
 

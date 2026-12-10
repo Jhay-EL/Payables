@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +46,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentPayableReviewScreen(
     onBack: () -> Unit = {},
@@ -53,6 +53,7 @@ fun AgentPayableReviewScreen(
 ) {
     val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val platformLocale = LocalLocale.current.platformLocale
     val app = context.applicationContext as? PayablesApplication
     val pendingStore = app?.agentPendingPayableStore
@@ -68,12 +69,13 @@ fun AgentPayableReviewScreen(
     var editingDraftId by remember { mutableStateOf<String?>(null) }
     var lastEditingDraft by remember { mutableStateOf<PendingAgentPayableDraft?>(null) }
     var existingActiveTitles by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var isSaving by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(value = false) }
 
     LaunchedEffect(Unit) {
         pendingStore?.reload()
         existingActiveTitles = runCatching {
             payableRepository?.getAllPayablesList()
+                ?.asSequence()
                 ?.filter { !it.isPaused && !it.isFinished }
                 ?.map { it.title.trim().lowercase(Locale.ROOT) }
                 ?.toSet()
@@ -82,12 +84,10 @@ fun AgentPayableReviewScreen(
     }
 
     val activeEditingDraft = remember(editingDraftId, drafts) {
-        editingDraftId?.let { id -> drafts.firstOrNull { it.id == id } }
+        editingDraftId?.let { id -> drafts.firstOrNull { (draftId) -> draftId == id } }
     }
     LaunchedEffect(activeEditingDraft) {
-        if (activeEditingDraft != null) {
-            lastEditingDraft = activeEditingDraft
-        }
+        activeEditingDraft?.let { lastEditingDraft = it }
     }
     val isEditingDraft = activeEditingDraft != null
 
@@ -138,7 +138,7 @@ fun AgentPayableReviewScreen(
             categoryRepository = categoryRepository,
         )
         pendingStore?.remove(draft.id)
-        existingActiveTitles = existingActiveTitles + draft.title.trim().lowercase(Locale.ROOT)
+        existingActiveTitles += draft.title.trim().lowercase(Locale.ROOT)
         return true
     }
 
@@ -157,9 +157,7 @@ fun AgentPayableReviewScreen(
                 AddPayableScreen(
                     onBack = { editingDraftId = null },
                     onSave = { editedDraft ->
-                        if (editedDraft != null) {
-                            pendingStore?.update(draftToEdit.mergeFromDraftPayable(editedDraft))
-                        }
+                        editedDraft?.let { pendingStore?.update(draftToEdit.mergeFromDraftPayable(it)) }
                         editingDraftId = null
                     },
                     payableRepository = null, // Draft mode: updates pending review item without inserting into DB
@@ -464,7 +462,7 @@ fun AgentPayableReviewScreen(
                                                             onSavedComplete()
                                                         } else {
                                                             snackbarHostState.showSnackbar(
-                                                                context.getString(R.string.agent_review_added_snackbar, draft.title),
+                                                                resources.getString(R.string.agent_review_added_snackbar, draft.title),
                                                             )
                                                         }
                                                     }

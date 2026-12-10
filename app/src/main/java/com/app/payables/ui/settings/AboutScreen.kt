@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
@@ -17,7 +18,6 @@ import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -41,7 +40,7 @@ fun AboutScreen(
     onBack: () -> Unit = {},
     onOpenEraseData: () -> Unit = {},
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing, _, iconSizes) = LocalAppDimensions.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val versionName = remember {
@@ -54,10 +53,10 @@ fun AboutScreen(
         try { context.packageManager.getApplicationIcon(context.packageName) } catch (_: Exception) { null }
     }
 
-    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(value = false) }
 
     if (showPrivacyDialog) {
-        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
+        PrivacyPolicyDialog { showPrivacyDialog = false }
     }
 
     val scrollState = rememberScrollState()
@@ -81,11 +80,11 @@ fun AboutScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .padding(horizontal = dims.spacing.md)
+                .padding(horizontal = spacing.md)
                 .verticalScroll(
                     state = scrollState,
                     flingBehavior = titleFlingBehavior,
-                )
+                ),
         ) {
             AppHeroTitle(
                 text = stringResource(R.string.about_title),
@@ -97,21 +96,21 @@ fun AboutScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = dims.spacing.section + 30.dp)
+                    .padding(bottom = spacing.section + 30.dp)
             ) {
                 if (appIconDrawable != null) {
                     @Suppress("COMPOSE_APPLIER_CALL_MISMATCH")
                     AndroidView(
                         factory = { ctx -> ImageView(ctx).apply { setImageDrawable(appIconDrawable) } },
                         update = { it.setImageDrawable(appIconDrawable) },
-                        modifier = Modifier.size(dims.iconSizes.aboutHeroIcon)
+                        modifier = Modifier.size(iconSizes.aboutHeroIcon)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Filled.Info,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(dims.iconSizes.aboutHeroIcon)
+                        modifier = Modifier.size(iconSizes.aboutHeroIcon)
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -125,13 +124,13 @@ fun AboutScreen(
                 text = stringResource(R.string.about_description),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = dims.spacing.section)
+                modifier = Modifier.padding(bottom = spacing.section)
             )
 
             AppSectionHeader(text = stringResource(R.string.about_section_key_features))
             Column {
                 FeatureCard(
-                    icon = Icons.Filled.ReceiptLong,
+                    icon = Icons.AutoMirrored.Filled.ReceiptLong,
                     iconTint = MaterialTheme.colorScheme.primary,
                     title = stringResource(R.string.about_feature_tracking_title),
                     description = stringResource(R.string.about_feature_tracking_desc),
@@ -187,7 +186,7 @@ fun AboutScreen(
                     isLast = true,
                 )
             }
-            Spacer(Modifier.height(dims.spacing.section))
+            Spacer(Modifier.height(spacing.section))
 
             AppSectionHeader(text = stringResource(R.string.about_section_developer_privacy))
             Column {
@@ -244,7 +243,7 @@ fun AboutScreen(
                 )
             }
 
-            Spacer(Modifier.height(dims.spacing.section))
+            Spacer(Modifier.height(spacing.section))
 
             AppSectionHeader(text = stringResource(R.string.about_section_danger_zone))
             AppSegmentedListItem(

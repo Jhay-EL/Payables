@@ -30,6 +30,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.app.payables.PayablesApplication
@@ -56,6 +57,7 @@ fun BackupScreen(
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
 
     val application = context.applicationContext as PayablesApplication
@@ -84,7 +86,7 @@ fun BackupScreen(
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             retry?.invoke()
         } else {
-            Toast.makeText(context, context.getString(R.string.backup_drive_permission_denied), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.backup_drive_permission_denied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -97,7 +99,7 @@ fun BackupScreen(
                 is GoogleDriveManager.SignInResult.Success -> {
                     isSignedIn = true
                     signedInEmail = signInResult.account.email
-                    Toast.makeText(context, context.getString(R.string.backup_signed_in_as, signInResult.account.email), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.backup_signed_in_as, signInResult.account.email), Toast.LENGTH_SHORT).show()
                 }
                 is GoogleDriveManager.SignInResult.Failure -> {
                     Toast.makeText(context, signInResult.message, Toast.LENGTH_LONG).show()
@@ -195,7 +197,7 @@ fun BackupScreen(
                                     googleDriveManager.signOut()
                                     isSignedIn = false
                                     signedInEmail = null
-                                    Toast.makeText(context, context.getString(R.string.backup_signed_out), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.backup_signed_out), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             shapes = ButtonDefaults.shapes(),
@@ -234,7 +236,7 @@ fun BackupScreen(
                                     val now = System.currentTimeMillis()
                                     settingsManager.setLastCloudBackup(now)
                                     lastBackupTime = now
-                                    Toast.makeText(context, context.getString(R.string.backup_drive_saved), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.backup_drive_saved), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.UploadResult.NeedsConsent -> {
                                     pendingCloudRetry = { triggerCloudBackup() }
@@ -243,14 +245,14 @@ fun BackupScreen(
                                 is GoogleDriveManager.UploadResult.NotSignedIn -> {
                                     isSignedIn = false
                                     signedInEmail = null
-                                    Toast.makeText(context, context.getString(R.string.backup_drive_sign_in_again), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.backup_drive_sign_in_again), Toast.LENGTH_SHORT).show()
                                 }
                                 is GoogleDriveManager.UploadResult.Failure -> {
-                                    Toast.makeText(context, context.getString(R.string.backup_failed_with_reason, uploadResult.message), Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, resources.getString(R.string.backup_failed_with_reason, uploadResult.message), Toast.LENGTH_LONG).show()
                                 }
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.backup_failed_with_reason, e.message), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.backup_failed_with_reason, e.message), Toast.LENGTH_SHORT).show()
                         } finally {
                             isBackingUp = false
                         }
@@ -390,7 +392,7 @@ fun BackupScreen(
                 if (granted) {
                     action?.invoke()
                 } else {
-                    Toast.makeText(context, context.getString(R.string.backup_storage_permission_required), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.backup_storage_permission_required), Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -424,12 +426,12 @@ fun BackupScreen(
                                 }
                             }
                             if (saved) {
-                                Toast.makeText(context, context.getString(R.string.backup_saved_to_downloads), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.backup_saved_to_downloads), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, context.getString(R.string.backup_save_failed), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.backup_save_failed), Toast.LENGTH_SHORT).show()
                             }
                         } catch (_: Exception) {
-                            Toast.makeText(context, context.getString(R.string.backup_save_failed), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.backup_save_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -457,12 +459,12 @@ fun BackupScreen(
                                 }
                             }
                             if (saved) {
-                                Toast.makeText(context, context.getString(R.string.backup_excel_exported), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.backup_excel_exported), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, context.getString(R.string.backup_excel_export_failed), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.backup_excel_export_failed), Toast.LENGTH_SHORT).show()
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.backup_excel_export_failed_reason, e.message), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.backup_excel_export_failed_reason, e.message), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -488,12 +490,12 @@ fun BackupScreen(
                             }
 
                             if (saved) {
-                                Toast.makeText(context, context.getString(R.string.backup_pdf_exported), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.backup_pdf_exported), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, context.getString(R.string.backup_pdf_export_failed), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.backup_pdf_export_failed), Toast.LENGTH_SHORT).show()
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.backup_pdf_export_failed_reason, e.message), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.backup_pdf_export_failed_reason, e.message), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
