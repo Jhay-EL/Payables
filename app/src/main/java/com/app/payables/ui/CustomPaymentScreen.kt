@@ -20,8 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -168,6 +170,7 @@ fun CustomPaymentScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
+                .imePadding()
                 .padding(horizontal = spacing.md)
                 .verticalScroll(
                     state = scrollState,
@@ -178,6 +181,52 @@ fun CustomPaymentScreen(
                 text = screenTitle,
                 titleTransitionState = titleTransitionState,
             )
+
+            // Live Card Preview
+            AppGroupedStaticCard(
+                isFirst = true,
+                isLast = true,
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(spacing.card),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    AppIconBadge(
+                        backgroundColor = MaterialTheme.colorScheme.primary,
+                        size = 46.dp,
+                    ) {
+                        Icon(
+                            imageVector = paymentMethodIconFor(selectedIcon),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = paymentMethodName.text.trim().ifBlank {
+                                stringResource(R.string.custom_pay_preview_placeholder_name)
+                            },
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "•••• ${lastFourDigits.text.trim().ifBlank { stringResource(R.string.custom_pay_preview_placeholder_digits) }}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(spacing.section))
 
             // Card Details Section Header
             AppSectionHeader(

@@ -167,6 +167,12 @@
     <string name="add_payable_label_category">Category</string>
     <string name="add_payable_label_payment_method">Payment Method</string>
     <string name="add_payable_payment_custom">Custom</string>
+    <string name="add_payable_payment_add_card">Add Card</string>
+    <string name="add_payable_payment_section_saved">My Cards &amp; Accounts</string>
+    <string name="add_payable_payment_section_standard">Standard Methods</string>
+    <string name="add_payable_payment_tap_to_choose">Tap to choose or add a card</string>
+    <string name="add_payable_payment_empty_cards_title">No saved cards yet</string>
+    <string name="add_payable_payment_empty_cards_subtitle">Save your cards or bank accounts for quick selection</string>
     <string name="add_payable_section_customization">Customization</string>
     <string name="add_payable_color_title">Color</string>
     <string name="add_payable_color_subtitle">Choose theme color for your payable</string>
@@ -281,6 +287,8 @@
     <string name="custom_pay_delete_title">Delete Payment Method</string>
     <string name="custom_pay_delete_message">Are you sure you want to delete \"%1$s\"?</string>
     <string name="custom_pay_cancel">Cancel</string>
+    <string name="custom_pay_preview_placeholder_name">Card Name</string>
+    <string name="custom_pay_preview_placeholder_digits">0000</string>
 
     <!-- CustomColorScreen (custom_color_) -->
     <string name="custom_color_preview_title">New Payable</string>

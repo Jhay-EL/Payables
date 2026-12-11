@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -1383,46 +1386,37 @@ private fun MainAddPayableContent(
                 optionLabel = { LocalizedLabelMapper.categoryLabel(it) },
             )
             Spacer(Modifier.height(dims.spacing.md))
-            val customPaymentDisplay = remember(paymentMethod, customPaymentMethods) {
-                customPaymentMethods
-                    .find { (_, name) -> name == paymentMethod }
-                    ?.takeIf { (_, _, lastFourDigits) -> lastFourDigits.isNotBlank() }
-                    ?.let { (_, name, lastFourDigits) -> "$name •••• $lastFourDigits" }
+            val selectedCustomPayment = remember(paymentMethod, customPaymentMethods) {
+                customPaymentMethods.find { (_, name) -> name == paymentMethod }
             }
-            val paymentDisplayValue = customPaymentDisplay ?: LocalizedLabelMapper.paymentMethodLabel(paymentMethod)
-            ExposedDropdownField(
-                label = stringResource(R.string.add_payable_label_payment_method),
-                value = paymentDisplayValue,
-                expanded = paymentExpanded,
-                onExpandedChange = onPaymentExpandedChange,
-                options = paymentMethodOptions,
-                onSelect = { selected ->
-                    // If user selects "Custom", open the custom payment method screen
-                    if (selected == "Custom") {
-                        onOpenCustomPaymentMethod()
-                    } else {
-                        // Check if this is a custom payment method (contains "••••")
-                        if (selected.contains("••••")) {
-                            // Extract the method name (everything before "••••")
-                            val methodName = selected.substringBefore(" ••••").trim()
-                            onPaymentSelect(methodName)
-                        } else {
-                            onPaymentSelect(selected)
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
-                customPaymentMethods = customPaymentMethods,
-                onEditCustomPayment = onEditCustomPayment,
-                optionLabel = { option ->
-                    if (option == "Custom") {
-                        stringResource(R.string.add_payable_payment_custom)
-                    } else {
-                        LocalizedLabelMapper.paymentMethodLabel(option)
-                    }
+            PaymentMethodSelectorCard(
+                selectedPaymentMethod = paymentMethod,
+                selectedCustomMethod = selectedCustomPayment,
+                onClick = { onPaymentExpandedChange(true) },
+                onEditCustomMethod = selectedCustomPayment?.let { method ->
+                    { onEditCustomPayment?.invoke(method) }
                 },
             )
+
+            if (paymentExpanded) {
+                PaymentMethodPickerBottomSheet(
+                    selectedPaymentMethod = paymentMethod,
+                    customPaymentMethods = customPaymentMethods,
+                    onSelectMethod = { selected ->
+                        onPaymentSelect(selected)
+                        onPaymentExpandedChange(false)
+                    },
+                    onAddCustomMethod = {
+                        onPaymentExpandedChange(false)
+                        onOpenCustomPaymentMethod()
+                    },
+                    onEditCustomMethod = { customMethod ->
+                        onPaymentExpandedChange(false)
+                        onEditCustomPayment?.invoke(customMethod)
+                    },
+                    onDismiss = { onPaymentExpandedChange(false) },
+                )
+            }
 
             Spacer(Modifier.height(dims.spacing.section))
 
@@ -1611,8 +1605,6 @@ private fun ExposedDropdownField(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: (@Composable () -> Unit)? = null,
-    customPaymentMethods: List<CustomPaymentMethod> = emptyList(),
-    onEditCustomPayment: ((CustomPaymentMethod) -> Unit)? = null,
     optionLabel: @Composable (String) -> String = { it },
 ) {
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = onExpandedChange, modifier = modifier) {
@@ -1630,50 +1622,397 @@ private fun ExposedDropdownField(
         )
         AppExposedDropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
             options.forEach { option ->
-                // Check if this option is a custom payment method
-                var customMethod: CustomPaymentMethod? = null
-                for (method in customPaymentMethods) {
-                    val displayText = if (method.lastFourDigits.isNotBlank()) {
-                        "${method.name} •••• ${method.lastFourDigits}"
-                    } else {
-                        method.name
-                    }
-                    if (displayText == option) {
-                        customMethod = method
-                        break
+                DropdownMenuItem(
+                    text = { Text(optionLabel(option)) },
+                    onClick = { onSelect(option); onExpandedChange(false) },
+                )
+            }
+        }
+    }
+}
+
+internal fun paymentMethodIconFor(iconNameOrMethod: String): ImageVector = when (iconNameOrMethod) {
+    "CreditCard", "Credit Card" -> Icons.Filled.CreditCard
+    "Debit Card" -> Icons.Filled.Payment
+    "AccountBalance", "Bank Transfer" -> Icons.Filled.AccountBalance
+    "PayPal" -> Icons.Filled.AccountBalanceWallet
+    "Money" -> Icons.Filled.Money
+    "Savings" -> Icons.Filled.Savings
+    "Home" -> Icons.Filled.Home
+    "Business" -> Icons.Filled.Business
+    "LocalAtm" -> Icons.Filled.LocalAtm
+    "Not set" -> Icons.Filled.CreditCardOff
+    else -> Icons.Filled.CreditCard
+}
+
+@Composable
+private fun PaymentMethodSelectorCard(
+    selectedPaymentMethod: String,
+    selectedCustomMethod: CustomPaymentMethod?,
+    onClick: () -> Unit,
+    onEditCustomMethod: (() -> Unit)? = null,
+) {
+    val dims = LocalAppDimensions.current
+    val interaction = remember { MutableInteractionSource() }
+    val isNotSet = selectedPaymentMethod == "Not set"
+    val iconVector = selectedCustomMethod?.let { paymentMethodIconFor(it.iconName) }
+        ?: paymentMethodIconFor(selectedPaymentMethod)
+    val badgeBg = if (isNotSet) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val badgeTint = if (isNotSet) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val primaryTitle = selectedCustomMethod?.name ?: LocalizedLabelMapper.paymentMethodLabel(selectedPaymentMethod)
+    val subtitleText = when {
+        selectedCustomMethod != null && selectedCustomMethod.lastFourDigits.isNotBlank() ->
+            "•••• ${selectedCustomMethod.lastFourDigits}"
+        isNotSet -> stringResource(R.string.add_payable_payment_tap_to_choose)
+        else -> stringResource(R.string.add_payable_label_payment_method)
+    }
+
+    AppGroupedCard(
+        onClick = onClick,
+        isFirst = true,
+        isLast = true,
+        interactionSource = interaction,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(dims.spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+        ) {
+            AppIconBadge(
+                backgroundColor = badgeBg,
+                size = 44.dp,
+            ) {
+                Icon(
+                    imageVector = iconVector,
+                    contentDescription = null,
+                    tint = badgeTint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.add_payable_label_payment_method),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = primaryTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if ((selectedCustomMethod != null) && (onEditCustomMethod != null)) {
+                IconButton(
+                    onClick = onEditCustomMethod,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.add_payable_cd_edit_payment, selectedCustomMethod.name),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PaymentMethodPickerBottomSheet(
+    selectedPaymentMethod: String,
+    customPaymentMethods: List<CustomPaymentMethod>,
+    onSelectMethod: (String) -> Unit,
+    onAddCustomMethod: () -> Unit,
+    onEditCustomMethod: (CustomPaymentMethod) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val dims = LocalAppDimensions.current
+    val standardMethods = remember(selectedPaymentMethod, customPaymentMethods) {
+        buildList {
+            add("Not set")
+            add("Credit Card")
+            add("Debit Card")
+            add("Bank Transfer")
+            add("PayPal")
+            val hasCustomMatch = customPaymentMethods.any { (_, name) -> name == selectedPaymentMethod }
+            if (selectedPaymentMethod.isNotBlank() &&
+                (selectedPaymentMethod != "Custom") &&
+                !hasCustomMatch &&
+                (selectedPaymentMethod !in this)
+            ) {
+                add(selectedPaymentMethod)
+            }
+        }
+    }
+
+    AppModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = dims.spacing.lg)
+                .padding(bottom = dims.spacing.xl),
+        ) {
+            // Header row with "+ Add Card" action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.add_payable_label_payment_method),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                FilledTonalButton(
+                    onClick = onAddCustomMethod,
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.add_payable_payment_add_card),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(dims.spacing.lg))
+
+            // Section 1: Saved Custom Cards & Accounts
+            Text(
+                text = stringResource(R.string.add_payable_payment_section_saved),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = dims.spacing.sm),
+            )
+
+            if (customPaymentMethods.isEmpty()) {
+                val emptyInteraction = remember { MutableInteractionSource() }
+                AppGroupedCard(
+                    onClick = onAddCustomMethod,
+                    isFirst = true,
+                    isLast = true,
+                    interactionSource = emptyInteraction,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(dims.spacing.card),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+                    ) {
+                        AppIconBadge(
+                            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            size = 42.dp,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AddCard,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.add_payable_payment_empty_cards_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.add_payable_payment_empty_cards_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-
-                if (customMethod != null) {
-                    // Custom payment method - show with edit button
-                    DropdownMenuItem(
-                        text = { Text(option) },
-                        onClick = { onSelect(option); onExpandedChange(false) },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    onEditCustomPayment?.invoke(customMethod)
-                                    onExpandedChange(false)
+            } else {
+                customPaymentMethods.forEachIndexed { index, method ->
+                    val isSelected = selectedPaymentMethod == method.name
+                    val interaction = remember { MutableInteractionSource() }
+                    AppGroupedCard(
+                        onClick = { onSelectMethod(method.name) },
+                        isFirst = index == 0,
+                        isLast = index == customPaymentMethods.lastIndex,
+                        containerColor = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        } else {
+                            LocalDashboardTheme.current.cardContainerColor
+                        },
+                        interactionSource = interaction,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = dims.spacing.card, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+                        ) {
+                            AppIconBadge(
+                                backgroundColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
                                 },
-                                modifier = Modifier.size(24.dp),
+                                size = 40.dp,
                             ) {
                                 Icon(
-                                    Icons.Filled.Edit,
-                                    contentDescription = stringResource(R.string.add_payable_cd_edit_payment, customMethod.name),
-                                    modifier = Modifier.size(16.dp),
+                                    imageVector = paymentMethodIconFor(method.iconName),
+                                    contentDescription = null,
+                                    tint = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                        },
-                    )
-                } else {
-                    // Standard payment method - no edit button
-                    DropdownMenuItem(
-                        text = {
-                            val color = if (option == "Custom") MaterialTheme.colorScheme.primary else Color.Unspecified
-                            Text(optionLabel(option), color = color)
-                        },
-                        onClick = { onSelect(option); onExpandedChange(false) },
-                    )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = method.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (method.lastFourDigits.isNotBlank()) {
+                                    Text(
+                                        text = "•••• ${method.lastFourDigits}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { onEditCustomMethod(method) },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = stringResource(R.string.add_payable_cd_edit_payment, method.name),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(dims.spacing.lg))
+
+            // Section 2: Standard Payment Methods
+            Text(
+                text = stringResource(R.string.add_payable_payment_section_standard),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = dims.spacing.sm),
+            )
+
+            standardMethods.forEachIndexed { index, methodName ->
+                val isSelected = selectedPaymentMethod == methodName
+                val interaction = remember { MutableInteractionSource() }
+                AppGroupedCard(
+                    onClick = { onSelectMethod(methodName) },
+                    isFirst = index == 0,
+                    isLast = index == standardMethods.lastIndex,
+                    containerColor = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    } else {
+                        LocalDashboardTheme.current.cardContainerColor
+                    },
+                    interactionSource = interaction,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = dims.spacing.card, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+                    ) {
+                        AppIconBadge(
+                            backgroundColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            size = 38.dp,
+                        ) {
+                            Icon(
+                                imageVector = paymentMethodIconFor(methodName),
+                                contentDescription = null,
+                                tint = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Text(
+                            text = LocalizedLabelMapper.paymentMethodLabel(methodName),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
