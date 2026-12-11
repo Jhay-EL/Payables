@@ -53,6 +53,7 @@ import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.LocalizedLabelMapper
@@ -116,6 +117,7 @@ private fun AddPayableScreenContent(
     val defaultHeaderColor = defaultPayableHeaderColor(isDarkTheme)
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     val platformLocale = LocalLocale.current.platformLocale
     val settingsManager = remember { SettingsManager(context) }
     val editKey = editingPayable?.id
@@ -236,7 +238,7 @@ private fun AddPayableScreenContent(
         (selectedIcon != initialIcon) ||
         (selectedColor != initialColor)
 
-    var showUnsavedChangesDialog by remember(editKey) { mutableStateOf(false) }
+    var showUnsavedChangesDialog by remember(editKey) { mutableStateOf(value = false) }
 
     fun handleBackRequest() {
         if (hasUnsavedChanges && !isSaving) {
@@ -458,12 +460,12 @@ private fun AddPayableScreenContent(
             } else {
                 0
             }
-            val dateOrderError = if (endBeforeStart) context.getString(R.string.add_payable_error_end_before_start) else null
+            val dateOrderError = if (endBeforeStart) resources.getString(R.string.add_payable_error_end_before_start) else null
             val firstError = titleError
                 ?: amountError
                 ?: dateOrderError
                 ?: websiteError
-                ?: context.getString(R.string.add_payable_error_check_fields)
+                ?: resources.getString(R.string.add_payable_error_check_fields)
             coroutineScope.launch {
                 mainScrollState.animateScrollTo(scrollTarget)
                 snackbarHostState.showSnackbar(firstError)
@@ -638,7 +640,7 @@ private fun AddPayableScreenContent(
                 } catch (e: Exception) {
                     android.util.Log.e("AddPayableScreen", "Failed to save payable", e)
                     isSaving = false
-                    snackbarHostState.showSnackbar(context.getString(R.string.add_payable_error_save_failed))
+                    snackbarHostState.showSnackbar(resources.getString(R.string.add_payable_error_save_failed))
                 }
             }
         } else {
@@ -1414,8 +1416,7 @@ private fun MainAddPayableContent(
                         onPaymentExpandedChange(false)
                         onEditCustomPayment?.invoke(customMethod)
                     },
-                    onDismiss = { onPaymentExpandedChange(false) },
-                )
+                ) { onPaymentExpandedChange(false) }
             }
 
             Spacer(Modifier.height(dims.spacing.section))
@@ -1652,10 +1653,10 @@ private fun PaymentMethodSelectorCard(
     onClick: () -> Unit,
     onEditCustomMethod: (() -> Unit)? = null,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val interaction = remember { MutableInteractionSource() }
     val isNotSet = selectedPaymentMethod == "Not set"
-    val iconVector = selectedCustomMethod?.let { paymentMethodIconFor(it.iconName) }
+    val iconVector = selectedCustomMethod?.let { (_, _, _, iconName) -> paymentMethodIconFor(iconName) }
         ?: paymentMethodIconFor(selectedPaymentMethod)
     val badgeBg = if (isNotSet) {
         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1669,7 +1670,7 @@ private fun PaymentMethodSelectorCard(
     }
     val primaryTitle = selectedCustomMethod?.name ?: LocalizedLabelMapper.paymentMethodLabel(selectedPaymentMethod)
     val subtitleText = when {
-        selectedCustomMethod != null && selectedCustomMethod.lastFourDigits.isNotBlank() ->
+        (selectedCustomMethod != null) && selectedCustomMethod.lastFourDigits.isNotBlank() ->
             "•••• ${selectedCustomMethod.lastFourDigits}"
         isNotSet -> stringResource(R.string.add_payable_payment_tap_to_choose)
         else -> stringResource(R.string.add_payable_label_payment_method)
@@ -1684,9 +1685,9 @@ private fun PaymentMethodSelectorCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(dims.spacing.card),
+                .padding(spacing.card),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
             AppIconBadge(
                 backgroundColor = badgeBg,
@@ -1752,7 +1753,7 @@ private fun PaymentMethodPickerBottomSheet(
     onEditCustomMethod: (CustomPaymentMethod) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val dims = LocalAppDimensions.current
+    val (spacing) = LocalAppDimensions.current
     val standardMethods = remember(selectedPaymentMethod, customPaymentMethods) {
         buildList {
             add("Not set")
@@ -1776,8 +1777,8 @@ private fun PaymentMethodPickerBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = dims.spacing.lg)
-                .padding(bottom = dims.spacing.xl),
+                .padding(horizontal = spacing.lg)
+                .padding(bottom = spacing.xl),
         ) {
             // Header row with "+ Add Card" action
             Row(
@@ -1808,14 +1809,14 @@ private fun PaymentMethodPickerBottomSheet(
                 }
             }
 
-            Spacer(Modifier.height(dims.spacing.lg))
+            Spacer(Modifier.height(spacing.lg))
 
             // Section 1: Saved Custom Cards & Accounts
             Text(
                 text = stringResource(R.string.add_payable_payment_section_saved),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.sm),
+                modifier = Modifier.padding(bottom = spacing.sm),
             )
 
             if (customPaymentMethods.isEmpty()) {
@@ -1829,9 +1830,9 @@ private fun PaymentMethodPickerBottomSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(dims.spacing.card),
+                            .padding(spacing.card),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.md),
                     ) {
                         AppIconBadge(
                             backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -1881,9 +1882,9 @@ private fun PaymentMethodPickerBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = dims.spacing.card, vertical = 12.dp),
+                                .padding(horizontal = spacing.card, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.md),
                         ) {
                             AppIconBadge(
                                 backgroundColor = if (isSelected) {
@@ -1946,14 +1947,14 @@ private fun PaymentMethodPickerBottomSheet(
                 }
             }
 
-            Spacer(Modifier.height(dims.spacing.lg))
+            Spacer(Modifier.height(spacing.lg))
 
             // Section 2: Standard Payment Methods
             Text(
                 text = stringResource(R.string.add_payable_payment_section_standard),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = dims.spacing.sm),
+                modifier = Modifier.padding(bottom = spacing.sm),
             )
 
             standardMethods.forEachIndexed { index, methodName ->
@@ -1973,9 +1974,9 @@ private fun PaymentMethodPickerBottomSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = dims.spacing.card, vertical = 12.dp),
+                            .padding(horizontal = spacing.card, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(dims.spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.md),
                     ) {
                         AppIconBadge(
                             backgroundColor = if (isSelected) {
@@ -2111,9 +2112,9 @@ internal fun buildCategoryDropdownOptions(
     currentCategory: String? = null,
 ): List<String> = buildList {
     add("Not set")
-    categories.forEach { category ->
-        if (category.name.isNotBlank() && (category.name !in this)) {
-            add(category.name)
+    categories.forEach { (_, name) ->
+        if (name.isNotBlank() && (name !in this)) {
+            add(name)
         }
     }
     if (!currentCategory.isNullOrBlank() && (currentCategory !in this)) {
@@ -2131,11 +2132,11 @@ internal fun buildPaymentMethodDropdownOptions(
     add("Bank Transfer")
     add("PayPal")
     add("Custom")
-    customPaymentMethods.forEach { method ->
-        val displayText = if (method.lastFourDigits.isNotBlank()) {
-            "${method.name} •••• ${method.lastFourDigits}"
+    customPaymentMethods.forEach { (_, name, lastFourDigits) ->
+        val displayText = if (lastFourDigits.isNotBlank()) {
+            "$name •••• $lastFourDigits"
         } else {
-            method.name
+            name
         }
         if (displayText !in this) {
             add(displayText)
