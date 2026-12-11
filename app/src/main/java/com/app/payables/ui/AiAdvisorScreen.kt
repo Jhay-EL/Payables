@@ -1205,17 +1205,16 @@ fun AiAdvisorScreen(
             agreeRes = R.string.cloud_ai_consent_agree,
             cancelRes = R.string.cloud_ai_consent_cancel,
             onAgree = {
-                settingsManager.setCloudAiDisclosureConsent(true)
+                settingsManager.setCloudAiDisclosureConsent(accepted = true)
                 showCloudConsentDialog = false
                 val action = pendingCloudAction
                 pendingCloudAction = null
                 action?.invoke()
             },
-            onDismiss = {
-                showCloudConsentDialog = false
-                pendingCloudAction = null
-            },
-        )
+        ) {
+            showCloudConsentDialog = false
+            pendingCloudAction = null
+        }
     }
 
     reportTarget?.let { activeTarget ->
