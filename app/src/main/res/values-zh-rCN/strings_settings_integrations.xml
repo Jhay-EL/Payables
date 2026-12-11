@@ -53,7 +53,6 @@
     <string name="email_scan_section_ai_engine">AI 引擎</string>
     <string name="email_scan_engine_ready">已就绪 · 点击切换引擎或模型</string>
     <string name="email_scan_engine_nano_not_ready">Gemini Nano 未就绪 · 点击配置</string>
-    <string name="email_scan_engine_key_not_set">未设置 API 密钥 · 点击添加密钥或切换至 Nano</string>
     <string name="email_scan_configure_ai_engine_cd">配置 AI 引擎</string>
     <string name="email_scan_section_accounts">邮箱账号</string>
     <string name="email_scan_add_account">添加邮箱账号</string>
@@ -76,7 +75,6 @@
     <string name="email_scan_range_12_months">12 个月</string>
     <string name="email_scan_privacy_title">私密且端侧优先</string>
     <string name="email_scan_privacy_on_device" formatted="false">您的邮箱凭据在本机加密存储。启用端侧 Gemini Nano 时，匹配的账单片段会通过 Android AICore 100% 在本地分析。未经您确认，不会添加任何内容。</string>
-    <string name="email_scan_privacy_cloud">您的邮箱凭据和 API 密钥在本机加密存储。仅将匹配的账单片段（已脱敏卡号、IBAN 和 OTP 验证码）通过您自己的密钥发送至 Gemini。未经您确认，不会添加任何内容。</string>
     <string name="email_scan_start_button">扫描邮件中的订阅</string>
     <string name="email_scan_hint_configure_ai">请在上方配置 AI 引擎以启用扫描。</string>
     <string name="email_scan_hint_add_account">请添加并启用至少一个邮箱账号以开始扫描。</string>
@@ -127,7 +125,6 @@
     <string name="scan_rev_title">邮件扫描结果</string>
     <string name="scan_rev_rescan_cd">重新扫描</string>
     <string name="scan_rev_error_services_unavailable">扫描服务不可用。</string>
-    <string name="scan_rev_error_missing_api_key_detail">缺少 Gemini API 密钥。请在 AI 邮件扫描设置中配置，或切换至端侧 Gemini Nano。</string>
     <string name="scan_rev_error_no_accounts">未找到已启用的邮箱账号，请先添加账号。</string>
     <string name="scan_rev_error_gmail_unavailable">Gmail 客户端不可用。</string>
     <string name="scan_rev_error_outlook_unavailable">Outlook 客户端不可用。</string>

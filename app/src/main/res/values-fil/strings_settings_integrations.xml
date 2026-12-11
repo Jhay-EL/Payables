@@ -53,7 +53,6 @@
     <string name="email_scan_section_ai_engine">AI Engine</string>
     <string name="email_scan_engine_ready">Handa na · I-tap para palitan ang engine o modelo</string>
     <string name="email_scan_engine_nano_not_ready">Hindi pa handa ang Gemini Nano · I-tap para i-configure</string>
-    <string name="email_scan_engine_key_not_set">Walang API key · I-tap para magdagdag ng key o lumipat sa Nano</string>
     <string name="email_scan_configure_ai_engine_cd">I-configure ang AI Engine</string>
     <string name="email_scan_section_accounts">Mga Email Account</string>
     <string name="email_scan_add_account">Magdagdag ng Email Account</string>
@@ -76,7 +75,6 @@
     <string name="email_scan_range_12_months">12 Buwan</string>
     <string name="email_scan_privacy_title">Pribado at On-Device</string>
     <string name="email_scan_privacy_on_device" formatted="false">Ang iyong mga kredensyal ng email ay naka-encrypt nang lokal sa device na ito. Kapag naka-enable ang On-Device Gemini Nano, ang mga tugmang snippet ng pagsingil ay sinusuri nang 100% lokal sa pamamagitan ng Android AICore. Walang maidaragdag nang wala ang iyong pag-apruba.</string>
-    <string name="email_scan_privacy_cloud">Ang iyong mga kredensyal ng email at API key ay naka-encrypt nang lokal sa device na ito. Ang mga tugmang snippet ng pagsingil lamang (na tinakpan ang mga numero ng card, IBAN, at OTP code) ang ipinapadala sa Gemini gamit ang sarili mong key. Walang maidaragdag nang wala ang iyong pag-apruba.</string>
     <string name="email_scan_start_button">I-scan ang mga Email para sa mga Subscription</string>
     <string name="email_scan_hint_configure_ai">I-configure ang iyong AI Engine sa itaas para ma-enable ang pag-scan.</string>
     <string name="email_scan_hint_add_account">Magdagdag at mag-enable ng kahit isang email account para simulan ang pag-scan.</string>
@@ -127,7 +125,6 @@
     <string name="scan_rev_title">Mga Resulta ng Pag-scan ng Email</string>
     <string name="scan_rev_rescan_cd">I-scan muli</string>
     <string name="scan_rev_error_services_unavailable">Hindi magagamit ang mga serbisyo ng scanner.</string>
-    <string name="scan_rev_error_missing_api_key_detail">Walang Gemini API key. I-configure ito sa mga setting ng AI Email Scanner o lumipat sa On-Device Gemini Nano.</string>
     <string name="scan_rev_error_no_accounts">Walang nakitang naka-enable na email account. Magdagdag muna ng account.</string>
     <string name="scan_rev_error_gmail_unavailable">Hindi magagamit ang Gmail client.</string>
     <string name="scan_rev_error_outlook_unavailable">Hindi magagamit ang Outlook client.</string>

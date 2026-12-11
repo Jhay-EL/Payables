@@ -53,7 +53,6 @@
     <string name="email_scan_section_ai_engine">AIエンジン</string>
     <string name="email_scan_engine_ready">準備完了 · タップしてエンジンやモデルを切替</string>
     <string name="email_scan_engine_nano_not_ready">Gemini Nano 未準備 · タップして設定</string>
-    <string name="email_scan_engine_key_not_set">APIキー未設定 · タップしてキーを追加またはNanoへ切替</string>
     <string name="email_scan_configure_ai_engine_cd">AIエンジンを設定</string>
     <string name="email_scan_section_accounts">メールアカウント</string>
     <string name="email_scan_add_account">メールアカウントを追加</string>
@@ -76,7 +75,6 @@
     <string name="email_scan_range_12_months">12か月</string>
     <string name="email_scan_privacy_title">プライベート＆オンデバイス</string>
     <string name="email_scan_privacy_on_device" formatted="false">メールの認証情報は端末内でローカル暗号化されます。オンデバイス Gemini Nano を有効にしている場合、一致した請求メールの抜粋は Android AICore 経由で100%ローカル分析されます。承認なしにデータが追加されることはありません。</string>
-    <string name="email_scan_privacy_cloud">メールの認証情報とAPIキーは端末内でローカル暗号化されます。カード番号、IBAN、OTPコードを伏せた請求メールの抜粋のみが、ご自身のキーでGeminiへ送信されます。承認なしにデータが追加されることはありません。</string>
     <string name="email_scan_start_button">メールからサブスクリプションをスキャン</string>
     <string name="email_scan_hint_configure_ai">スキャンを有効にするには、上でAIエンジンを設定してください。</string>
     <string name="email_scan_hint_add_account">スキャンを開始するには、メールアカウントを1つ以上追加して有効にしてください。</string>
@@ -127,7 +125,6 @@
     <string name="scan_rev_title">メールスキャン結果</string>
     <string name="scan_rev_rescan_cd">再スキャン</string>
     <string name="scan_rev_error_services_unavailable">スキャナーサービスを利用できません。</string>
-    <string name="scan_rev_error_missing_api_key_detail">Gemini APIキーが設定されていません。AIメールスキャナー設定で構成するか、オンデバイス Gemini Nano に切り替えてください。</string>
     <string name="scan_rev_error_no_accounts">有効なメールアカウントがありません。先にアカウントを追加してください。</string>
     <string name="scan_rev_error_gmail_unavailable">Gmailクライアントを利用できません。</string>
     <string name="scan_rev_error_outlook_unavailable">Outlookクライアントを利用できません。</string>

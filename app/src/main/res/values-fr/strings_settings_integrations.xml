@@ -53,7 +53,6 @@
     <string name="email_scan_section_ai_engine">Moteur IA</string>
     <string name="email_scan_engine_ready">Prêt · Touchez pour changer de moteur ou de modèle</string>
     <string name="email_scan_engine_nano_not_ready">Gemini Nano non prêt · Touchez pour configurer</string>
-    <string name="email_scan_engine_key_not_set">Clé API non définie · Touchez pour ajouter une clé ou passer à Nano</string>
     <string name="email_scan_configure_ai_engine_cd">Configurer le moteur IA</string>
     <string name="email_scan_section_accounts">Comptes e-mail</string>
     <string name="email_scan_add_account">Ajouter un compte e-mail</string>
@@ -76,7 +75,6 @@
     <string name="email_scan_range_12_months">12 mois</string>
     <string name="email_scan_privacy_title">Privé &amp; sur l\'appareil</string>
     <string name="email_scan_privacy_on_device" formatted="false">Vos identifiants e-mail sont chiffrés localement sur cet appareil. Avec Gemini Nano activé, les extraits de facturation détectés sont analysés à 100% en local via Android AICore. Rien n\'est ajouté sans votre accord.</string>
-    <string name="email_scan_privacy_cloud">Vos identifiants e-mail et votre clé API sont chiffrés localement sur cet appareil. Seuls les extraits de facturation détectés (avec numéros de carte, IBAN et codes OTP masqués) sont envoyés à Gemini via votre propre clé. Rien n\'est ajouté sans votre accord.</string>
     <string name="email_scan_start_button">Analyser les e-mails</string>
     <string name="email_scan_hint_configure_ai">Configurez votre moteur IA ci-dessus pour activer l\'analyse.</string>
     <string name="email_scan_hint_add_account">Ajoutez et activez au moins un compte e-mail pour lancer l\'analyse.</string>
@@ -127,7 +125,6 @@
     <string name="scan_rev_title">Résultats de l\'analyse</string>
     <string name="scan_rev_rescan_cd">Relancer l\'analyse</string>
     <string name="scan_rev_error_services_unavailable">Les services d\'analyse sont indisponibles.</string>
-    <string name="scan_rev_error_missing_api_key_detail">Clé API Gemini manquante. Configurez-la dans les paramètres du Scanner d\'e-mails IA ou passez à Gemini Nano sur l\'appareil.</string>
     <string name="scan_rev_error_no_accounts">Aucun compte e-mail activé. Ajoutez d\'abord un compte.</string>
     <string name="scan_rev_error_gmail_unavailable">Client Gmail indisponible.</string>
     <string name="scan_rev_error_outlook_unavailable">Client Outlook indisponible.</string>

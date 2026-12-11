@@ -53,7 +53,6 @@
     <string name="email_scan_section_ai_engine">Motor de IA</string>
     <string name="email_scan_engine_ready">Listo · Toca para cambiar de motor o modelo</string>
     <string name="email_scan_engine_nano_not_ready">Gemini Nano no está listo · Toca para configurar</string>
-    <string name="email_scan_engine_key_not_set">Clave API no configurada · Toca para añadir clave o cambiar a Nano</string>
     <string name="email_scan_configure_ai_engine_cd">Configurar motor de IA</string>
     <string name="email_scan_section_accounts">Cuentas de correo</string>
     <string name="email_scan_add_account">Añadir cuenta de correo</string>
@@ -76,7 +75,6 @@
     <string name="email_scan_range_12_months">12 meses</string>
     <string name="email_scan_privacy_title">Privado y en el dispositivo</string>
     <string name="email_scan_privacy_on_device" formatted="false">Tus credenciales de correo se cifran localmente en este dispositivo. Con Gemini Nano en el dispositivo activado, los fragmentos de facturación coincidentes se analizan 100% localmente mediante Android AICore. No se añade nada sin tu aprobación.</string>
-    <string name="email_scan_privacy_cloud">Tus credenciales de correo y clave API se cifran localmente en este dispositivo. Solo los fragmentos de facturación coincidentes (con números de tarjeta, IBAN y códigos OTP ocultados) se envían a Gemini usando tu propia clave. No se añade nada sin tu aprobación.</string>
     <string name="email_scan_start_button">Escanear correos en busca de suscripciones</string>
     <string name="email_scan_hint_configure_ai">Configura tu motor de IA arriba para activar el escaneo.</string>
     <string name="email_scan_hint_add_account">Añade y activa al menos una cuenta de correo para empezar a escanear.</string>
@@ -127,7 +125,6 @@
     <string name="scan_rev_title">Resultados del escaneo</string>
     <string name="scan_rev_rescan_cd">Volver a escanear</string>
     <string name="scan_rev_error_services_unavailable">Los servicios de escaneo no están disponibles.</string>
-    <string name="scan_rev_error_missing_api_key_detail">Falta la clave API de Gemini. Configúrala en los ajustes del Escáner de correo con IA o cambia a Gemini Nano en el dispositivo.</string>
     <string name="scan_rev_error_no_accounts">No se encontraron cuentas de correo activas. Añade una cuenta primero.</string>
     <string name="scan_rev_error_gmail_unavailable">Cliente de Gmail no disponible.</string>
     <string name="scan_rev_error_outlook_unavailable">Cliente de Outlook no disponible.</string>
