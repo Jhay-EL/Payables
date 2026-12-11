@@ -852,6 +852,8 @@ class SettingsManager(context: Context) {
 
     fun hasCustomFreecurrencyKey(): Boolean = getCustomFreecurrencyKey().isNotEmpty()
 
+    fun hasExplicitAiEngineSelection(): Boolean = prefs.contains(KEY_EMAIL_SCANNER_AI_ENGINE)
+
     // AI Email Scanner Settings (BYOK Gemini, On-Device Gemini Nano & Local LiteRT-LM Model, stored in EncryptedSharedPreferences)
     fun setEmailScannerAiEngine(engine: String) {
         val normalized = when (engine) {

@@ -84,6 +84,7 @@ fun AiEngineSettingsScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var selectedAiEngine by remember { mutableStateOf(settingsManager.getEmailScannerAiEngine()) }
+    var userChangedEngine by remember { mutableStateOf(value = false) }
     var geminiApiKey by remember { mutableStateOf(settingsManager.getGeminiApiKey()) }
     var selectedModel by remember { mutableStateOf(settingsManager.getGeminiModel()) }
     var modelDropdownExpanded by remember { mutableStateOf(value = false) }
@@ -183,13 +184,26 @@ fun AiEngineSettingsScreen(
             val status = geminiNanoService.checkAvailability()
             nanoAvailability = status
             isCheckingNano = false
+            if (!userChangedEngine) {
+                if (!settingsManager.hasExplicitAiEngineSelection()) {
+                    val defaultEngine = if (!settingsManager.hasGeminiApiKey() && (status !is NanoAvailability.Unavailable)) {
+                        SettingsManager.AI_ENGINE_ON_DEVICE
+                    } else {
+                        SettingsManager.AI_ENGINE_CLOUD
+                    }
+                    selectedAiEngine = defaultEngine
+                    settingsManager.setEmailScannerAiEngine(defaultEngine)
+                } else {
+                    selectedAiEngine = settingsManager.getEmailScannerAiEngine()
+                }
+            }
             if ((status is NanoAvailability.Unavailable) && (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE)) {
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
             }
         } else {
             nanoAvailability = NanoAvailability.Unavailable(resources.getString(R.string.ai_eng_nano_not_supported))
-            if (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE) {
+            if (!settingsManager.hasExplicitAiEngineSelection() || (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE)) {
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
             }
@@ -279,6 +293,7 @@ fun AiEngineSettingsScreen(
                         )
                     }
                 } else {
+                    userChangedEngine = true
                     selectedAiEngine = SettingsManager.AI_ENGINE_ON_DEVICE
                     settingsManager.setEmailScannerAiEngine(selectedAiEngine)
                 }
@@ -292,6 +307,7 @@ fun AiEngineSettingsScreen(
                 isFirst = false,
                 isLast = false,
             ) {
+                userChangedEngine = true
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
             }
@@ -304,6 +320,7 @@ fun AiEngineSettingsScreen(
                 isFirst = false,
                 isLast = true,
             ) {
+                userChangedEngine = true
                 selectedAiEngine = SettingsManager.AI_ENGINE_LOCAL_MODEL
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
             }

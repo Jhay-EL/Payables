@@ -24,6 +24,7 @@ import com.app.payables.data.GeminiSubscriptionService
 import com.app.payables.data.GmailOAuthScannerClient
 import com.app.payables.data.ImapEmailScannerClient
 import com.app.payables.data.LocalLlmSubscriptionService
+import com.app.payables.data.NanoAvailability
 import com.app.payables.data.OutlookOAuthScannerClient
 import com.app.payables.data.PayableRepository
 import com.app.payables.data.PriceIncreaseAlertStore
@@ -42,6 +43,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class PayablesApplication : Application(), ImageLoaderFactory {
     
@@ -111,9 +116,37 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     // Uses SupervisorJob so one failed coroutine doesn't cancel all others
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val defaultAiEngineMutex = Mutex()
+
     override fun onCreate() {
         super.onCreate()
         setupRecurringWork()
+        applicationScope.launch(Dispatchers.IO) {
+            resolveDefaultAiEngineIfNeeded()
+        }
+    }
+
+    /**
+     * On fresh install (when no AI engine preference has been saved yet), defaults to
+     * On-Device Gemini Nano if supported by the device, or Cloud (API Key) otherwise.
+     */
+    suspend fun resolveDefaultAiEngineIfNeeded() = withContext(Dispatchers.IO) {
+        defaultAiEngineMutex.withLock {
+            if (settingsManager.hasExplicitAiEngineSelection()) return@withLock
+            val defaultEngine = if (settingsManager.hasGeminiApiKey()) {
+                SettingsManager.AI_ENGINE_CLOUD
+            } else {
+                val status = geminiNanoSubscriptionService.checkAvailability()
+                if (status !is NanoAvailability.Unavailable) {
+                    SettingsManager.AI_ENGINE_ON_DEVICE
+                } else {
+                    SettingsManager.AI_ENGINE_CLOUD
+                }
+            }
+            if (!settingsManager.hasExplicitAiEngineSelection()) {
+                settingsManager.setEmailScannerAiEngine(defaultEngine)
+            }
+        }
     }
 
     private fun setupRecurringWork() {

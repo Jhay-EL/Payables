@@ -205,6 +205,7 @@ fun EraseDataScreen(
                                 CalendarSyncManager.clearSyncedEvents(context)
                                 application?.settingsManager?.clearCalendarSyncData()
                                 application?.settingsManager?.clearEmailScannerData()
+                                application?.resolveDefaultAiEngineIfNeeded()
                             }
                         }
                         showDialog = true
