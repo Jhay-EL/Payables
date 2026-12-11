@@ -731,6 +731,8 @@ fun AiAdvisorScreen(
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 }
@@ -741,16 +743,18 @@ fun AiAdvisorScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
 
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         text = stringResource(R.string.advisor_saves_monthly_yearly, monthlyStr, yearlyStr),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(end = if (flag.payableId.isNotBlank()) 12.dp else 0.dp),
                                     )
                                     if (flag.payableId.isNotBlank()) {
                                         Row(
@@ -776,6 +780,8 @@ fun AiAdvisorScreen(
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = pillTextColor,
+                                                maxLines = 1,
+                                                softWrap = false,
                                             )
                                         }
                                     }
