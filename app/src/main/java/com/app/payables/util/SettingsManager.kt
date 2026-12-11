@@ -272,6 +272,12 @@ class SettingsManager(context: Context) {
         const val KEY_PRICE_INCREASE_LAST_SCAN_MILLIS = "price_increase_last_scan_millis"
         const val KEY_PRICE_INCREASE_LAST_SCAN_MODE = "price_increase_last_scan_mode"
 
+        // Device Calendar Sync (Samsung Now Brief & System Calendar)
+        const val KEY_CALENDAR_SYNC_ENABLED = "calendar_sync_enabled"
+        const val KEY_CALENDAR_SYNC_LAST_MILLIS = "calendar_sync_last_millis"
+        const val KEY_CALENDAR_SYNC_LAST_COUNT = "calendar_sync_last_count"
+        const val KEY_CALENDAR_SYNC_DEDICATED_ID = "calendar_sync_dedicated_id"
+
         // Due-Date Notification Style & Content Options
         const val KEY_DUE_NOTIFICATION_STYLE = "due_notification_style"
         const val KEY_DUE_NOTIFICATION_SHOW_AMOUNT = "due_notification_show_amount"
@@ -1086,6 +1092,46 @@ class SettingsManager(context: Context) {
             remove(KEY_PRICE_INCREASE_ALERTS_JSON)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MODE)
+        }
+    }
+
+    // Device Calendar Sync Settings (Opt-in, OFF by default)
+    fun isCalendarSyncEnabled(): Boolean =
+        prefs.getBoolean(KEY_CALENDAR_SYNC_ENABLED, false)
+
+    fun setCalendarSyncEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_CALENDAR_SYNC_ENABLED, enabled) }
+    }
+
+    fun getCalendarSyncLastMillis(): Long =
+        prefs.getLong(KEY_CALENDAR_SYNC_LAST_MILLIS, 0L)
+
+    fun getCalendarSyncLastCount(): Int =
+        prefs.getInt(KEY_CALENDAR_SYNC_LAST_COUNT, 0)
+
+    fun setCalendarSyncStatus(timestampMillis: Long, syncedCount: Int) {
+        prefs.edit {
+            putLong(KEY_CALENDAR_SYNC_LAST_MILLIS, timestampMillis)
+            putInt(KEY_CALENDAR_SYNC_LAST_COUNT, syncedCount.coerceAtLeast(0))
+        }
+    }
+
+    fun getCalendarSyncDedicatedId(): Long =
+        prefs.getLong(KEY_CALENDAR_SYNC_DEDICATED_ID, -1L)
+
+    fun setCalendarSyncDedicatedId(calendarId: Long) {
+        prefs.edit {
+            if (calendarId <= 0L) remove(KEY_CALENDAR_SYNC_DEDICATED_ID)
+            else putLong(KEY_CALENDAR_SYNC_DEDICATED_ID, calendarId)
+        }
+    }
+
+    fun clearCalendarSyncData() {
+        prefs.edit {
+            remove(KEY_CALENDAR_SYNC_ENABLED)
+            remove(KEY_CALENDAR_SYNC_LAST_MILLIS)
+            remove(KEY_CALENDAR_SYNC_LAST_COUNT)
+            remove(KEY_CALENDAR_SYNC_DEDICATED_ID)
         }
     }
 

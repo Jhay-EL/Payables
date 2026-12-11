@@ -44,6 +44,7 @@ class PayableRepository(
     private fun triggerWidgetUpdate() {
         context?.let { ctx ->
             com.app.payables.widget.WidgetUtils.notifyAllWidgetsUpdated(ctx)
+            com.app.payables.util.CalendarSyncManager.enqueueSyncIfEnabled(ctx)
             android.util.Log.d("PayableRepository", "Triggered widget update")
         }
     }

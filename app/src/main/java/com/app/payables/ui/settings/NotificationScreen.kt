@@ -55,6 +55,8 @@ import com.app.payables.R
 import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
 import com.app.payables.util.AppNotificationManager
+import com.app.payables.util.CalendarSyncManager
+import com.app.payables.util.CalendarSyncResult
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.SystemSettingsNavigator
 import com.app.payables.util.suppressNextAppLock
@@ -277,6 +279,96 @@ fun NotificationScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    var calendarSyncEnabled by remember {
+        mutableStateOf(
+            settingsManager.isCalendarSyncEnabled() && CalendarSyncManager.hasCalendarPermissions(context),
+        )
+    }
+    var isSyncingCalendar by remember { mutableStateOf(value = false) }
+    var calendarSyncCount by remember { mutableIntStateOf(settingsManager.getCalendarSyncLastCount()) }
+    var calendarSyncStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    fun runCalendarSyncNow() {
+        isSyncingCalendar = true
+        calendarSyncStatusMessage = null
+        coroutineScope.launch {
+            when (val result = CalendarSyncManager.syncIfEnabled(context)) {
+                is CalendarSyncResult.Success -> {
+                    calendarSyncCount = result.syncedCount
+                    calendarSyncStatusMessage = resources.getString(
+                        R.string.notif_set_calendar_synced_count,
+                        result.syncedCount,
+                    )
+                }
+                is CalendarSyncResult.MissingPermission -> {
+                    calendarSyncEnabled = false
+                    settingsManager.setCalendarSyncEnabled(false)
+                    calendarSyncStatusMessage = resources.getString(R.string.notif_set_calendar_perm_denied)
+                }
+                is CalendarSyncResult.NoWritableCalendar -> {
+                    calendarSyncEnabled = false
+                    settingsManager.setCalendarSyncEnabled(false)
+                    calendarSyncStatusMessage = resources.getString(R.string.notif_set_calendar_no_calendar)
+                }
+                is CalendarSyncResult.Error -> {
+                    calendarSyncStatusMessage = result.message
+                }
+            }
+            isSyncingCalendar = false
+        }
+    }
+
+    fun enableCalendarSyncAndRun() {
+        calendarSyncEnabled = true
+        settingsManager.setCalendarSyncEnabled(true)
+        runCalendarSyncNow()
+    }
+
+    fun disableCalendarSyncAndClear() {
+        calendarSyncEnabled = false
+        settingsManager.setCalendarSyncEnabled(false)
+        isSyncingCalendar = true
+        calendarSyncStatusMessage = null
+        coroutineScope.launch {
+            CalendarSyncManager.clearSyncedEvents(context)
+            calendarSyncCount = 0
+            calendarSyncStatusMessage = resources.getString(R.string.notif_set_calendar_cleared)
+            isSyncingCalendar = false
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = (grants[android.Manifest.permission.READ_CALENDAR] == true) &&
+            (grants[android.Manifest.permission.WRITE_CALENDAR] == true)
+        if (granted) {
+            enableCalendarSyncAndRun()
+        } else {
+            calendarSyncEnabled = false
+            settingsManager.setCalendarSyncEnabled(false)
+            calendarSyncStatusMessage = resources.getString(R.string.notif_set_calendar_perm_denied)
+        }
+    }
+
+    fun handleCalendarSyncToggle(enable: Boolean) {
+        if (!enable) {
+            disableCalendarSyncAndClear()
+            return
+        }
+        if (CalendarSyncManager.hasCalendarPermissions(context)) {
+            enableCalendarSyncAndRun()
+        } else {
+            context.suppressNextAppLock()
+            calendarPermissionLauncher.launch(
+                arrayOf(
+                    android.Manifest.permission.READ_CALENDAR,
+                    android.Manifest.permission.WRITE_CALENDAR,
+                ),
+            )
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -624,6 +716,25 @@ fun NotificationScreen(
                 settingsManager.setPriceIncreaseNotificationsEnabled(enabled)
                 PriceIncreaseScanWorker.syncScheduling(context)
             }
+
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            SectionHeader(stringResource(R.string.notif_set_section_calendar_sync))
+            CalendarSyncGroup(
+                calendarSyncEnabled = calendarSyncEnabled,
+                isSyncing = isSyncingCalendar,
+                syncedCount = calendarSyncCount,
+                statusMessage = calendarSyncStatusMessage,
+                onToggle = ::handleCalendarSyncToggle,
+                onSyncNow = ::runCalendarSyncNow,
+            )
+
+            Text(
+                text = stringResource(R.string.notif_set_calendar_footer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = spacing.sm, start = spacing.xs, end = spacing.xs),
+            )
 
             Spacer(modifier = Modifier.height(appBarScreenBottomPadding()))
         }
@@ -1757,6 +1868,135 @@ private fun PriceIncreaseAlertsGroup(
                 onCheckedChange = { if (pushEnabled) onToggle(it) },
                 enabled = pushEnabled,
             )
+        }
+    }
+}
+
+@Composable
+private fun CalendarSyncGroup(
+    calendarSyncEnabled: Boolean,
+    isSyncing: Boolean,
+    syncedCount: Int,
+    statusMessage: String?,
+    onToggle: (Boolean) -> Unit,
+    onSyncNow: () -> Unit,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val toggleInteraction = remember { MutableInteractionSource() }
+    val syncNowInteraction = remember { MutableInteractionSource() }
+
+    AppGroupedCard(
+        onClick = { if (!isSyncing) onToggle(!calendarSyncEnabled) },
+        isFirst = true,
+        isLast = !calendarSyncEnabled,
+        enabled = !isSyncing,
+        interactionSource = toggleInteraction,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconBadge(
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.notif_set_calendar_sync_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AppHoldMarqueeText(
+                    text = if (!calendarSyncEnabled && !statusMessage.isNullOrBlank()) {
+                        statusMessage
+                    } else {
+                        stringResource(R.string.notif_set_calendar_sync_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            AppSwitch(
+                checked = calendarSyncEnabled,
+                onCheckedChange = { if (!isSyncing) onToggle(it) },
+                enabled = !isSyncing,
+            )
+        }
+    }
+
+    if (calendarSyncEnabled) {
+        AppGroupedCard(
+            onClick = { if (!isSyncing) onSyncNow() },
+            isFirst = false,
+            isLast = true,
+            enabled = !isSyncing,
+            interactionSource = syncNowInteraction,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(spacing.card),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIconBadge(
+                    backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = ICON_BADGE_ALPHA),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.EventAvailable,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.notif_set_calendar_sync_now_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    AppHoldMarqueeText(
+                        text = when {
+                            isSyncing -> stringResource(R.string.notif_set_calendar_syncing)
+                            !statusMessage.isNullOrBlank() -> statusMessage
+                            else -> stringResource(R.string.notif_set_calendar_synced_count, syncedCount)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+
+                if (isSyncing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

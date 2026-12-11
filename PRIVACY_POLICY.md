@@ -122,6 +122,7 @@ Payables provides optional local integration for Android OS AI agents (Jetpack `
 | **`POST_NOTIFICATIONS`** | Due-date and advance payment reminders (Standard, Urgent, Silent) and opt-in AI summaries / price-hike alerts |
 | **`SCHEDULE_EXACT_ALARM`** | Precise scheduling of due-date reminders, advance reminders, and 1-hour snooze alerts |
 | **`RECEIVE_BOOT_COMPLETED`** | Reschedule local payment reminders and widgets after device restart |
+| **`READ_CALENDAR` & `WRITE_CALENDAR`** | Opt-in local device calendar sync (off by default) to add upcoming payable due dates to a local "Payables" calendar so they appear in Samsung Calendar, Google Calendar, and Samsung Now Brief |
 | **`WRITE_EXTERNAL_STORAGE` (Android 9 and below)** | Save exported JSON, Excel (`.xlsx`), or PDF files to Downloads on legacy Android versions |
 | **`com.app.payables.permission.READ_PAYABLES` (Custom)** | Guards opt-in local read access for authorized 3rd-party Android apps |
 

@@ -19,6 +19,7 @@ import com.app.payables.R
 import com.app.payables.data.ImportedIconsStore
 import com.app.payables.data.LocalLlmSubscriptionService
 import com.app.payables.theme.*
+import com.app.payables.util.CalendarSyncManager
 import kotlinx.coroutines.launch
 
 @Composable
@@ -201,6 +202,8 @@ fun EraseDataScreen(
                                 ImportedIconsStore.clearAllIcons(context)
                                 application?.localLlmSubscriptionService?.closeActiveEngine()
                                 LocalLlmSubscriptionService.clearAllImportedModels(context)
+                                CalendarSyncManager.clearSyncedEvents(context)
+                                application?.settingsManager?.clearCalendarSyncData()
                                 application?.settingsManager?.clearEmailScannerData()
                             }
                         }

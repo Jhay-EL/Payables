@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.app.payables.PayablesApplication
 import com.app.payables.util.AlarmScheduler
+import com.app.payables.util.CalendarSyncManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.flow.first
@@ -26,6 +27,7 @@ class PayableStatusWorker(
             if (WidgetUtils.hasAnyActiveWidgets(applicationContext)) {
                 WidgetUtils.updateAllWidgetProviders(applicationContext)
             }
+            CalendarSyncManager.syncIfEnabled(applicationContext)
             val application = applicationContext as PayablesApplication
             val repository = application.payableRepository
             val settingsManager = SettingsManager(applicationContext)

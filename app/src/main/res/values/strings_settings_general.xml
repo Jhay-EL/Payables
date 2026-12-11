@@ -78,6 +78,16 @@
     <string name="notif_set_section_price_alerts">Price Increase Alerts</string>
     <string name="notif_set_price_alerts_title">Subscription price hike news</string>
     <string name="notif_set_price_alerts_subtitle">Scan Google News RSS periodically on Wi-Fi and notify on price increases</string>
+    <string name="notif_set_section_calendar_sync">Calendar &amp; Now Brief</string>
+    <string name="notif_set_calendar_sync_title">Sync due dates to Calendar</string>
+    <string name="notif_set_calendar_sync_subtitle">Add upcoming bills to your device calendar for Samsung Now Brief &amp; calendar apps</string>
+    <string name="notif_set_calendar_sync_now_title">Sync calendar now</string>
+    <string name="notif_set_calendar_syncing">Syncing upcoming bills…</string>
+    <string name="notif_set_calendar_synced_count">Synced %1$d upcoming bill event(s)</string>
+    <string name="notif_set_calendar_cleared">Removed synced Payables events from calendar</string>
+    <string name="notif_set_calendar_perm_denied">Calendar permission is required to sync due dates.</string>
+    <string name="notif_set_calendar_no_calendar">No writable calendar found on this device.</string>
+    <string name="notif_set_calendar_footer">Samsung Galaxy tip: Enable \"Events and tasks\" under Settings → Galaxy AI → Now Brief → Content to include so your synced Payables due dates appear in Now Brief.</string>
     <string name="notif_set_switch_text_input_cd">Switch to text input</string>
     <string name="notif_set_switch_clock_dial_cd">Switch to clock dial</string>
 
