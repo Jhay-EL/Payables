@@ -157,6 +157,7 @@ fun DashboardScreen(
     var showEditCategoryFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var showCustomIconsFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var showAddPayableFullScreen by rememberSaveable { mutableStateOf(value = false) }
+    var addPayableSessionId by rememberSaveable { mutableIntStateOf(0) }
     var showPayablesFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var showViewPayableFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var selectedPayableId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -489,6 +490,9 @@ fun DashboardScreen(
         if (!isDualPane && !showPayablesFullScreen && (currentEditScreen != EditScreenState.Payables)) {
             editScreenStateHolder.removeState(EditScreenState.Payables)
         }
+        if (currentEditScreen != EditScreenState.AddPayable) {
+            editScreenStateHolder.removeState(EditScreenState.AddPayable)
+        }
     }
 
     val titleTransitionState = rememberDashboardTitleTransitionState(lazyListState = lazyListState)
@@ -762,6 +766,7 @@ fun DashboardScreen(
                 )
             }
             EditScreenState.AddPayable -> {
+                val editingPayable = selectedPayable ?: lastViewedPayable?.takeIf { (id) -> id == selectedPayableId }
                 AddPayableScreen(
                     onBack = {
                         showAddPayableFullScreen = false
@@ -783,7 +788,8 @@ fun DashboardScreen(
                     payableRepository = payableRepository,
                     categoryRepository = repository,
                     customPaymentMethodRepository = customPaymentMethodRepository,
-                    editingPayable = selectedPayable,
+                    editingPayable = editingPayable,
+                    formKey = "${editingPayable?.id ?: selectedPayableId ?: "new"}_$addPayableSessionId",
                 )
             }
             EditScreenState.Payables -> {
@@ -821,6 +827,7 @@ fun DashboardScreen(
                     },
                     onNavigateToAddPayable = {
                         selectedPayableId = null
+                        addPayableSessionId++
                         showAddPayableFullScreen = true
                     },
                     onPayableClick = { (id) ->
@@ -872,6 +879,7 @@ fun DashboardScreen(
                             showViewPayableFullScreen = false
                         },
                         onEdit = {
+                            addPayableSessionId++
                             showAddPayableFullScreen = true
                         },
                         onDuplicate = {
@@ -1007,6 +1015,7 @@ fun DashboardScreen(
                 onAddPayable = {
                     showAddSheet = false
                     selectedPayableId = null
+                    addPayableSessionId++
                     showAddPayableFullScreen = true
                 },
             ) {

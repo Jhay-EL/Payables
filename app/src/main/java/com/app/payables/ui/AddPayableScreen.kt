@@ -84,6 +84,28 @@ fun AddPayableScreen(
     categoryRepository: com.app.payables.data.CategoryRepository? = null,
     customPaymentMethodRepository: CustomPaymentMethodRepository? = null,
     editingPayable: PayableItemData? = null, // Optional payable for editing
+    formKey: String = editingPayable?.id ?: "__new__",
+) {
+    key(formKey) {
+        AddPayableScreenContent(
+            onBack = onBack,
+            onSave = onSave,
+            payableRepository = payableRepository,
+            categoryRepository = categoryRepository,
+            customPaymentMethodRepository = customPaymentMethodRepository,
+            editingPayable = editingPayable,
+        )
+    }
+}
+
+@Composable
+private fun AddPayableScreenContent(
+    onBack: () -> Unit,
+    onSave: (Payable?) -> Unit,
+    payableRepository: com.app.payables.data.PayableRepository?,
+    categoryRepository: com.app.payables.data.CategoryRepository?,
+    customPaymentMethodRepository: CustomPaymentMethodRepository?,
+    editingPayable: PayableItemData?,
 ) {
     val dims = LocalAppDimensions.current
 

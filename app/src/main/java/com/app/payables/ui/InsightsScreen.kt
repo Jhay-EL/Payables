@@ -193,6 +193,7 @@ fun InsightsScreen(
 
     var selectedPayableId by rememberSaveable { mutableStateOf<String?>(null) }
     var showEditPayable by rememberSaveable { mutableStateOf(false) }
+    var editPayableSessionId by rememberSaveable { mutableIntStateOf(0) }
 
     // Ensure exchange rates are loaded when screen opens
     LaunchedEffect(mainCurrency) {
@@ -298,6 +299,13 @@ fun InsightsScreen(
     val adaptiveInfo = LocalAdaptiveLayoutInfo.current
     val subScreenSaveableStateHolder = rememberSaveableStateHolder()
 
+    LaunchedEffect(activeSubScreen) {
+        delay(350.milliseconds)
+        if (activeSubScreen != InsightsSubScreen.EditPayable) {
+            subScreenSaveableStateHolder.removeState(InsightsSubScreen.EditPayable)
+        }
+    }
+
     val overviewContent: @Composable (Boolean) -> Unit = { forceSingleColumn ->
         val summaryTitle = when (avgCostTimeframe) {
             SpendingTimeframe.Daily -> stringResource(R.string.insights_average_daily_cost)
@@ -356,7 +364,10 @@ fun InsightsScreen(
                         payable = displayPayable,
                         customPaymentMethodRepository = customPaymentMethodRepository,
                         onBack = { selectedPayableId = null },
-                        onEdit = { showEditPayable = true },
+                        onEdit = {
+                            editPayableSessionId++
+                            showEditPayable = true
+                        },
                         onDuplicate = {
                             coroutineScope.launch {
                                 payableRepository.duplicatePayable(displayPayable.id, categoryRepository)?.let { duplicated ->
@@ -431,6 +442,7 @@ fun InsightsScreen(
                     categoryRepository = categoryRepository,
                     customPaymentMethodRepository = customPaymentMethodRepository,
                     editingPayable = editingPayable,
+                    formKey = "${editingPayable?.id ?: selectedPayableId ?: "new"}_$editPayableSessionId",
                 )
             }
         }
