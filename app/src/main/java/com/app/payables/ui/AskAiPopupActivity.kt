@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -289,7 +290,7 @@ private fun AskAiFloatingPopupContent(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val (spacing, radii, iconSizes) = LocalAppDimensions.current
+    val (_, radii, iconSizes) = LocalAppDimensions.current
     val app = context.applicationContext as? PayablesApplication
     val settingsManager = remember { app?.settingsManager ?: SettingsManager(context) }
     val payableRepository = app?.payableRepository
@@ -746,7 +747,7 @@ private fun AskAiFloatingPopupContent(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = spacing.md, vertical = spacing.md),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
@@ -760,11 +761,20 @@ private fun AskAiFloatingPopupContent(
             ),
             exit = fadeOut(tween(120)),
         ) {
+            val useExpandedChatPopup = aiReadyResolved && isAiReady && activePayables.isNotEmpty()
             Surface(
                 modifier = Modifier
-                    .widthIn(max = 520.dp)
+                    .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .heightIn(min = 300.dp, max = 600.dp)
+                    .then(
+                        if (useExpandedChatPopup) {
+                            Modifier
+                                .fillMaxHeight(0.84f)
+                                .heightIn(min = 380.dp, max = 780.dp)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -776,7 +786,7 @@ private fun AskAiFloatingPopupContent(
                 shadowElevation = 16.dp,
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = if (useExpandedChatPopup) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
                 ) {
                     // Header
                     Row(
@@ -934,8 +944,7 @@ private fun AskAiFloatingPopupContent(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .heightIn(min = 180.dp, max = 380.dp),
+                                .weight(1f),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1143,7 +1152,7 @@ private fun PopupChatTurnBubble(
             horizontalArrangement = Arrangement.End,
         ) {
             Surface(
-                modifier = Modifier.widthIn(max = 320.dp),
+                modifier = Modifier.widthIn(max = 360.dp),
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
@@ -1162,7 +1171,7 @@ private fun PopupChatTurnBubble(
             horizontalArrangement = Arrangement.Start,
         ) {
             Surface(
-                modifier = Modifier.widthIn(max = 380.dp),
+                modifier = Modifier.widthIn(max = 460.dp),
                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
                 color = if (entry.isError) {
                     MaterialTheme.colorScheme.errorContainer
