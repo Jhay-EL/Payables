@@ -15,12 +15,33 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.Locale
+
+enum class CurrencyRateSource(val storageKey: String) {
+    FREECURRENCY("freecurrency"),
+    FAWAZAHMED0("fawazahmed0"),
+    FRANKFURTER("frankfurter"),
+    ;
+
+    companion object {
+        fun fromStorageKey(key: String?): CurrencyRateSource? =
+            entries.firstOrNull { it.storageKey.equals(key?.trim(), ignoreCase = true) }
+    }
+}
 
 /**
- * Typed result for exchange rate fetches and API key validation against FreecurrencyAPI.
+ * Typed result for exchange rate fetches and API key validation against FreecurrencyAPI
+ * or keyless public fallback FX endpoints.
  */
 sealed class CurrencyFetchResult {
-    data class Success(val response: ExchangeRateApiResponse) : CurrencyFetchResult()
+    data class Success(
+        val response: ExchangeRateApiResponse,
+        val source: CurrencyRateSource = CurrencyRateSource.FREECURRENCY,
+    ) : CurrencyFetchResult()
     data object MissingApiKey : CurrencyFetchResult()
     data object InvalidApiKey : CurrencyFetchResult()
     data object RateLimitExceeded : CurrencyFetchResult()
@@ -41,7 +62,8 @@ sealed class CurrencyQuotaResult {
 }
 
 /**
- * Service for fetching exchange rates from FreecurrencyAPI.
+ * Service for fetching exchange rates from FreecurrencyAPI, with automatic fallback to
+ * keyless public FX endpoints (fawazahmed0/currency-api CC0 1.0 and Frankfurter / ECB).
  *
  * API Documentation: https://freecurrencyapi.com/docs
  */
@@ -51,6 +73,9 @@ class CurrencyApiService internal constructor(
     private val defaultFallbackKey: String,
     private val usageTracker: ApiUsageTracker? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val fawazahmed0PrimaryBaseUrl: String = DEFAULT_FAWAZAHMED0_CDN_BASE,
+    private val fawazahmed0MirrorBaseUrl: String = DEFAULT_FAWAZAHMED0_PAGES_BASE,
+    private val frankfurterLatestUrl: String = DEFAULT_FRANKFURTER_LATEST_URL,
 ) {
     internal constructor(
         baseUrl: String,
@@ -68,9 +93,21 @@ class CurrencyApiService internal constructor(
         private const val TAG = "CurrencyApiService"
         private const val BASE_URL = "https://api.freecurrencyapi.com/v1/latest"
         private const val DEFAULT_STATUS_URL = "https://api.freecurrencyapi.com/v1/status"
+        internal const val DEFAULT_FAWAZAHMED0_CDN_BASE =
+            "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies"
+        internal const val DEFAULT_FAWAZAHMED0_PAGES_BASE =
+            "https://latest.currency-api.pages.dev/v1/currencies"
+        internal const val DEFAULT_FRANKFURTER_LATEST_URL =
+            "https://api.frankfurter.dev/v1/latest"
+        private const val EUR_TO_HRK_FIXED_PEG = 7.53450
 
         internal fun sanitizeApiKey(raw: String?): String =
             raw?.replace(Regex("\\s+"), "") ?: ""
+    }
+
+    private val jsonParser = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
     }
 
     private val client = HttpClient(CIO) {
@@ -80,12 +117,7 @@ class CurrencyApiService internal constructor(
             socketTimeoutMillis = 8_000
         }
         install(ContentNegotiation) {
-            json(
-                Json {
-                    ignoreUnknownKeys = true
-                    isLenient = true
-                },
-            )
+            json(jsonParser)
         }
     }
 
@@ -125,6 +157,147 @@ class CurrencyApiService internal constructor(
             "EUR"
         }
         return requestRates(baseCurrency = probeCurrency, key = sanitized, isCustomKey = true)
+    }
+
+    /**
+     * Fetches exchange rates from keyless public FX APIs without an API key or FreecurrencyAPI quota:
+     * 1. `fawazahmed0/currency-api` (CC0 1.0 Public Domain, jsDelivr CDN -> Cloudflare Pages mirror)
+     * 2. `frankfurter.dev` (ECB / central bank reference rates, MIT)
+     * Sends only the 3-letter base currency code over HTTPS.
+     */
+    suspend fun fetchPublicFallbackRates(baseCurrency: String): CurrencyFetchResult {
+        val normalizedBase = baseCurrency.trim().uppercase(Locale.ROOT)
+        if (!CurrencyList.isSupported(normalizedBase)) {
+            return CurrencyFetchResult.UnsupportedCurrency(normalizedBase)
+        }
+
+        val fawazEndpoints = listOf(fawazahmed0PrimaryBaseUrl, fawazahmed0MirrorBaseUrl)
+            .map { it.trimEnd('/') }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        var lastFailure: CurrencyFetchResult? = null
+        for (baseEndpoint in fawazEndpoints) {
+            when (val res = fetchFromFawazahmed0(baseEndpoint, normalizedBase)) {
+                is CurrencyFetchResult.Success -> return res
+                else -> lastFailure = res
+            }
+        }
+
+        if (frankfurterLatestUrl.isNotBlank()) {
+            when (val res = fetchFromFrankfurter(frankfurterLatestUrl, normalizedBase)) {
+                is CurrencyFetchResult.Success -> return res
+                else -> lastFailure = res
+            }
+        }
+
+        return lastFailure ?: CurrencyFetchResult.NetworkError("Public FX fallback unavailable")
+    }
+
+    private suspend fun fetchFromFawazahmed0(
+        baseEndpoint: String,
+        normalizedBase: String,
+    ): CurrencyFetchResult {
+        val baseLower = normalizedBase.lowercase(Locale.ROOT)
+        val url = "$baseEndpoint/$baseLower.json"
+        return try {
+            val response = client.get(url)
+            if (response.status != HttpStatusCode.OK) {
+                return CurrencyFetchResult.HttpError(response.status.value)
+            }
+            val rawBody: String = response.body()
+            val rootObj = jsonParser.parseToJsonElement(rawBody).jsonObject
+            val date = rootObj["date"]?.jsonPrimitive?.contentOrNull
+            val ratesObj = rootObj[baseLower]?.jsonObject
+                ?: return CurrencyFetchResult.HttpError(HttpStatusCode.OK.value)
+
+            val filtered = LinkedHashMap<String, Double>()
+            for ((rawCode, elem) in ratesObj) {
+                val code = rawCode.trim().uppercase(Locale.ROOT)
+                if (code !in CurrencyList.supportedCodes) continue
+                val value = elem.jsonPrimitive.doubleOrNull ?: continue
+                if (value.isFinite() && value > 0.0) {
+                    filtered[code] = value
+                }
+            }
+            filtered[normalizedBase] = 1.0
+            if (filtered.size <= 1) {
+                CurrencyFetchResult.HttpError(HttpStatusCode.OK.value)
+            } else {
+                safeLogDebug("Fetched ${filtered.size} fallback rates for $normalizedBase via fawazahmed0")
+                CurrencyFetchResult.Success(
+                    response = ExchangeRateApiResponse(
+                        meta = ExchangeRateMeta(lastUpdatedAt = date),
+                        data = filtered,
+                    ),
+                    source = CurrencyRateSource.FAWAZAHMED0,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            safeLogWarn("fawazahmed0 fallback failed ($url): ${e.message}")
+            CurrencyFetchResult.NetworkError(e.message)
+        }
+    }
+
+    private suspend fun fetchFromFrankfurter(
+        endpoint: String,
+        normalizedBase: String,
+    ): CurrencyFetchResult {
+        // Croatia adopted EUR on Jan 1, 2023; ECB/Frankfurter no longer lists HRK directly.
+        val queryBase = if (normalizedBase == "HRK") "EUR" else normalizedBase
+        return try {
+            val response = client.get(endpoint) {
+                parameter("base", queryBase)
+            }
+            if (response.status != HttpStatusCode.OK) {
+                return CurrencyFetchResult.HttpError(response.status.value)
+            }
+            val dto: FrankfurterLatestResponseDto = response.body()
+            val filtered = LinkedHashMap<String, Double>()
+            for ((rawCode, value) in dto.rates) {
+                val code = rawCode.trim().uppercase(Locale.ROOT)
+                if (code in CurrencyList.supportedCodes && value.isFinite() && value > 0.0) {
+                    filtered[code] = value
+                }
+            }
+            filtered[queryBase] = 1.0
+            if ("HRK" !in filtered) {
+                val eurRate = filtered["EUR"]
+                if (eurRate != null && eurRate > 0.0) {
+                    filtered["HRK"] = eurRate * EUR_TO_HRK_FIXED_PEG
+                }
+            }
+
+            val finalRates = if (normalizedBase == "HRK") {
+                val hrkPerEur = filtered["HRK"] ?: EUR_TO_HRK_FIXED_PEG
+                filtered.mapValuesTo(LinkedHashMap()) { (code, rate) ->
+                    if (code == "HRK") 1.0 else rate / hrkPerEur
+                }
+            } else {
+                filtered[normalizedBase] = 1.0
+                filtered
+            }
+
+            if (finalRates.size <= 1) {
+                CurrencyFetchResult.HttpError(HttpStatusCode.OK.value)
+            } else {
+                safeLogDebug("Fetched ${finalRates.size} fallback rates for $normalizedBase via Frankfurter")
+                CurrencyFetchResult.Success(
+                    response = ExchangeRateApiResponse(
+                        meta = ExchangeRateMeta(lastUpdatedAt = dto.date),
+                        data = finalRates,
+                    ),
+                    source = CurrencyRateSource.FRANKFURTER,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            safeLogWarn("Frankfurter fallback failed: ${e.message}")
+            CurrencyFetchResult.NetworkError(e.message)
+        }
     }
 
     /**
@@ -367,4 +540,12 @@ private data class FreecurrencyPlanDto(
     val status: String? = null,
     @SerialName("renews_at")
     val renewsAt: String? = null,
+)
+
+@Serializable
+private data class FrankfurterLatestResponseDto(
+    val amount: Double? = null,
+    val base: String? = null,
+    val date: String? = null,
+    val rates: Map<String, Double> = emptyMap(),
 )

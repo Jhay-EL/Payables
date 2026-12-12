@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **Effective Date:** December 9, 2026  
-**Last Updated:** December 10, 2026
+**Last Updated:** December 12, 2026
 
 ## Introduction
 
@@ -84,7 +84,7 @@ Payables supports three inference modes configured in **Settings → AI Engine**
 - **Service-Name-Only Queries:** Queries public **Google News RSS** feeds (`news.google.com/rss/search`) using only normalized subscription service names (e.g., `"Netflix"`). Generic personal bills (such as rent, mortgage, utilities, taxes, groceries, loans, insurance, or gym) are automatically skipped, and scans are capped at 20 unique active recurring services.
 - **No Personal Data in Search Queries:** Amounts, currencies, notes, billing dates, and user identities are **never** sent in RSS search queries.
 - **Local Headline Pre-Filtering:** Fetched RSS items are filtered locally to the last 60 days and checked for the service name plus price-hike keywords before AI runs.
-- **AI Verification or Local Heuristic Fallback:** Only when matching headlines exist does the app invoke your active AI engine (On-Device Gemini Nano or Cloud Gemini) to verify whether a price hike occurred and summarize it. If no AI engine is configured, Payables uses a deterministic on-device regex/heuristic analyzer with **zero AI calls**.
+- **AI Verification or Local Heuristic Fallback:** Only when matching headlines exist does the app invoke your active AI engine (On-Device Gemini Nano, Local `.litertlm` Model, or Cloud Gemini) to verify whether a price hike occurred and summarize it. If no AI engine is configured, Payables uses a deterministic on-device regex/heuristic analyzer with **zero AI calls**.
 - **Battery-Safe Background Scans:** Periodic background scanning (`PriceIncreaseScanWorker`) is **off by default**. When opted into under **Settings → Notifications**, it runs at most once every 24 hours via `WorkManager` **only on unmetered Wi-Fi** and **only when battery is not low**, notifying you only when brand-new alerts are discovered.
 
 #### D. AI Weekly & Monthly Summary Notifications (`AiSummaryNotificationWorker`)
@@ -92,13 +92,19 @@ Payables supports three inference modes configured in **Settings → AI Engine**
 
 ---
 
-## 4. Other Connected Features (Opt-In / Minimal Queries)
+## 4. All Connected API Services & External Endpoints
 
-| Feature | Endpoint / Provider | What Is Sent | Local Control |
-|:--------|:--------------------|:-------------|:--------------|
+Payables operates **no developer-owned backend or proxy servers**. All network requests go directly from your device over HTTPS to the specific provider below, with transparent local request/quota tracking in **Settings → App API**:
+
+| Feature | Endpoint / Provider | What Is Sent | Local Control & Fallback |
+|:--------|:--------------------|:-------------|:-------------------------|
+| **Cloud AI (BYOK)** (`GeminiSubscriptionService`) | Google Gemini REST API (`generativelanguage.googleapis.com`) | Privacy-safe subscription snapshots, advisor Q&A, news headline verification, or summary stats (never emails) | Strictly opt-in using your own API key; gated by consent dialog; replaceable with 100% offline On-Device Nano or Local `.litertlm` Model |
 | **Brand Logos & Colors** (`LogoKitService`) | Brandfetch Brand API (`api.brandfetch.io`) | Brand domain or name query only (e.g., `netflix.com`) | User-initiated when adding/editing icons; supports your own API key in **Settings → App API** |
-| **Currency Exchange Rates** (`CurrencyApiService`) | FreeCurrencyAPI (`api.freecurrencyapi.com`) | Currency codes only (e.g., `EUR`, `USD`) | Skipped automatically when all payables use your main currency; syncs at most every 48 hours (`ExchangeRateSyncWorker`); supports your own API key |
-| **Google Drive Cloud Backup** (`GoogleDriveManager`) | Google Drive `appDataFolder` | Encrypted/JSON backup archive of your payables, categories, payment methods, and custom icons | Opt-in only; stored in your personal Google Drive app-specific folder; runs via `CloudBackupSyncWorker` |
+| **Primary Currency Rates** (`CurrencyApiService`) | FreeCurrencyAPI (`api.freecurrencyapi.com`) | Base currency code only (e.g., `EUR`, `USD`) | Skipped automatically when all payables use your main currency; syncs at most every 48 hours (`ExchangeRateSyncWorker`); supports your own API key |
+| **Keyless Currency Fallback** (`CurrencyApiService`) | `fawazahmed0/currency-api` (CC0 1.0 via `cdn.jsdelivr.net` & `latest.currency-api.pages.dev`) and Frankfurter / ECB (`api.frankfurter.dev`) | Base currency code only over HTTPS (no API key, no user data) | Used automatically only when FreeCurrencyAPI is unconfigured, rate-limited (`429`), or unavailable; active rate source is shown in **Settings → App API** |
+| **Price Increase News** (`PriceIncreaseNewsClient`) | Google News RSS (`news.google.com/rss/search`) | Cleaned subscription service names only (never amounts or personal bills) | On-demand or opt-in Wi-Fi/battery-safe background check (`PriceIncreaseScanWorker`, off by default) |
+| **Email Scanner Sync** (`GmailOAuthScannerClient`, `OutlookOAuthScannerClient`, `ImapEmailScannerClient`) | Gmail API (`gmail.googleapis.com`), Microsoft Graph (`graph.microsoft.com` / `login.microsoftonline.com`), or your IMAP server | Read-only inbox authentication & search queries directly from your device | User-initiated; extraction runs 100% on-device (Nano / Local `.litertlm` only); tokens/passwords stored with AES-256 encryption |
+| **Google Drive Cloud Backup** (`GoogleDriveManager`) | Google Drive `appDataFolder` (`drive.googleapis.com`) | Encrypted/JSON backup archive of your payables, categories, payment methods, and custom icons | Opt-in only; stored in your personal Google Drive app-specific folder; runs via `CloudBackupSyncWorker` |
 | **Local Exports** (`PayablesExportGenerator`) | Local device storage (Downloads) | JSON, formatted Excel (`.xlsx`), or PDF | 100% offline; never leaves your device |
 
 ---

@@ -21,6 +21,8 @@ class CurrencyExchangeRepository internal constructor(
     private val apiService: CurrencyApiService,
     private val hasForeignPayablesProvider: (suspend (mainCurrency: String) -> Boolean)? = null,
     private val customApiKeyProvider: () -> String,
+    private val fallbackEnabled: Boolean = true,
+    private val onRateSourceUpdated: ((CurrencyRateSource) -> Unit)? = null,
 ) {
     constructor(
         exchangeRateDao: ExchangeRateDao,
@@ -32,6 +34,8 @@ class CurrencyExchangeRepository internal constructor(
         apiService = apiService,
         hasForeignPayablesProvider = hasForeignPayablesProvider,
         customApiKeyProvider = { settingsManager.getCustomFreecurrencyKey() },
+        fallbackEnabled = true,
+        onRateSourceUpdated = { source -> settingsManager.setLastCurrencyRateSource(source) },
     )
 
     companion object {
@@ -88,6 +92,8 @@ class CurrencyExchangeRepository internal constructor(
     private var nextAllowedAutoFetchAtMs: Long = 0L
     @Volatile
     private var blockedApiKey: String? = null
+    @Volatile
+    private var freecurrencyCooldownUntilMs: Long = 0L
 
     /**
      * Converts [amount] from [fromCurrency] to [mainCurrency] using only locally cached
@@ -202,7 +208,7 @@ class CurrencyExchangeRepository internal constructor(
 
                     // 4. Cooldown / invalid-key gate to prevent retry storms
                     val currentKey = CurrencyApiService.sanitizeApiKey(customApiKeyProvider())
-                    if ((blockedApiKey != null) && (blockedApiKey == currentKey)) {
+                    if (!fallbackEnabled && (blockedApiKey != null) && (blockedApiKey == currentKey)) {
                         safeLogDebug("Skipping auto-refresh until API key changes")
                         return@withLock null
                     }
@@ -262,12 +268,13 @@ class CurrencyExchangeRepository internal constructor(
     suspend fun refreshForUpdatedApiKey(mainCurrency: String): CurrencyFetchResult {
         nextAllowedAutoFetchAtMs = 0L
         blockedApiKey = null
+        freecurrencyCooldownUntilMs = 0L
         return refreshRatesDetailed(mainCurrency)
     }
 
     /**
      * Validate a user-supplied custom FreecurrencyAPI key against [mainCurrency] without
-     * falling back to BuildConfig, and atomically store the returned rates on success.
+     * falling back to BuildConfig or keyless fallback APIs, and atomically store the returned rates on success.
      */
     suspend fun validateAndRefreshWithKey(
         apiKey: String,
@@ -285,7 +292,8 @@ class CurrencyExchangeRepository internal constructor(
                         is CurrencyFetchResult.Success -> {
                             nextAllowedAutoFetchAtMs = 0L
                             blockedApiKey = null
-                            saveRates(effectiveBase, result.response)
+                            freecurrencyCooldownUntilMs = 0L
+                            saveRates(effectiveBase, result.response, result.source)
                             result
                         }
                         else -> result
@@ -301,37 +309,74 @@ class CurrencyExchangeRepository internal constructor(
     }
 
     private suspend fun performRefreshLocked(baseCurrency: String): CurrencyFetchResult {
+        val normalizedBase = baseCurrency.trim().uppercase()
         return try {
-            safeLogDebug("Starting API call for base currency: $baseCurrency")
+            safeLogDebug("Starting API call for base currency: $normalizedBase")
             val customKey = customApiKeyProvider()
             val sanitizedCustomKey = CurrencyApiService.sanitizeApiKey(customKey)
-            val result = apiService.fetchLatestRatesResult(baseCurrency, customKey)
+            val now = System.currentTimeMillis()
+            val skipFreecurrency = fallbackEnabled && (
+                ((blockedApiKey != null) && (blockedApiKey == sanitizedCustomKey)) ||
+                    (now < freecurrencyCooldownUntilMs)
+                )
 
-            when (result) {
+            val primaryResult = if (skipFreecurrency) {
+                safeLogDebug("Skipping FreecurrencyAPI (blocked or in cooldown); trying keyless FX fallback")
+                null
+            } else {
+                apiService.fetchLatestRatesResult(normalizedBase, customKey)
+            }
+
+            when (primaryResult) {
                 is CurrencyFetchResult.Success -> {
                     nextAllowedAutoFetchAtMs = 0L
                     blockedApiKey = null
-                    saveRates(baseCurrency.trim().uppercase(), result.response)
+                    freecurrencyCooldownUntilMs = 0L
+                    saveRates(normalizedBase, primaryResult.response, primaryResult.source)
+                    return primaryResult
+                }
+                is CurrencyFetchResult.UnsupportedCurrency -> {
+                    safeLogWarn("Unsupported currency ($primaryResult), keeping cached data")
+                    return primaryResult
                 }
                 is CurrencyFetchResult.RateLimitExceeded -> {
-                    nextAllowedAutoFetchAtMs = System.currentTimeMillis() + RATE_LIMIT_COOLDOWN_MS
-                    safeLogWarn("Rate limit exceeded (429); backing off auto-refresh for 6 hours")
+                    freecurrencyCooldownUntilMs = now + RATE_LIMIT_COOLDOWN_MS
+                    safeLogWarn("FreecurrencyAPI rate limit exceeded (429); backing off primary for 6 hours")
                 }
                 is CurrencyFetchResult.MissingApiKey,
                 is CurrencyFetchResult.InvalidApiKey -> {
                     blockedApiKey = sanitizedCustomKey
-                    safeLogWarn("API key missing/invalid ($result); pausing auto-refresh until key changes")
+                    safeLogWarn("FreecurrencyAPI key missing/invalid ($primaryResult); pausing primary until key changes")
                 }
                 is CurrencyFetchResult.NetworkError,
                 is CurrencyFetchResult.HttpError -> {
-                    nextAllowedAutoFetchAtMs = System.currentTimeMillis() + ERROR_COOLDOWN_MS
-                    safeLogWarn("Rates refresh failed transiently ($result); backing off for 15 minutes")
+                    safeLogWarn("FreecurrencyAPI failed transiently ($primaryResult)")
                 }
-                is CurrencyFetchResult.UnsupportedCurrency -> {
-                    safeLogWarn("Unsupported currency ($result), keeping cached data")
-                }
+                null -> Unit
             }
-            result
+
+            if (fallbackEnabled) {
+                when (val fallbackResult = apiService.fetchPublicFallbackRates(normalizedBase)) {
+                    is CurrencyFetchResult.Success -> {
+                        nextAllowedAutoFetchAtMs = 0L
+                        saveRates(normalizedBase, fallbackResult.response, fallbackResult.source)
+                        return fallbackResult
+                    }
+                    is CurrencyFetchResult.UnsupportedCurrency -> return fallbackResult
+                    else -> {
+                        nextAllowedAutoFetchAtMs = System.currentTimeMillis() + ERROR_COOLDOWN_MS
+                        safeLogWarn("Keyless FX fallback also failed ($fallbackResult); backing off for 15 minutes")
+                        return primaryResult ?: fallbackResult
+                    }
+                }
+            } else {
+                if (primaryResult is CurrencyFetchResult.RateLimitExceeded) {
+                    nextAllowedAutoFetchAtMs = now + RATE_LIMIT_COOLDOWN_MS
+                } else if (primaryResult is CurrencyFetchResult.NetworkError || primaryResult is CurrencyFetchResult.HttpError) {
+                    nextAllowedAutoFetchAtMs = now + ERROR_COOLDOWN_MS
+                }
+                return primaryResult ?: CurrencyFetchResult.NetworkError("Exchange rate refresh failed")
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -344,6 +389,7 @@ class CurrencyExchangeRepository internal constructor(
     private suspend fun saveRates(
         baseCurrency: String,
         response: ExchangeRateApiResponse,
+        source: CurrencyRateSource = CurrencyRateSource.FREECURRENCY,
     ) {
         val timestamp = System.currentTimeMillis()
         val rates = response.data.map { (currencyCode, rate) ->
@@ -355,7 +401,8 @@ class CurrencyExchangeRepository internal constructor(
             )
         }
         exchangeRateDao.replaceAll(rates)
-        safeLogDebug("Saved ${rates.size} exchange rates for base currency $baseCurrency")
+        onRateSourceUpdated?.invoke(source)
+        safeLogDebug("Saved ${rates.size} exchange rates for base currency $baseCurrency (source=${source.storageKey})")
     }
 
     @Volatile

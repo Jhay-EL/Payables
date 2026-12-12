@@ -317,7 +317,7 @@
     <string name="app_api_brandfetch_desc">Used to search and download brand logos for your payables.</string>
     <string name="app_api_brandfetch_link">Get a free key at developers.brandfetch.com</string>
     <string name="app_api_section_freecurrency">FreecurrencyAPI (Rates)</string>
-    <string name="app_api_freecurrency_desc">Used to convert currency values to your main currency.</string>
+    <string name="app_api_freecurrency_desc">Primary source for currency conversion. Automatically falls back to keyless public FX feeds (fawazahmed0 Currency API &amp; Frankfurter) if FreecurrencyAPI is unavailable or hits its limit.</string>
     <string name="app_api_freecurrency_link">Get a free key at freecurrencyapi.com</string>
     <string name="app_api_toast_saved_rates_updated">API settings saved &amp; rates updated</string>
     <string name="app_api_toast_reverted_default">Reverted to default API settings</string>
@@ -381,4 +381,15 @@
     <string name="app_api_usage_status_error">Error</string>
     <string name="app_api_usage_gemini_note">Gemini API does not expose remote account quotas — check AI Studio for account-wide limits.</string>
     <string name="app_api_usage_toast_reset">Usage stats reset</string>
+    <string name="app_api_rate_source_freecurrency">Active rate source: FreecurrencyAPI · %1$s</string>
+    <string name="app_api_rate_source_fawazahmed0">Active rate source: fawazahmed0 Currency API (Keyless Fallback) · %1$s</string>
+    <string name="app_api_rate_source_frankfurter">Active rate source: Frankfurter / ECB (Keyless Fallback) · %1$s</string>
+    <string name="app_api_section_transparency">Connected Services &amp; Transparency</string>
+    <string name="app_api_transparency_subtitle">Payables operates no developer backend servers. Every external endpoint below is queried directly from your device over HTTPS with minimal data:</string>
+    <string name="app_api_svc_gemini_title">Google Gemini API (generativelanguage.googleapis.com)</string>
+    <string name="app_api_svc_gemini_desc">Opt-in Cloud AI using your own key for Subscription Advisor, Price Tracker, and AI Summaries. Email Scanner never uses Cloud AI.</string>
+    <string name="app_api_svc_brandfetch_title">Brandfetch API (api.brandfetch.io)</string>
+    <string name="app_api_svc_brandfetch_desc">Sends only a brand domain or name when you look up subscription logos and brand colors.</string>
+    <string name="app_api_svc_currency_title">FreecurrencyAPI &amp; Keyless FX Fallback</string>
+    <string name="app_api_svc_currency_desc">Queries api.freecurrencyapi.com first, then falls back to fawazahmed0/currency-api (CC0 1.0 via jsDelivr / Cloudflare Pages) and api.frankfurter.dev (ECB). Sends only your 3-letter base currency code.</string>
 </resources>

@@ -8,6 +8,7 @@ import com.app.payables.data.CurrencyExchangeRepository
 import com.app.payables.data.CurrencyFetchResult
 import com.app.payables.data.CurrencyList
 import com.app.payables.data.CurrencyQuotaResult
+import com.app.payables.data.CurrencyRateSource
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.ExchangeRateDao
 import com.app.payables.data.GeminiResult
@@ -317,6 +318,83 @@ class ApiConfigAndServicesTest {
             }.awaitAll()
             assertTrue(results.all { it })
             assertEquals(1, requestCounter.get())
+
+            service.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun currencyExchangeRepository_fallsBackToKeylessFxApisWhenFreecurrencyFailsOrQuotas() = runBlocking {
+        var failPrimaryWith429 = true
+        var failCdn = false
+        var failMirror = false
+        val seenPaths = mutableListOf<String>()
+
+        val (server, baseUrl) = startServer { path, query, _, _ ->
+            seenPaths.add(path + (query?.let { "?$it" } ?: ""))
+            when {
+                path == "/v1/latest" && failPrimaryWith429 -> 429 to """{"message":"Quota exceeded"}"""
+                path == "/v1/latest" -> 200 to """{"data":{"EUR":1.0,"USD":1.20}}"""
+                path == "/cdn/eur.json" && failCdn -> 503 to """{}"""
+                path == "/cdn/eur.json" -> 200 to """{"date":"2026-12-12","eur":{"usd":1.08,"rub":95.5,"hrk":7.5345,"btc":0.00001}}"""
+                path == "/mirror/eur.json" && failMirror -> 500 to """{}"""
+                path == "/mirror/eur.json" -> 200 to """{"date":"2026-12-12","eur":{"usd":1.09,"rub":96.0,"hrk":7.5345}}"""
+                path == "/frankfurter/latest" -> 200 to """{"amount":1.0,"base":"EUR","date":"2026-12-12","rates":{"USD":1.11,"RUB":97.0}}"""
+                else -> 404 to """{}"""
+            }
+        }
+
+        try {
+            val service = CurrencyApiService(
+                baseUrl = "$baseUrl/v1/latest",
+                statusUrl = "$baseUrl/v1/status",
+                defaultFallbackKey = "fc-key",
+                fawazahmed0PrimaryBaseUrl = "$baseUrl/cdn",
+                fawazahmed0MirrorBaseUrl = "$baseUrl/mirror",
+                frankfurterLatestUrl = "$baseUrl/frankfurter/latest",
+            )
+            val dao = FakeExchangeRateDao()
+            var lastRecordedSource: CurrencyRateSource? = null
+            val repo = CurrencyExchangeRepository(
+                exchangeRateDao = dao,
+                apiService = service,
+                customApiKeyProvider = { "" },
+                fallbackEnabled = true,
+                onRateSourceUpdated = { lastRecordedSource = it },
+            )
+
+            // 1. Primary 429 falls back to fawazahmed0 CDN, filtering out unsupported codes like BTC
+            val cdnRes = repo.refreshRatesDetailed("EUR")
+            assertTrue(cdnRes is CurrencyFetchResult.Success)
+            assertEquals(CurrencyRateSource.FAWAZAHMED0, lastRecordedSource)
+            assertEquals(1.08, dao.getRate("USD")?.rate ?: 0.0, 0.0001)
+            assertEquals(95.5, dao.getRate("RUB")?.rate ?: 0.0, 0.0001)
+            assertEquals(7.5345, dao.getRate("HRK")?.rate ?: 0.0, 0.0001)
+            assertNull(dao.getRate("BTC"))
+
+            // 2. CDN outage fails over to Cloudflare Pages mirror
+            failCdn = true
+            val mirrorRes = repo.refreshRatesDetailed("EUR")
+            assertTrue(mirrorRes is CurrencyFetchResult.Success)
+            assertEquals(CurrencyRateSource.FAWAZAHMED0, lastRecordedSource)
+            assertEquals(1.09, dao.getRate("USD")?.rate ?: 0.0, 0.0001)
+
+            // 3. Both fawazahmed0 endpoints down falls back to Frankfurter + fixed HRK peg
+            failMirror = true
+            val frankfurterRes = repo.refreshRatesDetailed("EUR")
+            assertTrue(frankfurterRes is CurrencyFetchResult.Success)
+            assertEquals(CurrencyRateSource.FRANKFURTER, lastRecordedSource)
+            assertEquals(1.11, dao.getRate("USD")?.rate ?: 0.0, 0.0001)
+            assertEquals(7.53450, dao.getRate("HRK")?.rate ?: 0.0, 0.0001)
+
+            // 4. HRK base query on Frankfurter derives cross-rates via EUR peg
+            val hrkRes = service.fetchPublicFallbackRates("HRK")
+            assertTrue(hrkRes is CurrencyFetchResult.Success)
+            val hrkData = (hrkRes as CurrencyFetchResult.Success).response.data
+            assertEquals(1.0, hrkData["HRK"] ?: 0.0, 0.0001)
+            assertEquals(1.0 / 7.53450, hrkData["EUR"] ?: 0.0, 0.0001)
 
             service.close()
         } finally {

@@ -238,6 +238,8 @@ class SettingsManager(context: Context) {
         // Custom API Keys
         const val KEY_CUSTOM_BRANDFETCH_KEY = "custom_brandfetch_key"
         const val KEY_CUSTOM_FREECURRENCY_KEY = "custom_freecurrency_key"
+        const val KEY_LAST_CURRENCY_RATE_SOURCE = "last_currency_rate_source"
+        const val KEY_LAST_CURRENCY_RATE_AT_MS = "last_currency_rate_at_ms"
 
         // AI Email Scanner Settings (BYOK Gemini, On-Device Gemini Nano & Local LiteRT-LM Model)
         const val KEY_EMAIL_SCANNER_AI_ENGINE = "email_scanner_ai_engine"
@@ -852,6 +854,24 @@ class SettingsManager(context: Context) {
 
     fun hasCustomFreecurrencyKey(): Boolean = getCustomFreecurrencyKey().isNotEmpty()
 
+    fun setLastCurrencyRateSource(
+        source: com.app.payables.data.CurrencyRateSource,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ) {
+        prefs.edit {
+            putString(KEY_LAST_CURRENCY_RATE_SOURCE, source.storageKey)
+            putLong(KEY_LAST_CURRENCY_RATE_AT_MS, updatedAtMs)
+        }
+    }
+
+    fun getLastCurrencyRateSource(): com.app.payables.data.CurrencyRateSource? {
+        return com.app.payables.data.CurrencyRateSource.fromStorageKey(
+            prefs.getString(KEY_LAST_CURRENCY_RATE_SOURCE, null),
+        )
+    }
+
+    fun getLastCurrencyRateUpdatedAtMs(): Long = prefs.getLong(KEY_LAST_CURRENCY_RATE_AT_MS, 0L)
+
     fun hasExplicitAiEngineSelection(): Boolean = prefs.contains(KEY_EMAIL_SCANNER_AI_ENGINE)
 
     // AI Email Scanner Settings (BYOK Gemini, On-Device Gemini Nano & Local LiteRT-LM Model, stored in EncryptedSharedPreferences)
@@ -1094,6 +1114,8 @@ class SettingsManager(context: Context) {
             remove(KEY_PRICE_INCREASE_ALERTS_JSON)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MODE)
+            remove(KEY_LAST_CURRENCY_RATE_SOURCE)
+            remove(KEY_LAST_CURRENCY_RATE_AT_MS)
         }
     }
 
@@ -1158,6 +1180,8 @@ class SettingsManager(context: Context) {
             remove(KEY_PRICE_INCREASE_ALERTS_JSON)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MILLIS)
             remove(KEY_PRICE_INCREASE_LAST_SCAN_MODE)
+            remove(KEY_LAST_CURRENCY_RATE_SOURCE)
+            remove(KEY_LAST_CURRENCY_RATE_AT_MS)
         }
     }
 

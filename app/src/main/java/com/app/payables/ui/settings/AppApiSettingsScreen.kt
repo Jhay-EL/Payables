@@ -37,6 +37,7 @@ import com.app.payables.data.ApiProvider
 import com.app.payables.data.CurrencyApiService
 import com.app.payables.data.CurrencyFetchResult
 import com.app.payables.data.CurrencyQuotaResult
+import com.app.payables.data.CurrencyRateSource
 import com.app.payables.data.GeminiResult
 import com.app.payables.data.GeminiSubscriptionService
 import com.app.payables.data.GeminiUsageFeature
@@ -90,6 +91,8 @@ fun AppApiSettingsScreen(
 
     val usageTracker = remember(app) { app?.apiUsageTracker }
     val usageStatsMap by (usageTracker?.statsFlow?.collectAsState() ?: remember { mutableStateOf(emptyMap()) })
+    var lastRateSource by remember { mutableStateOf(settingsManager.getLastCurrencyRateSource()) }
+    var lastRateUpdatedAtMs by remember { mutableLongStateOf(settingsManager.getLastCurrencyRateUpdatedAtMs()) }
 
     val effectiveBrandfetchKey = savedBrandfetchKey.ifEmpty {
         LogoKitService.sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY)
@@ -373,6 +376,8 @@ fun AppApiSettingsScreen(
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             },
+                            activeRateSource = lastRateSource,
+                            activeRateUpdatedAtMs = lastRateUpdatedAtMs,
                         )
                     },
                     modifier = Modifier.padding(spacing.card),
@@ -453,6 +458,8 @@ fun AppApiSettingsScreen(
                         freecurrencyQuotaError = null
 
                         if (cleanFreecurrency.isNotEmpty()) {
+                            lastRateSource = settingsManager.getLastCurrencyRateSource()
+                            lastRateUpdatedAtMs = settingsManager.getLastCurrencyRateUpdatedAtMs()
                             WidgetUtils.notifyAllWidgetsUpdated(context)
                             Toast.makeText(
                                 context,
@@ -464,6 +471,8 @@ fun AppApiSettingsScreen(
                             if (repo != null) {
                                 app.applicationScope.launch {
                                     if (repo.refreshForUpdatedApiKey(mainCurrency) is CurrencyFetchResult.Success) {
+                                        lastRateSource = settingsManager.getLastCurrencyRateSource()
+                                        lastRateUpdatedAtMs = settingsManager.getLastCurrencyRateUpdatedAtMs()
                                         WidgetUtils.notifyAllWidgetsUpdated(app)
                                     }
                                 }
@@ -491,6 +500,52 @@ fun AppApiSettingsScreen(
                     Text(stringResource(R.string.app_api_validating))
                 } else {
                     Text(stringResource(R.string.app_api_save))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(spacing.section))
+
+            AppSectionHeader(text = stringResource(R.string.app_api_section_transparency))
+            val connectedServices = listOf(
+                R.string.app_api_svc_gemini_title to R.string.app_api_svc_gemini_desc,
+                R.string.app_api_svc_brandfetch_title to R.string.app_api_svc_brandfetch_desc,
+                R.string.app_api_svc_currency_title to R.string.app_api_svc_currency_desc,
+            )
+            AppGroupedStaticCard(
+                isFirst = true,
+                isLast = false,
+            ) {
+                Text(
+                    text = stringResource(R.string.app_api_transparency_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(spacing.card),
+                )
+            }
+            connectedServices.forEachIndexed { index, (titleRes, descRes) ->
+                AppGroupedStaticCard(
+                    isFirst = false,
+                    isLast = index == connectedServices.lastIndex,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.card),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(titleRes),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(descRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -606,6 +661,8 @@ private fun ApiUsagePanel(
     quotaError: String?,
     onRefreshQuota: (() -> Unit)?,
     onResetStats: () -> Unit,
+    activeRateSource: CurrencyRateSource? = null,
+    activeRateUpdatedAtMs: Long = 0L,
 ) {
     val integerFormatter = remember { NumberFormat.getIntegerInstance() }
 
@@ -767,6 +824,19 @@ private fun ApiUsagePanel(
                 text = stringResource(R.string.app_api_usage_rate_limit_hits, stats.rateLimitHitsThisMonth),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (provider == ApiProvider.FREECURRENCY && activeRateSource != null && activeRateUpdatedAtMs > 0L) {
+            val sourceRes = when (activeRateSource) {
+                CurrencyRateSource.FREECURRENCY -> R.string.app_api_rate_source_freecurrency
+                CurrencyRateSource.FAWAZAHMED0 -> R.string.app_api_rate_source_fawazahmed0
+                CurrencyRateSource.FRANKFURTER -> R.string.app_api_rate_source_frankfurter
+            }
+            Text(
+                text = stringResource(sourceRes, formatRelativeTime(activeRateUpdatedAtMs)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
 
