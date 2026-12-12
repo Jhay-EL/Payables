@@ -1,4 +1,4 @@
-@file:Suppress("AssignedValueIsNeverRead", "unused")
+@file:Suppress("AssignedValueIsNeverRead", "unused", "VARIABLE_WITH_REDUNDANT_INITIALIZER")
 
 package com.app.payables.ui
 
@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,6 +60,7 @@ import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.LocalizedLabelMapper
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.InputValidator
+import com.app.payables.util.storedColorToComposeColor
 import androidx.core.graphics.toColorInt
 import kotlin.math.roundToInt
 // Screen state for transitions
@@ -1654,19 +1656,30 @@ private fun PaymentMethodSelectorCard(
     onEditCustomMethod: (() -> Unit)? = null,
 ) {
     val (spacing) = LocalAppDimensions.current
+    val isDarkTheme = LocalIsDarkTheme.current
     val interaction = remember { MutableInteractionSource() }
     val isNotSet = selectedPaymentMethod == "Not set"
     val iconVector = selectedCustomMethod?.let { (_, _, _, iconName) -> paymentMethodIconFor(iconName) }
         ?: paymentMethodIconFor(selectedPaymentMethod)
-    val badgeBg = if (isNotSet) {
+    val customAccent = selectedCustomMethod?.let { storedColorToComposeColor(it.colorValue) }
+    val badgeBg = customAccent ?: if (isNotSet) {
         MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
         MaterialTheme.colorScheme.primaryContainer
     }
-    val badgeTint = if (isNotSet) {
+    val badgeTint = customAccent?.let { contrastColorsFor(it).iconTint } ?: if (isNotSet) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
         MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val cardContainerColor = if (customAccent != null) {
+        lerp(
+            LocalDashboardTheme.current.cardContainerColor,
+            customAccent,
+            if (isDarkTheme) 0.16f else 0.10f,
+        )
+    } else {
+        LocalDashboardTheme.current.cardContainerColor
     }
     val primaryTitle = selectedCustomMethod?.name ?: LocalizedLabelMapper.paymentMethodLabel(selectedPaymentMethod)
     val subtitleText = when {
@@ -1680,6 +1693,7 @@ private fun PaymentMethodSelectorCard(
         onClick = onClick,
         isFirst = true,
         isLast = true,
+        containerColor = cardContainerColor,
         interactionSource = interaction,
     ) {
         Row(
@@ -1865,15 +1879,22 @@ private fun PaymentMethodPickerBottomSheet(
                     }
                 }
             } else {
+                val isDarkTheme = LocalIsDarkTheme.current
                 customPaymentMethods.forEachIndexed { index, method ->
                     val isSelected = selectedPaymentMethod == method.name
+                    val methodColor = storedColorToComposeColor(method.colorValue)
+                    val methodContrast = contrastColorsFor(methodColor)
                     val interaction = remember { MutableInteractionSource() }
                     AppGroupedCard(
                         onClick = { onSelectMethod(method.name) },
                         isFirst = index == 0,
                         isLast = index == customPaymentMethods.lastIndex,
                         containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            lerp(
+                                LocalDashboardTheme.current.cardContainerColor,
+                                methodColor,
+                                if (isDarkTheme) 0.22f else 0.14f,
+                            )
                         } else {
                             LocalDashboardTheme.current.cardContainerColor
                         },
@@ -1887,21 +1908,13 @@ private fun PaymentMethodPickerBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(spacing.md),
                         ) {
                             AppIconBadge(
-                                backgroundColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
+                                backgroundColor = methodColor,
                                 size = 40.dp,
                             ) {
                                 Icon(
                                     imageVector = paymentMethodIconFor(method.iconName),
                                     contentDescription = null,
-                                    tint = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    tint = methodContrast.iconTint,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
