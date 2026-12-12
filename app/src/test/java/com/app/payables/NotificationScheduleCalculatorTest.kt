@@ -481,13 +481,23 @@ class NotificationScheduleCalculatorTest {
         assertEquals("Reminder: Rent due tomorrow", NotificationScheduleCalculator.buildAdvanceReminderTitle("Rent", 1))
 
         assertEquals(
-            "€1,200.00 due on Dec 15 (in 3 days) via Visa.",
+            "€1,200.00 due on Dec 15 via Visa.",
             NotificationScheduleCalculator.buildAdvanceReminderContentText(
                 title = "Rent",
                 dueDate = dueDate,
                 daysUntilDue = 3,
                 formattedAmount = "€1,200.00",
                 methodSuffix = " via Visa",
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            "Your payable for Rent is due on Dec 15.",
+            NotificationScheduleCalculator.buildAdvanceReminderContentText(
+                title = "Rent",
+                dueDate = dueDate,
+                daysUntilDue = 3,
+                formattedAmount = null,
                 locale = Locale.US,
             ),
         )

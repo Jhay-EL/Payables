@@ -39,7 +39,7 @@
     <string name="notif_channel_summary_name">KI-Zahlungszusammenfassungen</string>
     <string name="notif_channel_summary_desc">KI-gestützte wöchentliche und monatliche Zusammenfassungen deiner Zahlungen</string>
     <string name="notif_custom_tone">Eigener Ton</string>
-    <string name="notif_via_method"> über %1$s</string>
+    <string name="notif_via_method">" über %1$s"</string>
     <string name="notif_title_overdue">Überfällig: %1$s</string>
     <string name="notif_title_due_today">Heute fällig: %1$s</string>
     <string name="notif_title_due_tomorrow">Morgen fällig: %1$s</string>
@@ -57,11 +57,11 @@
     <string name="notif_advance_title_today">Erinnerung: %1$s heute fällig</string>
     <string name="notif_advance_title_default">Erinnerung: %1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$s morgen fällig (%2$s)%3$s.</string>
-    <string name="notif_advance_amount_days">%1$s fällig am %2$s (in %3$d Tagen)%4$s.</string>
+    <string name="notif_advance_amount_days">%1$s fällig am %2$s%3$s.</string>
     <string name="notif_advance_amount_today">%1$s heute fällig (%2$s)%3$s.</string>
     <string name="notif_advance_amount_past">%1$s war fällig am %2$s%3$s.</string>
     <string name="notif_advance_payable_tomorrow">Deine Zahlung für %1$s ist morgen fällig (%2$s).</string>
-    <string name="notif_advance_payable_days">Deine Zahlung für %1$s ist am %2$s fällig (in %3$d Tagen).</string>
+    <string name="notif_advance_payable_days">Deine Zahlung für %1$s ist am %2$s fällig.</string>
     <string name="notif_advance_payable_today">Deine Zahlung für %1$s ist heute fällig (%2$s).</string>
     <string name="notif_advance_payable_past">Deine Zahlung für %1$s war am %2$s fällig.</string>
     <string name="notif_action_mark_paid">Als bezahlt markieren</string>

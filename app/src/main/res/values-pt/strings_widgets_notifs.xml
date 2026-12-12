@@ -40,7 +40,7 @@
     <string name="notif_channel_summary_name">Resumos de contas com IA</string>
     <string name="notif_channel_summary_desc">Resumos semanais e mensais das suas contas gerados por IA</string>
     <string name="notif_custom_tone">Toque personalizado</string>
-    <string name="notif_via_method"> via %1$s</string>
+    <string name="notif_via_method">" via %1$s"</string>
     <string name="notif_title_overdue">Em atraso: %1$s</string>
     <string name="notif_title_due_today">Vence hoje: %1$s</string>
     <string name="notif_title_due_tomorrow">Vence amanhã: %1$s</string>
@@ -58,11 +58,11 @@
     <string name="notif_advance_title_today">Lembrete: %1$s vence hoje</string>
     <string name="notif_advance_title_default">Lembrete: %1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$s vence amanhã (%2$s)%3$s.</string>
-    <string name="notif_advance_amount_days">%1$s vence em %2$s (em %3$d dias)%4$s.</string>
+    <string name="notif_advance_amount_days">%1$s vence em %2$s%3$s.</string>
     <string name="notif_advance_amount_today">%1$s vence hoje (%2$s)%3$s.</string>
     <string name="notif_advance_amount_past">%1$s venceu em %2$s%3$s.</string>
     <string name="notif_advance_payable_tomorrow">Sua conta de %1$s vence amanhã (%2$s).</string>
-    <string name="notif_advance_payable_days">Sua conta de %1$s vence em %2$s (em %3$d dias).</string>
+    <string name="notif_advance_payable_days">Sua conta de %1$s vence em %2$s.</string>
     <string name="notif_advance_payable_today">Sua conta de %1$s vence hoje (%2$s).</string>
     <string name="notif_advance_payable_past">Sua conta de %1$s venceu em %2$s.</string>
     <string name="notif_action_mark_paid">Marcar como pago</string>

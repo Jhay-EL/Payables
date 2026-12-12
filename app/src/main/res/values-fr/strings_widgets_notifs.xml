@@ -39,7 +39,7 @@
     <string name="notif_channel_summary_name">Résumés IA des paiements</string>
     <string name="notif_channel_summary_desc">Résumés hebdomadaires et mensuels de vos paiements générés par l\'IA</string>
     <string name="notif_custom_tone">Sonnerie personnalisée</string>
-    <string name="notif_via_method"> via %1$s</string>
+    <string name="notif_via_method">" via %1$s"</string>
     <string name="notif_title_overdue">En retard : %1$s</string>
     <string name="notif_title_due_today">Dû aujourd\'hui : %1$s</string>
     <string name="notif_title_due_tomorrow">Dû demain : %1$s</string>
@@ -57,11 +57,11 @@
     <string name="notif_advance_title_today">Rappel : %1$s dû aujourd\'hui</string>
     <string name="notif_advance_title_default">Rappel : %1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$s dû demain (%2$s)%3$s.</string>
-    <string name="notif_advance_amount_days">%1$s dû le %2$s (dans %3$d jours)%4$s.</string>
+    <string name="notif_advance_amount_days">%1$s dû le %2$s%3$s.</string>
     <string name="notif_advance_amount_today">%1$s dû aujourd\'hui (%2$s)%3$s.</string>
     <string name="notif_advance_amount_past">%1$s était dû le %2$s%3$s.</string>
     <string name="notif_advance_payable_tomorrow">Votre paiement pour %1$s est dû demain (%2$s).</string>
-    <string name="notif_advance_payable_days">Votre paiement pour %1$s est dû le %2$s (dans %3$d jours).</string>
+    <string name="notif_advance_payable_days">Votre paiement pour %1$s est dû le %2$s.</string>
     <string name="notif_advance_payable_today">Votre paiement pour %1$s est dû aujourd\'hui (%2$s).</string>
     <string name="notif_advance_payable_past">Votre paiement pour %1$s était dû le %2$s.</string>
     <string name="notif_action_mark_paid">Marquer comme payé</string>

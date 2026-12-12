@@ -58,11 +58,11 @@
     <string name="notif_advance_title_today">提醒：%1$s 今日到期</string>
     <string name="notif_advance_title_default">提醒：%1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$s 明日到期（%2$s）%3$s。</string>
-    <string name="notif_advance_amount_days">%1$s 将于 %2$s 到期（%3$d 天后）%4$s。</string>
+    <string name="notif_advance_amount_days">%1$s 将于 %2$s 到期%3$s。</string>
     <string name="notif_advance_amount_today">%1$s 今日到期（%2$s）%3$s。</string>
     <string name="notif_advance_amount_past">%1$s 已于 %2$s 到期%3$s。</string>
     <string name="notif_advance_payable_tomorrow">您的 %1$s 账单明日到期（%2$s）。</string>
-    <string name="notif_advance_payable_days">您的 %1$s 账单将于 %2$s 到期（%3$d 天后）。</string>
+    <string name="notif_advance_payable_days">您的 %1$s 账单将于 %2$s 到期。</string>
     <string name="notif_advance_payable_today">您的 %1$s 账单今日到期（%2$s）。</string>
     <string name="notif_advance_payable_past">您的 %1$s 账单已于 %2$s 到期。</string>
     <string name="notif_action_mark_paid">标记为已付款</string>

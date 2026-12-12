@@ -39,7 +39,7 @@
     <string name="notif_channel_summary_name">Riepiloghi IA dei pagamenti</string>
     <string name="notif_channel_summary_desc">Riepiloghi settimanali e mensili dei tuoi pagamenti basati su IA</string>
     <string name="notif_custom_tone">Suono personalizzato</string>
-    <string name="notif_via_method"> tramite %1$s</string>
+    <string name="notif_via_method">" tramite %1$s"</string>
     <string name="notif_title_overdue">Scaduto: %1$s</string>
     <string name="notif_title_due_today">Scade oggi: %1$s</string>
     <string name="notif_title_due_tomorrow">Scade domani: %1$s</string>
@@ -57,11 +57,11 @@
     <string name="notif_advance_title_today">Promemoria: %1$s scade oggi</string>
     <string name="notif_advance_title_default">Promemoria: %1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$s in scadenza domani (%2$s)%3$s.</string>
-    <string name="notif_advance_amount_days">%1$s in scadenza il %2$s (tra %3$d giorni)%4$s.</string>
+    <string name="notif_advance_amount_days">%1$s in scadenza il %2$s%3$s.</string>
     <string name="notif_advance_amount_today">%1$s in scadenza oggi (%2$s)%3$s.</string>
     <string name="notif_advance_amount_past">%1$s era in scadenza il %2$s%3$s.</string>
     <string name="notif_advance_payable_tomorrow">Il tuo pagamento per %1$s scade domani (%2$s).</string>
-    <string name="notif_advance_payable_days">Il tuo pagamento per %1$s scade il %2$s (tra %3$d giorni).</string>
+    <string name="notif_advance_payable_days">Il tuo pagamento per %1$s scade il %2$s.</string>
     <string name="notif_advance_payable_today">Il tuo pagamento per %1$s scade oggi (%2$s).</string>
     <string name="notif_advance_payable_past">Il tuo pagamento per %1$s era in scadenza il %2$s.</string>
     <string name="notif_action_mark_paid">Segna come pagato</string>

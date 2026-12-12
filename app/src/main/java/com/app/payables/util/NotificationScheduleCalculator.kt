@@ -344,14 +344,14 @@ object NotificationScheduleCalculator {
             return if (formattedAmount != null) {
                 when {
                     daysUntilDue == 1 -> locCtx.getString(R.string.notif_advance_amount_tomorrow, formattedAmount, dateText, methodSuffix)
-                    daysUntilDue > 1 -> locCtx.getString(R.string.notif_advance_amount_days, formattedAmount, dateText, daysUntilDue, methodSuffix)
+                    daysUntilDue > 1 -> locCtx.getString(R.string.notif_advance_amount_days, formattedAmount, dateText, methodSuffix)
                     daysUntilDue == 0 -> locCtx.getString(R.string.notif_advance_amount_today, formattedAmount, dateText, methodSuffix)
                     else -> locCtx.getString(R.string.notif_advance_amount_past, formattedAmount, dateText, methodSuffix)
                 }
             } else {
                 when {
                     daysUntilDue == 1 -> locCtx.getString(R.string.notif_advance_payable_tomorrow, title, dateText)
-                    daysUntilDue > 1 -> locCtx.getString(R.string.notif_advance_payable_days, title, dateText, daysUntilDue)
+                    daysUntilDue > 1 -> locCtx.getString(R.string.notif_advance_payable_days, title, dateText)
                     daysUntilDue == 0 -> locCtx.getString(R.string.notif_advance_payable_today, title, dateText)
                     else -> locCtx.getString(R.string.notif_advance_payable_past, title, dateText)
                 }
@@ -360,14 +360,14 @@ object NotificationScheduleCalculator {
         return if (formattedAmount != null) {
             when {
                 daysUntilDue == 1 -> "$formattedAmount due tomorrow ($dateText)$methodSuffix."
-                daysUntilDue > 1 -> "$formattedAmount due on $dateText (in $daysUntilDue days)$methodSuffix."
+                daysUntilDue > 1 -> "$formattedAmount due on $dateText$methodSuffix."
                 daysUntilDue == 0 -> "$formattedAmount due today ($dateText)$methodSuffix."
                 else -> "$formattedAmount was due on $dateText$methodSuffix."
             }
         } else {
             when {
                 daysUntilDue == 1 -> "Your payable for $title is due tomorrow ($dateText)."
-                daysUntilDue > 1 -> "Your payable for $title is due on $dateText (in $daysUntilDue days)."
+                daysUntilDue > 1 -> "Your payable for $title is due on $dateText."
                 daysUntilDue == 0 -> "Your payable for $title is due today ($dateText)."
                 else -> "Your payable for $title was due on $dateText."
             }

@@ -40,7 +40,7 @@
     <string name="notif_channel_summary_name">Resúmenes de pagos con IA</string>
     <string name="notif_channel_summary_desc">Resúmenes semanales y mensuales de tus pagos generados con IA</string>
     <string name="notif_custom_tone">Tono personalizado</string>
-    <string name="notif_via_method"> mediante %1$s</string>
+    <string name="notif_via_method">" mediante %1$s"</string>
     <string name="notif_title_overdue">Vencido: %1$s</string>
     <string name="notif_title_due_today">Vence hoy: %1$s</string>
     <string name="notif_title_due_tomorrow">Vence mañana: %1$s</string>
@@ -58,11 +58,11 @@
     <string name="notif_advance_title_today">Recordatorio: %1$s vence hoy</string>
     <string name="notif_advance_title_default">Recordatorio: %1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$s vence mañana (%2$s)%3$s.</string>
-    <string name="notif_advance_amount_days">%1$s vence el %2$s (en %3$d días)%4$s.</string>
+    <string name="notif_advance_amount_days">%1$s vence el %2$s%3$s.</string>
     <string name="notif_advance_amount_today">%1$s vence hoy (%2$s)%3$s.</string>
     <string name="notif_advance_amount_past">%1$s venció el %2$s%3$s.</string>
     <string name="notif_advance_payable_tomorrow">Tu pago de %1$s vence mañana (%2$s).</string>
-    <string name="notif_advance_payable_days">Tu pago de %1$s vence el %2$s (en %3$d días).</string>
+    <string name="notif_advance_payable_days">Tu pago de %1$s vence el %2$s.</string>
     <string name="notif_advance_payable_today">Tu pago de %1$s vence hoy (%2$s).</string>
     <string name="notif_advance_payable_past">Tu pago de %1$s venció el %2$s.</string>
     <string name="notif_action_mark_paid">Marcar como pagado</string>

@@ -41,7 +41,7 @@
     <string name="notif_channel_price_alert_name">Price Increase Alerts</string>
     <string name="notif_channel_price_alert_desc">Alerts when subscription price increase news is detected for your payables</string>
     <string name="notif_custom_tone">Custom tone</string>
-    <string name="notif_via_method"> via %1$s</string>
+    <string name="notif_via_method">" via %1$s"</string>
     <string name="notif_title_overdue">Overdue: %1$s</string>
     <string name="notif_title_due_today">Due Today: %1$s</string>
     <string name="notif_title_due_tomorrow">Due Tomorrow: %1$s</string>
@@ -59,11 +59,11 @@
     <string name="notif_advance_title_today">Reminder: %1$s due today</string>
     <string name="notif_advance_title_default">Reminder: %1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$s due tomorrow (%2$s)%3$s.</string>
-    <string name="notif_advance_amount_days">%1$s due on %2$s (in %3$d days)%4$s.</string>
+    <string name="notif_advance_amount_days">%1$s due on %2$s%3$s.</string>
     <string name="notif_advance_amount_today">%1$s due today (%2$s)%3$s.</string>
     <string name="notif_advance_amount_past">%1$s was due on %2$s%3$s.</string>
     <string name="notif_advance_payable_tomorrow">Your payable for %1$s is due tomorrow (%2$s).</string>
-    <string name="notif_advance_payable_days">Your payable for %1$s is due on %2$s (in %3$d days).</string>
+    <string name="notif_advance_payable_days">Your payable for %1$s is due on %2$s.</string>
     <string name="notif_advance_payable_today">Your payable for %1$s is due today (%2$s).</string>
     <string name="notif_advance_payable_past">Your payable for %1$s was due on %2$s.</string>
     <string name="notif_action_mark_paid">Mark as Paid</string>

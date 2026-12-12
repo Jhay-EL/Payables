@@ -39,7 +39,7 @@
     <string name="notif_channel_summary_name">Mga Buod ng AI sa Babayarin</string>
     <string name="notif_channel_summary_desc">Mga lingguhan at buwanang buod na pinapagana ng AI para sa iyong mga babayarin</string>
     <string name="notif_custom_tone">Custom na tunog</string>
-    <string name="notif_via_method"> gamit ang %1$s</string>
+    <string name="notif_via_method">" gamit ang %1$s"</string>
     <string name="notif_title_overdue">Lampas na sa petsa: %1$s</string>
     <string name="notif_title_due_today">Babayaran Ngayon: %1$s</string>
     <string name="notif_title_due_tomorrow">Babayaran Bukas: %1$s</string>
@@ -57,11 +57,11 @@
     <string name="notif_advance_title_today">Paalala: Babayaran ngayon ang %1$s</string>
     <string name="notif_advance_title_default">Paalala: %1$s</string>
     <string name="notif_advance_amount_tomorrow">Babayaran bukas (%2$s) ang %1$s%3$s.</string>
-    <string name="notif_advance_amount_days">Babayaran sa %2$s (sa loob ng %3$d araw) ang %1$s%4$s.</string>
+    <string name="notif_advance_amount_days">Babayaran sa %2$s ang %1$s%3$s.</string>
     <string name="notif_advance_amount_today">Babayaran ngayong araw (%2$s) ang %1$s%3$s.</string>
     <string name="notif_advance_amount_past">Dapat sana ay binayaran noong %2$s ang %1$s%3$s.</string>
     <string name="notif_advance_payable_tomorrow">Babayaran bukas (%2$s) ang iyong babayarin para sa %1$s.</string>
-    <string name="notif_advance_payable_days">Babayaran sa %2$s (sa loob ng %3$d araw) ang iyong babayarin para sa %1$s.</string>
+    <string name="notif_advance_payable_days">Babayaran sa %2$s ang iyong babayarin para sa %1$s.</string>
     <string name="notif_advance_payable_today">Babayaran ngayong araw (%2$s) ang iyong babayarin para sa %1$s.</string>
     <string name="notif_advance_payable_past">Dapat sana ay binayaran noong %2$s ang iyong babayarin para sa %1$s.</string>
     <string name="notif_action_mark_paid">Markahan bilang Bayad na</string>

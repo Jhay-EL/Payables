@@ -58,11 +58,11 @@
     <string name="notif_advance_title_today">リマインダー: %1$sは本日が期日</string>
     <string name="notif_advance_title_default">リマインダー: %1$s</string>
     <string name="notif_advance_amount_tomorrow">%1$sは明日（%2$s）が支払期日です%3$s。</string>
-    <string name="notif_advance_amount_days">%1$sは%2$s（あと%3$d日）が支払期日です%4$s。</string>
+    <string name="notif_advance_amount_days">%1$sは%2$sが支払期日です%3$s。</string>
     <string name="notif_advance_amount_today">%1$sは本日（%2$s）が支払期日です%3$s。</string>
     <string name="notif_advance_amount_past">%1$sの支払期日は%2$sでした%3$s。</string>
     <string name="notif_advance_payable_tomorrow">%1$sは明日（%2$s）が支払期日です。</string>
-    <string name="notif_advance_payable_days">%1$sは%2$s（あと%3$d日）が支払期日です。</string>
+    <string name="notif_advance_payable_days">%1$sは%2$sが支払期日です。</string>
     <string name="notif_advance_payable_today">%1$sは本日（%2$s）が支払期日です。</string>
     <string name="notif_advance_payable_past">%1$sの支払期日は%2$sでした。</string>
     <string name="notif_action_mark_paid">支払い済みにする</string>
