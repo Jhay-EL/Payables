@@ -107,4 +107,37 @@
     <string name="advisor_ask_error_http">Erreur API (%1$d) : %2$s</string>
     <string name="advisor_ask_error_network">Erreur réseau.</string>
     <string name="advisor_ask_error_parse">Impossible de générer une réponse.</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_add_payable_short">Ajouter un paiement</string>
+    <string name="shortcut_add_payable_long">Ajouter un paiement</string>
+    <string name="shortcut_insights_short">Aperçu des dépenses</string>
+    <string name="shortcut_insights_long">Aperçu des dépenses</string>
+    <string name="shortcut_ask_ai_short">Demander à l\'IA</string>
+    <string name="shortcut_ask_ai_long">Demander à l\'IA</string>
+    <string name="shortcut_ask_ai_disabled_msg">Configurez un moteur d\'IA dans les paramètres pour utiliser Demander à l\'IA.</string>
+
+    <!-- External Ask AI Homescreen Popup -->
+    <string name="ask_ai_popup_title">Demander à l\'IA</string>
+    <string name="ask_ai_popup_subtitle_empty">Posez vos questions par voix ou chat sur vos paiements</string>
+    <string name="ask_ai_popup_empty_payables">Ajoutez d\'abord un abonnement ou une facture pour que l\'IA puisse répondre à vos questions.</string>
+    <string name="ask_ai_popup_not_configured_title">Moteur d\'IA non configuré</string>
+    <string name="ask_ai_popup_not_configured_body">Configurez un moteur d\'IA (Gemini Nano sur l\'appareil, modèle local ou clé API Gemini) dans les paramètres pour utiliser Demander à l\'IA.</string>
+    <string name="ask_ai_popup_open_ai_settings">Ouvrir les paramètres IA</string>
+    <string name="ask_ai_popup_open_full_advisor">Conseiller complet</string>
+    <string name="ask_ai_popup_voice_listening">Écoute… Posez votre question</string>
+    <string name="ask_ai_popup_voice_tap_to_stop">Appuyez sur le micro pour arrêter</string>
+    <string name="ask_ai_popup_voice_no_match">Incompris. Appuyez sur le micro ou écrivez ci-dessous.</string>
+    <string name="ask_ai_popup_voice_unavailable">La saisie vocale n\'est pas disponible sur cet appareil. Veuillez saisir votre question.</string>
+    <string name="ask_ai_popup_voice_permission_hint">L\'autorisation du microphone est requise pour la saisie vocale.</string>
+    <string name="ask_ai_popup_cd_mic">Demander par la voix</string>
+    <string name="ask_ai_popup_cd_stop_listening">Arrêter l\'écoute</string>
+    <string name="ask_ai_popup_cd_speak_answer">Lire la réponse à haute voix</string>
+    <string name="ask_ai_popup_cd_stop_speaking">Arrêter la lecture</string>
+    <string name="ask_ai_popup_cd_auto_tts_on">Réponses vocales activées</string>
+    <string name="ask_ai_popup_cd_auto_tts_off">Réponses vocales désactivées</string>
+    <string name="ask_ai_popup_cd_close">Fermer</string>
+    <string name="ask_ai_popup_quick_due_soon">Qu\'est-ce qui arrive à échéance ?</string>
+    <string name="ask_ai_popup_quick_monthly_total">Quel est mon total mensuel ?</string>
+    <string name="ask_ai_popup_quick_cut_bill">Comment économiser de l\'argent ?</string>
 </resources>

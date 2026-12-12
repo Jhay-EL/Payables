@@ -33,6 +33,7 @@ import com.app.payables.data.PriceIncreaseNewsClient
 import com.app.payables.data.PriceIncreaseTrackerService
 import com.app.payables.data.SharedPreferencesApiUsageStorage
 import com.app.payables.util.AppLockSessionManager
+import com.app.payables.util.AppShortcutManager
 import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.work.AiSummaryNotificationWorker
@@ -126,6 +127,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
         setupRecurringWork()
         applicationScope.launch(Dispatchers.IO) {
             resolveDefaultAiEngineIfNeeded()
+            AppShortcutManager.syncShortcuts(this@PayablesApplication)
         }
     }
 

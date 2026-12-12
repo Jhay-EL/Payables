@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Custom runtime permission guarding the opt-in read-only Payables ContentProvider API -->
     <permission
@@ -24,6 +25,15 @@
             <category android:name="android.intent.category.HOME" />
         </intent>
         <package android:name="com.google.ai.edge.gallery" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <application
@@ -59,6 +69,18 @@
                     android:host="oauth" />
             </intent-filter>
         </activity>
+
+        <!-- External floating Ask AI chat & voice popup over the homescreen -->
+        <activity
+            android:name=".ui.AskAiPopupActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Payables.FloatingPopup"
+            android:taskAffinity="com.app.payables.askai"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Dynamic launcher icon aliases -->
         <activity-alias

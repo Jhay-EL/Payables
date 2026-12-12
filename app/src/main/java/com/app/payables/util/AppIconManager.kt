@@ -99,6 +99,7 @@ object AppIconManager {
                     )
                 }
             }
+            AppShortcutManager.syncShortcutsAsync(context)
             true
         } catch (_: Exception) {
             false

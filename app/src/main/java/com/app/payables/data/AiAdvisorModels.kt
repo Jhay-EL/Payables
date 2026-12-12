@@ -58,3 +58,8 @@ data class AiQuestionAnswer(
     val answer: String,
     val engineLabel: String,
 )
+
+data class AiChatTurn(
+    val question: String,
+    val answer: String,
+)

@@ -108,4 +108,37 @@
     <string name="advisor_ask_error_http">APIエラー（%1$d）: %2$s</string>
     <string name="advisor_ask_error_network">ネットワークエラーが発生しました。</string>
     <string name="advisor_ask_error_parse">回答を生成できませんでした。</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_add_payable_short">支払いを追加</string>
+    <string name="shortcut_add_payable_long">支払いを追加</string>
+    <string name="shortcut_insights_short">支出インサイト</string>
+    <string name="shortcut_insights_long">支出インサイト</string>
+    <string name="shortcut_ask_ai_short">AIに質問</string>
+    <string name="shortcut_ask_ai_long">AIに質問</string>
+    <string name="shortcut_ask_ai_disabled_msg">AIに質問を使うには、設定でAIエンジンを構成してください。</string>
+
+    <!-- External Ask AI Homescreen Popup -->
+    <string name="ask_ai_popup_title">AIに質問</string>
+    <string name="ask_ai_popup_subtitle_empty">音声またはチャットで支払いについて質問できます</string>
+    <string name="ask_ai_popup_empty_payables">先にサブスクリプションや請求を追加すると、AIが支出について回答できます。</string>
+    <string name="ask_ai_popup_not_configured_title">AIエンジンが未設定です</string>
+    <string name="ask_ai_popup_not_configured_body">AIに質問を使うには、設定でAIエンジン（端末内Gemini Nano、ローカルモデル、またはGemini APIキー）を構成してください。</string>
+    <string name="ask_ai_popup_open_ai_settings">AI設定を開く</string>
+    <string name="ask_ai_popup_open_full_advisor">アドバイザーを開く</string>
+    <string name="ask_ai_popup_voice_listening">聞き取り中… 質問を話してください</string>
+    <string name="ask_ai_popup_voice_tap_to_stop">マイクをタップして停止</string>
+    <string name="ask_ai_popup_voice_no_match">聞き取れませんでした。マイクをタップするか入力してください。</string>
+    <string name="ask_ai_popup_voice_unavailable">この端末では音声入力を利用できません。質問を入力してください。</string>
+    <string name="ask_ai_popup_voice_permission_hint">音声入力にはマイクの権限が必要です。</string>
+    <string name="ask_ai_popup_cd_mic">音声で質問</string>
+    <string name="ask_ai_popup_cd_stop_listening">聞き取りを停止</string>
+    <string name="ask_ai_popup_cd_speak_answer">回答を読み上げる</string>
+    <string name="ask_ai_popup_cd_stop_speaking">読み上げを停止</string>
+    <string name="ask_ai_popup_cd_auto_tts_on">音声回答オン</string>
+    <string name="ask_ai_popup_cd_auto_tts_off">音声回答オフ</string>
+    <string name="ask_ai_popup_cd_close">閉じる</string>
+    <string name="ask_ai_popup_quick_due_soon">もうすぐ期限の支払いは？</string>
+    <string name="ask_ai_popup_quick_monthly_total">今月の合計額は？</string>
+    <string name="ask_ai_popup_quick_cut_bill">節約する方法は？</string>
 </resources>

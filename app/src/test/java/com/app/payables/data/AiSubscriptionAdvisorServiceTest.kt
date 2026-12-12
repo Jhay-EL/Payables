@@ -108,4 +108,37 @@ class AiSubscriptionAdvisorServiceTest {
         assertEquals(10.0, report.potentialMonthlySavings, 0.01)
         assertEquals(120.0, report.potentialYearlySavings, 0.01)
     }
+
+    @Test
+    fun `buildChatPrompt includes due schedule and recent conversation while excluding private notes`() {
+        val payables = listOf(
+            samplePayable("1", "Netflix", "15.99", "Monthly", notes = "Private card PIN 4321"),
+        )
+        val history = listOf(
+            AiChatTurn(question = "How much is Netflix?", answer = "Netflix is 15.99 EUR/month."),
+            AiChatTurn(question = "And yearly?", answer = "Around 191.88 EUR/year."),
+            AiChatTurn(question = "What category?", answer = "Entertainment."),
+        )
+
+        val compactPrompt = AiSubscriptionAdvisorService.buildChatPrompt(
+            question = "When is it due?",
+            activePayables = payables,
+            allPayables = payables,
+            mainCurrency = "EUR",
+            isCompactContext = true,
+            conversationHistory = history,
+            languageInstruction = "Write in English.",
+            today = LocalDate.of(2026, 12, 12),
+        )
+
+        assertTrue(compactPrompt.contains("Today's date: 2026-12-12"))
+        assertTrue(compactPrompt.contains("Active due schedule:"))
+        assertTrue(compactPrompt.contains("Netflix: 15.99 EUR"))
+        assertFalse(compactPrompt.contains("Private card PIN 4321"))
+        // Compact context keeps only last 2 turns
+        assertFalse(compactPrompt.contains("How much is Netflix?"))
+        assertTrue(compactPrompt.contains("And yearly?"))
+        assertTrue(compactPrompt.contains("What category?"))
+        assertTrue(compactPrompt.contains("User question: When is it due?"))
+    }
 }

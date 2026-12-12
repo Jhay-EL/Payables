@@ -103,6 +103,7 @@ object AppLanguageManager {
         val localized = localizedContext(context)
         runCatching { AppNotificationManager(localized).createNotificationChannel() }
         runCatching { WidgetUtils.notifyAllWidgetsUpdated(context) }
+        runCatching { AppShortcutManager.syncShortcutsAsync(context) }
     }
 
     fun getDisplayLabelForCurrentSelection(context: Context): String {

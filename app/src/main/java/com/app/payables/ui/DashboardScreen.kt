@@ -98,6 +98,7 @@ fun DashboardScreen(
     onOpenAiAdvisor: () -> Unit = {},
     onOpenPriceTracker: () -> Unit = {},
     deepLinkNonce: Int = 0,
+    shortcutAddPayableNonce: Int = 0,
 ) {
     // Get repositories from Application
     val context = LocalContext.current
@@ -158,6 +159,7 @@ fun DashboardScreen(
     var showCustomIconsFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var showAddPayableFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var addPayableSessionId by rememberSaveable { mutableIntStateOf(0) }
+    var lastHandledShortcutAddNonce by rememberSaveable { mutableIntStateOf(0) }
     var showPayablesFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var showViewPayableFullScreen by rememberSaveable { mutableStateOf(value = false) }
     var selectedPayableId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -241,6 +243,21 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+    }
+
+    LaunchedEffect(shortcutAddPayableNonce) {
+        if (shortcutAddPayableNonce > lastHandledShortcutAddNonce) {
+            lastHandledShortcutAddNonce = shortcutAddPayableNonce
+            showAddSheet = false
+            showHideSheet = false
+            showEditCategoryFullScreen = false
+            showCustomIconsFullScreen = false
+            showViewPayableFullScreen = false
+            showPayablesFullScreen = false
+            selectedPayableId = null
+            addPayableSessionId++
+            showAddPayableFullScreen = true
         }
     }
     

@@ -107,4 +107,37 @@
     <string name="advisor_ask_error_http">Error sa API (%1$d): %2$s</string>
     <string name="advisor_ask_error_network">Error sa network.</string>
     <string name="advisor_ask_error_parse">Hindi makagawa ng sagot.</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_add_payable_short">Magdagdag ng Payable</string>
+    <string name="shortcut_add_payable_long">Magdagdag ng Payable</string>
+    <string name="shortcut_insights_short">Spending Insights</string>
+    <string name="shortcut_insights_long">Spending Insights</string>
+    <string name="shortcut_ask_ai_short">Tanungin ang AI</string>
+    <string name="shortcut_ask_ai_long">Tanungin ang AI</string>
+    <string name="shortcut_ask_ai_disabled_msg">I-configure ang AI Engine sa Settings para magamit ang Tanungin ang AI.</string>
+
+    <!-- External Ask AI Homescreen Popup -->
+    <string name="ask_ai_popup_title">Tanungin ang AI</string>
+    <string name="ask_ai_popup_subtitle_empty">Magtanong gamit ang boses o chat tungkol sa iyong mga bayarin</string>
+    <string name="ask_ai_popup_empty_payables">Magdagdag muna ng subscription o bayarin para makasagot ang AI tungkol sa gastos mo.</string>
+    <string name="ask_ai_popup_not_configured_title">Hindi Naka-configure ang AI Engine</string>
+    <string name="ask_ai_popup_not_configured_body">Mag-configure ng AI Engine (On-Device Gemini Nano, Local Model, o Gemini API Key) sa Settings para magamit ang Tanungin ang AI.</string>
+    <string name="ask_ai_popup_open_ai_settings">Buksan ang AI Settings</string>
+    <string name="ask_ai_popup_open_full_advisor">Buong Advisor</string>
+    <string name="ask_ai_popup_voice_listening">Nakikinig… Sabihin ang tanong mo</string>
+    <string name="ask_ai_popup_voice_tap_to_stop">I-tap ang mic para ihinto</string>
+    <string name="ask_ai_popup_voice_no_match">Hindi naintindihan. I-tap ang mic o mag-type sa ibaba.</string>
+    <string name="ask_ai_popup_voice_unavailable">Hindi available ang voice input sa device na ito. Mag-type na lang ng tanong.</string>
+    <string name="ask_ai_popup_voice_permission_hint">Kailangan ng pahintulot sa mikropono para sa voice input.</string>
+    <string name="ask_ai_popup_cd_mic">Magtanong gamit ang boses</string>
+    <string name="ask_ai_popup_cd_stop_listening">Ihinto ang pakikinig</string>
+    <string name="ask_ai_popup_cd_speak_answer">Basahin nang malakas ang sagot</string>
+    <string name="ask_ai_popup_cd_stop_speaking">Ihinto ang pagbabasa</string>
+    <string name="ask_ai_popup_cd_auto_tts_on">Naka-on ang boses na sagot</string>
+    <string name="ask_ai_popup_cd_auto_tts_off">Naka-off ang boses na sagot</string>
+    <string name="ask_ai_popup_cd_close">Isara</string>
+    <string name="ask_ai_popup_quick_due_soon">Ano ang malapit nang bayaran?</string>
+    <string name="ask_ai_popup_quick_monthly_total">Magkano ang buwanang total ko?</string>
+    <string name="ask_ai_popup_quick_cut_bill">Paano ako makakatipid?</string>
 </resources>

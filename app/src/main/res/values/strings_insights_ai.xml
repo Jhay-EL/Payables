@@ -165,4 +165,37 @@
     <string name="price_tracker_apply_amount_label">New amount (%1$s)</string>
     <string name="price_tracker_apply_confirm">Save Price</string>
     <string name="price_tracker_disclaimer">News matches are sourced from public Google News RSS feeds and summarized via AI or local heuristics. Always verify regional pricing and your exact plan terms with the provider.</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_add_payable_short">Add Payable</string>
+    <string name="shortcut_add_payable_long">Add Payable</string>
+    <string name="shortcut_insights_short">Spending Insights</string>
+    <string name="shortcut_insights_long">Spending Insights</string>
+    <string name="shortcut_ask_ai_short">Ask AI</string>
+    <string name="shortcut_ask_ai_long">Ask AI</string>
+    <string name="shortcut_ask_ai_disabled_msg">Configure an AI Engine in Settings to use Ask AI.</string>
+
+    <!-- External Ask AI Homescreen Popup -->
+    <string name="ask_ai_popup_title">Ask AI</string>
+    <string name="ask_ai_popup_subtitle_empty">Ask by voice or chat about your payables</string>
+    <string name="ask_ai_popup_empty_payables">Add a subscription or bill first so AI can answer questions about your spending.</string>
+    <string name="ask_ai_popup_not_configured_title">AI Engine Not Configured</string>
+    <string name="ask_ai_popup_not_configured_body">Configure an AI Engine (On-Device Gemini Nano, Local Model, or Gemini API Key) in Settings to use Ask AI.</string>
+    <string name="ask_ai_popup_open_ai_settings">Open AI Settings</string>
+    <string name="ask_ai_popup_open_full_advisor">Full Advisor</string>
+    <string name="ask_ai_popup_voice_listening">Listening… Speak your question</string>
+    <string name="ask_ai_popup_voice_tap_to_stop">Tap mic to stop</string>
+    <string name="ask_ai_popup_voice_no_match">Didn\'t catch that. Tap the mic to try again or type below.</string>
+    <string name="ask_ai_popup_voice_unavailable">Voice input is unavailable on this device. Please type your question.</string>
+    <string name="ask_ai_popup_voice_permission_hint">Microphone permission is needed for inline voice input.</string>
+    <string name="ask_ai_popup_cd_mic">Ask with voice</string>
+    <string name="ask_ai_popup_cd_stop_listening">Stop listening</string>
+    <string name="ask_ai_popup_cd_speak_answer">Read answer aloud</string>
+    <string name="ask_ai_popup_cd_stop_speaking">Stop reading aloud</string>
+    <string name="ask_ai_popup_cd_auto_tts_on">Voice replies on</string>
+    <string name="ask_ai_popup_cd_auto_tts_off">Voice replies off</string>
+    <string name="ask_ai_popup_cd_close">Close</string>
+    <string name="ask_ai_popup_quick_due_soon">What\'s due soon?</string>
+    <string name="ask_ai_popup_quick_monthly_total">What\'s my monthly total?</string>
+    <string name="ask_ai_popup_quick_cut_bill">How can I save money?</string>
 </resources>

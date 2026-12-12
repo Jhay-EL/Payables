@@ -108,4 +108,37 @@
     <string name="advisor_ask_error_http">Erro de API (%1$d): %2$s</string>
     <string name="advisor_ask_error_network">Erro de rede.</string>
     <string name="advisor_ask_error_parse">Não foi possível gerar uma resposta.</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_add_payable_short">Adicionar conta</string>
+    <string name="shortcut_add_payable_long">Adicionar conta</string>
+    <string name="shortcut_insights_short">Insights de gastos</string>
+    <string name="shortcut_insights_long">Insights de gastos</string>
+    <string name="shortcut_ask_ai_short">Perguntar à IA</string>
+    <string name="shortcut_ask_ai_long">Perguntar à IA</string>
+    <string name="shortcut_ask_ai_disabled_msg">Configure um mecanismo de IA nas Configurações para usar Perguntar à IA.</string>
+
+    <!-- External Ask AI Homescreen Popup -->
+    <string name="ask_ai_popup_title">Perguntar à IA</string>
+    <string name="ask_ai_popup_subtitle_empty">Pergunte por voz ou chat sobre suas contas</string>
+    <string name="ask_ai_popup_empty_payables">Adicione uma assinatura ou conta primeiro para a IA responder sobre seus gastos.</string>
+    <string name="ask_ai_popup_not_configured_title">Mecanismo de IA não configurado</string>
+    <string name="ask_ai_popup_not_configured_body">Configure um mecanismo de IA (Gemini Nano no dispositivo, modelo local ou chave API Gemini) nas Configurações para usar Perguntar à IA.</string>
+    <string name="ask_ai_popup_open_ai_settings">Abrir configurações de IA</string>
+    <string name="ask_ai_popup_open_full_advisor">Consultor completo</string>
+    <string name="ask_ai_popup_voice_listening">Ouvindo… Faça sua pergunta</string>
+    <string name="ask_ai_popup_voice_tap_to_stop">Toque no microfone para parar</string>
+    <string name="ask_ai_popup_voice_no_match">Não entendi. Toque no microfone ou digite abaixo.</string>
+    <string name="ask_ai_popup_voice_unavailable">A entrada por voz não está disponível neste dispositivo. Digite sua pergunta.</string>
+    <string name="ask_ai_popup_voice_permission_hint">A permissão do microfone é necessária para entrada por voz.</string>
+    <string name="ask_ai_popup_cd_mic">Perguntar por voz</string>
+    <string name="ask_ai_popup_cd_stop_listening">Parar de ouvir</string>
+    <string name="ask_ai_popup_cd_speak_answer">Ler resposta em voz alta</string>
+    <string name="ask_ai_popup_cd_stop_speaking">Parar leitura</string>
+    <string name="ask_ai_popup_cd_auto_tts_on">Respostas por voz ativadas</string>
+    <string name="ask_ai_popup_cd_auto_tts_off">Respostas por voz desativadas</string>
+    <string name="ask_ai_popup_cd_close">Fechar</string>
+    <string name="ask_ai_popup_quick_due_soon">O que vence em breve?</string>
+    <string name="ask_ai_popup_quick_monthly_total">Qual é meu total mensal?</string>
+    <string name="ask_ai_popup_quick_cut_bill">Como posso economizar?</string>
 </resources>

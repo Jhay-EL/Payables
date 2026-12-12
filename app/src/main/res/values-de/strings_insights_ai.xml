@@ -107,4 +107,37 @@
     <string name="advisor_ask_error_http">API-Fehler (%1$d): %2$s</string>
     <string name="advisor_ask_error_network">Netzwerkfehler.</string>
     <string name="advisor_ask_error_parse">Es konnte keine Antwort erstellt werden.</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_add_payable_short">Zahlung hinzufügen</string>
+    <string name="shortcut_add_payable_long">Zahlung hinzufügen</string>
+    <string name="shortcut_insights_short">Ausgaben-Einblicke</string>
+    <string name="shortcut_insights_long">Ausgaben-Einblicke</string>
+    <string name="shortcut_ask_ai_short">KI fragen</string>
+    <string name="shortcut_ask_ai_long">KI fragen</string>
+    <string name="shortcut_ask_ai_disabled_msg">Konfigurieren Sie eine KI-Engine in den Einstellungen, um „KI fragen“ zu nutzen.</string>
+
+    <!-- External Ask AI Homescreen Popup -->
+    <string name="ask_ai_popup_title">KI fragen</string>
+    <string name="ask_ai_popup_subtitle_empty">Fragen Sie per Sprache oder Chat zu Ihren Zahlungen</string>
+    <string name="ask_ai_popup_empty_payables">Fügen Sie zuerst ein Abo oder eine Rechnung hinzu, damit die KI Fragen zu Ihren Ausgaben beantworten kann.</string>
+    <string name="ask_ai_popup_not_configured_title">KI-Engine nicht konfiguriert</string>
+    <string name="ask_ai_popup_not_configured_body">Konfigurieren Sie in den Einstellungen eine KI-Engine (Gemini Nano auf dem Gerät, lokales Modell oder Gemini-API-Schlüssel), um „KI fragen“ zu verwenden.</string>
+    <string name="ask_ai_popup_open_ai_settings">KI-Einstellungen öffnen</string>
+    <string name="ask_ai_popup_open_full_advisor">Vollständiger Berater</string>
+    <string name="ask_ai_popup_voice_listening">Höre zu… Sprechen Sie Ihre Frage</string>
+    <string name="ask_ai_popup_voice_tap_to_stop">Mikrofon zum Stoppen tippen</string>
+    <string name="ask_ai_popup_voice_no_match">Nicht verstanden. Tippen Sie auf das Mikrofon oder schreiben Sie unten.</string>
+    <string name="ask_ai_popup_voice_unavailable">Spracheingabe ist auf diesem Gerät nicht verfügbar. Bitte tippen Sie Ihre Frage ein.</string>
+    <string name="ask_ai_popup_voice_permission_hint">Für die direkte Spracheingabe ist die Mikrofonberechtigung erforderlich.</string>
+    <string name="ask_ai_popup_cd_mic">Per Sprache fragen</string>
+    <string name="ask_ai_popup_cd_stop_listening">Zuhören beenden</string>
+    <string name="ask_ai_popup_cd_speak_answer">Antwort vorlesen</string>
+    <string name="ask_ai_popup_cd_stop_speaking">Vorlesen stoppen</string>
+    <string name="ask_ai_popup_cd_auto_tts_on">Sprachantworten ein</string>
+    <string name="ask_ai_popup_cd_auto_tts_off">Sprachantworten aus</string>
+    <string name="ask_ai_popup_cd_close">Schließen</string>
+    <string name="ask_ai_popup_quick_due_soon">Was ist bald fällig?</string>
+    <string name="ask_ai_popup_quick_monthly_total">Wie hoch ist mein Monatsbetrag?</string>
+    <string name="ask_ai_popup_quick_cut_bill">Wie kann ich Geld sparen?</string>
 </resources>

@@ -54,6 +54,7 @@ import com.app.payables.data.GeminiResult
 import com.app.payables.data.LocalLlmSubscriptionService
 import com.app.payables.data.NanoAvailability
 import com.app.payables.theme.*
+import com.app.payables.util.AppShortcutManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.launch
@@ -165,6 +166,7 @@ fun AiEngineSettingsScreen(
             result.fold(
                 onSuccess = { imported ->
                     loadedLocalModel = imported
+                    AppShortcutManager.syncShortcutsAsync(context)
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(
                         message = resources.getString(R.string.ai_eng_local_import_success, imported.displayName),
@@ -193,6 +195,7 @@ fun AiEngineSettingsScreen(
                     }
                     selectedAiEngine = defaultEngine
                     settingsManager.setEmailScannerAiEngine(defaultEngine)
+                    AppShortcutManager.syncShortcutsAsync(context)
                 } else {
                     selectedAiEngine = settingsManager.getEmailScannerAiEngine()
                 }
@@ -200,12 +203,14 @@ fun AiEngineSettingsScreen(
             if ((status is NanoAvailability.Unavailable) && (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE)) {
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+                AppShortcutManager.syncShortcutsAsync(context)
             }
         } else {
             nanoAvailability = NanoAvailability.Unavailable(resources.getString(R.string.ai_eng_nano_not_supported))
             if (!settingsManager.hasExplicitAiEngineSelection() || (selectedAiEngine == SettingsManager.AI_ENGINE_ON_DEVICE)) {
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+                AppShortcutManager.syncShortcutsAsync(context)
             }
         }
     }
@@ -296,6 +301,7 @@ fun AiEngineSettingsScreen(
                     userChangedEngine = true
                     selectedAiEngine = SettingsManager.AI_ENGINE_ON_DEVICE
                     settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+                    AppShortcutManager.syncShortcutsAsync(context)
                 }
             }
             InferenceModeOptionCard(
@@ -310,6 +316,7 @@ fun AiEngineSettingsScreen(
                 userChangedEngine = true
                 selectedAiEngine = SettingsManager.AI_ENGINE_CLOUD
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+                AppShortcutManager.syncShortcutsAsync(context)
             }
             InferenceModeOptionCard(
                 title = stringResource(R.string.ai_eng_mode_local_model),
@@ -323,6 +330,7 @@ fun AiEngineSettingsScreen(
                 userChangedEngine = true
                 selectedAiEngine = SettingsManager.AI_ENGINE_LOCAL_MODEL
                 settingsManager.setEmailScannerAiEngine(selectedAiEngine)
+                AppShortcutManager.syncShortcutsAsync(context)
             }
 
             Spacer(modifier = Modifier.height(spacing.section))
@@ -864,6 +872,7 @@ fun AiEngineSettingsScreen(
                                                     isDownloadingNano = false
                                                     if (res.isSuccess) {
                                                         nanoAvailability = geminiNanoService.checkAvailability()
+                                                        AppShortcutManager.syncShortcutsAsync(context)
                                                     } else {
                                                         nanoStatusError = res.exceptionOrNull()?.message
                                                             ?: resources.getString(R.string.ai_eng_nano_download_error)
@@ -1040,6 +1049,7 @@ fun AiEngineSettingsScreen(
                                     keyStatusSuccess = null
                                     coroutineScope.launch {
                                         settingsManager.setGeminiApiKey(geminiApiKey)
+                                        AppShortcutManager.syncShortcutsAsync(context)
                                         when (val result = geminiService.validateApiKey(geminiApiKey, selectedModel)) {
                                             is GeminiResult.Success -> {
                                                 keyStatusSuccess = true
@@ -1235,6 +1245,7 @@ fun AiEngineSettingsScreen(
                                 localLoadStatusMessage = null
                                 localLoadStatusSuccess = null
                                 localModelError = null
+                                AppShortcutManager.syncShortcutsAsync(context)
                             }
                         },
                     ) {

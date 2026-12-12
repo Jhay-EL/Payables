@@ -85,6 +85,7 @@ import kotlinx.coroutines.launch
 import com.app.payables.ui.InsightsScreen
 import com.app.payables.ui.PriceIncreaseTrackerScreen
 import com.app.payables.util.AppNotificationManager
+import com.app.payables.util.AppShortcutManager
 import com.app.payables.util.SettingsManager
 import com.app.payables.util.SystemSettingsNavigator
 import com.app.payables.util.composeColorToStoredArgb
@@ -97,11 +98,17 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_AGENT_REVIEW = "OPEN_AGENT_PAYABLE_REVIEW"
         const val EXTRA_OPEN_PRICE_TRACKER = "OPEN_PRICE_INCREASE_TRACKER"
+        const val EXTRA_SHORTCUT_DESTINATION = "SHORTCUT_DESTINATION"
+        const val SHORTCUT_ADD_PAYABLE = "add_payable"
+        const val SHORTCUT_SPENDING_INSIGHTS = "spending_insights"
+        const val EXTRA_OPEN_AI_ENGINE_SETTINGS = "OPEN_AI_ENGINE_SETTINGS"
+        const val EXTRA_OPEN_AI_ADVISOR = "OPEN_AI_ADVISOR"
     }
     
     private var showAlarmPermDialog by mutableStateOf(false)
     private var showNotificationPermDialog by mutableStateOf(false)
     private var deepLinkNonce by mutableIntStateOf(0)
+    private var shortcutAddPayableNonce by mutableIntStateOf(0)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -234,11 +241,18 @@ class MainActivity : AppCompatActivity() {
                     }
                     var isNavigatingForward by remember { mutableStateOf(true) }
 
-                    // Handle deep links from notifications, widgets, and AI Agent payable reviews
+                    // Handle deep links from notifications, widgets, launcher shortcuts, and AI Agent payable reviews
                     LaunchedEffect(deepLinkNonce) {
                         val currentIntent = activity.intent
                         val openAgentReview = currentIntent?.getBooleanExtra(EXTRA_OPEN_AGENT_REVIEW, false) == true
                         val openPriceTracker = currentIntent?.getBooleanExtra(EXTRA_OPEN_PRICE_TRACKER, false) == true
+                        val openAiEngineSettings = currentIntent?.getBooleanExtra(EXTRA_OPEN_AI_ENGINE_SETTINGS, false) == true
+                        val openAiAdvisor = currentIntent?.getBooleanExtra(EXTRA_OPEN_AI_ADVISOR, false) == true
+                        val shortcutDest = currentIntent?.getStringExtra(EXTRA_SHORTCUT_DESTINATION) ?: when (currentIntent?.data?.toString()) {
+                            AppShortcutManager.URI_ADD_PAYABLE -> SHORTCUT_ADD_PAYABLE
+                            AppShortcutManager.URI_SPENDING_INSIGHTS -> SHORTCUT_SPENDING_INSIGHTS
+                            else -> null
+                        }
                         if (openAgentReview) {
                             currentIntent.removeExtra(EXTRA_OPEN_AGENT_REVIEW)
                             if (backStack.lastOrNull() != AppRoute.AgentPayableReview) {
@@ -250,6 +264,37 @@ class MainActivity : AppCompatActivity() {
                             if (backStack.lastOrNull() != AppRoute.PriceIncreaseTracker) {
                                 isNavigatingForward = true
                                 backStack.add(AppRoute.PriceIncreaseTracker)
+                            }
+                        } else if (openAiEngineSettings) {
+                            currentIntent.removeExtra(EXTRA_OPEN_AI_ENGINE_SETTINGS)
+                            isNavigatingForward = true
+                            backStack.clear()
+                            backStack.add(AppRoute.Dashboard)
+                            backStack.add(AppRoute.Settings)
+                            backStack.add(AppRoute.AiEngine)
+                        } else if (openAiAdvisor) {
+                            currentIntent.removeExtra(EXTRA_OPEN_AI_ADVISOR)
+                            isNavigatingForward = true
+                            backStack.clear()
+                            backStack.add(AppRoute.Dashboard)
+                            backStack.add(AppRoute.AiAdvisor)
+                        } else if (shortcutDest == SHORTCUT_ADD_PAYABLE) {
+                            currentIntent?.removeExtra(EXTRA_SHORTCUT_DESTINATION)
+                            currentIntent?.data = null
+                            isNavigatingForward = false
+                            if (backStack.size > 1) {
+                                backStack.clear()
+                                backStack.add(AppRoute.Dashboard)
+                            }
+                            shortcutAddPayableNonce++
+                        } else if (shortcutDest == SHORTCUT_SPENDING_INSIGHTS) {
+                            currentIntent?.removeExtra(EXTRA_SHORTCUT_DESTINATION)
+                            currentIntent?.data = null
+                            isNavigatingForward = true
+                            if (backStack.lastOrNull() != AppRoute.Insights) {
+                                backStack.clear()
+                                backStack.add(AppRoute.Dashboard)
+                                backStack.add(AppRoute.Insights)
                             }
                         } else if (deepLinkNonce > 0) {
                             val hasDeepLink = (currentIntent?.getBooleanExtra("OPEN_PAYABLE", false) == true) ||
@@ -376,6 +421,7 @@ class MainActivity : AppCompatActivity() {
                                     onOpenAiAdvisor = { navigateTo(AppRoute.AiAdvisor) },
                                     onOpenPriceTracker = { navigateTo(AppRoute.PriceIncreaseTracker) },
                                     deepLinkNonce = deepLinkNonce,
+                                    shortcutAddPayableNonce = shortcutAddPayableNonce,
                                 )
                             AppRoute.Settings ->
                                 SettingsScreen(
@@ -714,6 +760,7 @@ class MainActivity : AppCompatActivity() {
         val app = applicationContext as? PayablesApplication
         val settingsManager = app?.settingsManager ?: SettingsManager(this)
         applyRecentsPrivacyFlag(settingsManager.isHideInRecentsEnabled())
+        AppShortcutManager.syncShortcutsAsync(this)
         app?.appLockSessionManager?.onAppForegrounded(
             elapsedRealtimeMs = SystemClock.elapsedRealtime(),
             isLockEnabled = settingsManager.isAppLockEnabled(),

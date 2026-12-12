@@ -108,4 +108,37 @@
     <string name="advisor_ask_error_http">API 错误（%1$d）：%2$s</string>
     <string name="advisor_ask_error_network">网络错误。</string>
     <string name="advisor_ask_error_parse">无法生成回答。</string>
+
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_add_payable_short">添加账单</string>
+    <string name="shortcut_add_payable_long">添加账单</string>
+    <string name="shortcut_insights_short">支出洞察</string>
+    <string name="shortcut_insights_long">支出洞察</string>
+    <string name="shortcut_ask_ai_short">询问 AI</string>
+    <string name="shortcut_ask_ai_long">询问 AI</string>
+    <string name="shortcut_ask_ai_disabled_msg">请在设置中配置 AI 引擎以使用“询问 AI”。</string>
+
+    <!-- External Ask AI Homescreen Popup -->
+    <string name="ask_ai_popup_title">询问 AI</string>
+    <string name="ask_ai_popup_subtitle_empty">通过语音或聊天询问你的账单和订阅</string>
+    <string name="ask_ai_popup_empty_payables">请先添加订阅或账单，AI 才能回答有关你支出的问题。</string>
+    <string name="ask_ai_popup_not_configured_title">AI 引擎未配置</string>
+    <string name="ask_ai_popup_not_configured_body">请在设置中配置 AI 引擎（端侧 Gemini Nano、本地模型或 Gemini API 密钥）以使用“询问 AI”。</string>
+    <string name="ask_ai_popup_open_ai_settings">打开 AI 设置</string>
+    <string name="ask_ai_popup_open_full_advisor">完整顾问</string>
+    <string name="ask_ai_popup_voice_listening">正在聆听… 请说出你的问题</string>
+    <string name="ask_ai_popup_voice_tap_to_stop">轻触麦克风停止</string>
+    <string name="ask_ai_popup_voice_no_match">未听清，请轻触麦克风重试或在下方输入。</string>
+    <string name="ask_ai_popup_voice_unavailable">此设备不支持语音输入，请直接输入你的问题。</string>
+    <string name="ask_ai_popup_voice_permission_hint">语音输入需要麦克风权限。</string>
+    <string name="ask_ai_popup_cd_mic">语音提问</string>
+    <string name="ask_ai_popup_cd_stop_listening">停止聆听</string>
+    <string name="ask_ai_popup_cd_speak_answer">朗读回答</string>
+    <string name="ask_ai_popup_cd_stop_speaking">停止朗读</string>
+    <string name="ask_ai_popup_cd_auto_tts_on">语音回复已开启</string>
+    <string name="ask_ai_popup_cd_auto_tts_off">语音回复已关闭</string>
+    <string name="ask_ai_popup_cd_close">关闭</string>
+    <string name="ask_ai_popup_quick_due_soon">近期有哪些即将到期？</string>
+    <string name="ask_ai_popup_quick_monthly_total">我的每月总支出是多少？</string>
+    <string name="ask_ai_popup_quick_cut_bill">怎样可以省钱？</string>
 </resources>

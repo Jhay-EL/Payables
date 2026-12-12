@@ -19,6 +19,7 @@ import com.app.payables.R
 import com.app.payables.data.ImportedIconsStore
 import com.app.payables.data.LocalLlmSubscriptionService
 import com.app.payables.theme.*
+import com.app.payables.util.AppShortcutManager
 import com.app.payables.util.CalendarSyncManager
 import kotlinx.coroutines.launch
 
@@ -207,6 +208,7 @@ fun EraseDataScreen(
                                 application?.settingsManager?.clearEmailScannerData()
                                 application?.apiUsageTracker?.resetAll()
                                 application?.resolveDefaultAiEngineIfNeeded()
+                                application?.let { AppShortcutManager.syncShortcuts(it) }
                             }
                         }
                         showDialog = true
