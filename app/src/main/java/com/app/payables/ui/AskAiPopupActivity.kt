@@ -987,7 +987,8 @@ private fun AskAiFloatingPopupContent(
                                         },
                                         onCopy = { answerText ->
                                             val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                            clipboard?.primaryClip = ClipData.newPlainText("Payables AI", answerText)
+                                            @Suppress("UsePropertyAccessSyntax")
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("Payables AI", answerText))
                                         },
                                     )
                                 }

@@ -2112,7 +2112,8 @@ internal fun buildCategoryDropdownOptions(
     currentCategory: String? = null,
 ): List<String> = buildList {
     add("Not set")
-    categories.forEach { (_, name) ->
+    categories.forEach { category ->
+        val name = category.name
         if (name.isNotBlank() && (name !in this)) {
             add(name)
         }
