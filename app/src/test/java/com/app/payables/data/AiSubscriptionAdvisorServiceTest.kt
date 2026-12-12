@@ -141,4 +141,27 @@ class AiSubscriptionAdvisorServiceTest {
         assertTrue(compactPrompt.contains("What category?"))
         assertTrue(compactPrompt.contains("User question: When is it due?"))
     }
+
+    @Test
+    fun `sanitizePlainTextResponse removes markdown bold asterisks and formats bullets cleanly`() {
+        val raw = """
+            ### Spending Summary
+            Your total is **€142.50** per month.
+            * **Netflix**: €15.99/mo
+            * *Spotify*: €10.99/mo
+            **Unclosed bold text
+            Math stays 2 * 3 = 6
+        """.trimIndent()
+
+        val cleaned = AiSubscriptionAdvisorService.sanitizePlainTextResponse(raw)
+
+        assertFalse(cleaned.contains("**"))
+        assertFalse(cleaned.contains("###"))
+        assertTrue(cleaned.contains("Spending Summary"))
+        assertTrue(cleaned.contains("Your total is €142.50 per month."))
+        assertTrue(cleaned.contains("• Netflix: €15.99/mo"))
+        assertTrue(cleaned.contains("• Spotify: €10.99/mo"))
+        assertTrue(cleaned.contains("Unclosed bold text"))
+        assertTrue(cleaned.contains("Math stays 2 * 3 = 6"))
+    }
 }
