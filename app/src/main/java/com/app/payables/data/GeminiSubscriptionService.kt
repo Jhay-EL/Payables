@@ -46,8 +46,9 @@ sealed class GeminiResult<out T> {
  */
 class GeminiSubscriptionService internal constructor(
     private val baseUrl: String,
+    private val usageTracker: ApiUsageTracker? = null,
 ) {
-    constructor() : this(DEFAULT_BASE_URL)
+    constructor(usageTracker: ApiUsageTracker? = null) : this(DEFAULT_BASE_URL, usageTracker)
 
     companion object {
         private const val TAG = "GeminiSubService"
@@ -316,7 +317,14 @@ class GeminiSubscriptionService internal constructor(
             maxOutputTokens = 64,
         )
 
-        return when (val result = postGenerateContent(effectiveModel, sanitizedKey, payload)) {
+        return when (
+            val result = postGenerateContent(
+                model = effectiveModel,
+                apiKey = sanitizedKey,
+                body = payload,
+                feature = GeminiUsageFeature.KEY_VALIDATION,
+            )
+        ) {
             is GeminiResult.Success -> GeminiResult.Success(Unit)
             is GeminiResult.MissingApiKey -> result
             is GeminiResult.InvalidApiKey -> result
@@ -337,6 +345,7 @@ class GeminiSubscriptionService internal constructor(
         apiKey: String,
         model: String = SettingsManager.DEFAULT_GEMINI_MODEL,
         temperature: Double = 0.2,
+        feature: GeminiUsageFeature = GeminiUsageFeature.OTHER,
     ): GeminiResult<String> {
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
@@ -346,7 +355,7 @@ class GeminiSubscriptionService internal constructor(
             temperature = temperature,
             responseSchema = responseSchema,
         )
-        return postGenerateContent(effectiveModel, sanitizedKey, payload)
+        return postGenerateContent(effectiveModel, sanitizedKey, payload, feature)
     }
 
     /**
@@ -357,6 +366,7 @@ class GeminiSubscriptionService internal constructor(
         apiKey: String,
         model: String = SettingsManager.DEFAULT_GEMINI_MODEL,
         temperature: Double = 0.3,
+        feature: GeminiUsageFeature = GeminiUsageFeature.OTHER,
     ): GeminiResult<String> {
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) return GeminiResult.MissingApiKey
@@ -365,13 +375,14 @@ class GeminiSubscriptionService internal constructor(
             prompt = prompt,
             temperature = temperature,
         )
-        return postGenerateContent(effectiveModel, sanitizedKey, payload)
+        return postGenerateContent(effectiveModel, sanitizedKey, payload, feature)
     }
 
     private suspend fun postGenerateContent(
         model: String,
         apiKey: String,
         body: JsonObject,
+        feature: GeminiUsageFeature,
     ): GeminiResult<String> {
         val endpoint = "$baseUrl/$model:generateContent"
         val maxAttempts = 3
@@ -387,11 +398,38 @@ class GeminiSubscriptionService internal constructor(
                 when (response.status) {
                     HttpStatusCode.OK -> {
                         val parsed = json.decodeFromString<GeminiGenerateContentResponse>(rawBody)
-                        if (!parsed.promptFeedback?.blockReason.isNullOrBlank()) {
+                        val usage = parsed.usageMetadata
+                        val promptTokens = usage?.promptTokenCount ?: 0L
+                        val outputTokens = usage?.candidatesTokenCount ?: 0L
+                        val thoughtTokens = usage?.thoughtsTokenCount ?: 0L
+                        val totalTokens = usage?.totalTokenCount ?: (promptTokens + outputTokens + thoughtTokens)
+
+                        val blockReason = parsed.promptFeedback?.blockReason
+                        if (!blockReason.isNullOrBlank()) {
+                            usageTracker?.recordRequest(
+                                provider = ApiProvider.GEMINI,
+                                status = ApiCallStatus.ERROR,
+                                errorDetail = "Prompt blocked ($blockReason)",
+                                promptTokens = promptTokens,
+                                outputTokens = outputTokens,
+                                thoughtTokens = thoughtTokens,
+                                totalTokens = totalTokens,
+                                geminiFeature = feature,
+                            )
                             return GeminiResult.ParseError("Prompt blocked by AI safety filters.")
                         }
                         val firstCandidate = parsed.candidates?.firstOrNull()
                         if (isSafetyBlockedFinishReason(firstCandidate?.finishReason)) {
+                            usageTracker?.recordRequest(
+                                provider = ApiProvider.GEMINI,
+                                status = ApiCallStatus.ERROR,
+                                errorDetail = "Response blocked (${firstCandidate?.finishReason})",
+                                promptTokens = promptTokens,
+                                outputTokens = outputTokens,
+                                thoughtTokens = thoughtTokens,
+                                totalTokens = totalTokens,
+                                geminiFeature = feature,
+                            )
                             return GeminiResult.ParseError("Response blocked by AI safety filters.")
                         }
                         val parts = firstCandidate?.content?.parts.orEmpty()
@@ -401,36 +439,90 @@ class GeminiSubscriptionService internal constructor(
                             .ifBlank {
                                 parts.firstOrNull { !it.text.isNullOrBlank() }?.text.orEmpty()
                             }
+                        usageTracker?.recordRequest(
+                            provider = ApiProvider.GEMINI,
+                            status = ApiCallStatus.OK,
+                            promptTokens = promptTokens,
+                            outputTokens = outputTokens,
+                            thoughtTokens = thoughtTokens,
+                            totalTokens = totalTokens,
+                            geminiFeature = feature,
+                        )
                         return GeminiResult.Success(answerText)
                     }
                     HttpStatusCode.Unauthorized,
                     HttpStatusCode.Forbidden,
-                    -> return GeminiResult.InvalidApiKey(extractErrorMessage(rawBody))
+                    -> {
+                        val detail = extractErrorMessage(rawBody)
+                        usageTracker?.recordRequest(
+                            provider = ApiProvider.GEMINI,
+                            status = ApiCallStatus.INVALID_KEY,
+                            errorDetail = detail ?: "HTTP ${response.status.value}",
+                            geminiFeature = feature,
+                        )
+                        return GeminiResult.InvalidApiKey(detail)
+                    }
 
                     HttpStatusCode.BadRequest -> {
                         val detail = extractErrorMessage(rawBody)
-                        return if (detail?.contains("API key", ignoreCase = true) == true ||
+                        val isInvalidKey = detail?.contains("API key", ignoreCase = true) == true ||
                             detail?.contains("API_KEY", ignoreCase = true) == true
-                        ) {
+                        usageTracker?.recordRequest(
+                            provider = ApiProvider.GEMINI,
+                            status = if (isInvalidKey) ApiCallStatus.INVALID_KEY else ApiCallStatus.ERROR,
+                            errorDetail = detail ?: "HTTP 400",
+                            geminiFeature = feature,
+                        )
+                        return if (isInvalidKey) {
                             GeminiResult.InvalidApiKey(detail)
                         } else {
                             GeminiResult.HttpError(response.status.value, detail)
                         }
                     }
-                    HttpStatusCode.TooManyRequests -> return GeminiResult.RateLimitExceeded
+                    HttpStatusCode.TooManyRequests -> {
+                        usageTracker?.recordRequest(
+                            provider = ApiProvider.GEMINI,
+                            status = ApiCallStatus.RATE_LIMITED,
+                            errorDetail = "HTTP 429",
+                            geminiFeature = feature,
+                        )
+                        return GeminiResult.RateLimitExceeded
+                    }
                     HttpStatusCode.ServiceUnavailable -> {
+                        val detail = extractErrorMessage(rawBody)
+                        usageTracker?.recordRequest(
+                            provider = ApiProvider.GEMINI,
+                            status = ApiCallStatus.ERROR,
+                            errorDetail = detail ?: "HTTP 503",
+                            geminiFeature = feature,
+                        )
                         if (attempt < maxAttempts) {
                             delay((attempt * 1_500L).milliseconds)
                             continue
                         }
-                        return GeminiResult.HttpError(response.status.value, extractErrorMessage(rawBody))
+                        return GeminiResult.HttpError(response.status.value, detail)
                     }
-                    else -> return GeminiResult.HttpError(response.status.value, extractErrorMessage(rawBody))
+                    else -> {
+                        val detail = extractErrorMessage(rawBody)
+                        usageTracker?.recordRequest(
+                            provider = ApiProvider.GEMINI,
+                            status = ApiCallStatus.ERROR,
+                            errorDetail = detail ?: "HTTP ${response.status.value}",
+                            geminiFeature = feature,
+                        )
+                        return GeminiResult.HttpError(response.status.value, detail)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 safeLogWarn("Gemini network error: ${e.message}")
+                usageTracker?.recordRequest(
+                    provider = ApiProvider.GEMINI,
+                    status = ApiCallStatus.ERROR,
+                    errorDetail = e.message ?: "Network error",
+                    geminiFeature = feature,
+                )
                 return GeminiResult.NetworkError(e.message)
             }
         }
@@ -458,6 +550,15 @@ class GeminiSubscriptionService internal constructor(
 private data class GeminiGenerateContentResponse(
     val candidates: List<GeminiCandidate>? = null,
     val promptFeedback: GeminiPromptFeedback? = null,
+    val usageMetadata: GeminiUsageMetadata? = null,
+)
+
+@Serializable
+private data class GeminiUsageMetadata(
+    val promptTokenCount: Long? = null,
+    val candidatesTokenCount: Long? = null,
+    val thoughtsTokenCount: Long? = null,
+    val totalTokenCount: Long? = null,
 )
 
 @Serializable

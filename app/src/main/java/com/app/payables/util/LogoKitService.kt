@@ -8,6 +8,10 @@ import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
 import com.app.payables.BuildConfig
 import com.app.payables.PayablesApplication
+import com.app.payables.data.ApiCallStatus
+import com.app.payables.data.ApiProvider
+import com.app.payables.data.ApiUsageTracker
+import com.app.payables.data.RemoteQuotaSnapshot
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -69,11 +73,23 @@ sealed class BrandSearchOutcome {
     data class NetworkError(val message: String?) : BrandSearchOutcome()
 }
 
+/**
+ * Typed outcome for Brandfetch /v2/viewer quota status requests.
+ */
+sealed class BrandfetchQuotaResult {
+    data class Success(val snapshot: RemoteQuotaSnapshot) : BrandfetchQuotaResult()
+    data object MissingApiKey : BrandfetchQuotaResult()
+    data object InvalidApiKey : BrandfetchQuotaResult()
+    data class HttpError(val statusCode: Int) : BrandfetchQuotaResult()
+    data class NetworkError(val message: String?) : BrandfetchQuotaResult()
+}
+
 @Suppress("unused")
 object LogoKitService {
     // BrandFetch Brand API - Set brandfetch.api.key in local.properties or configure in App API settings
     // Documentation: https://docs.brandfetch.io/
     private const val BRAND_API_BASE = "https://api.brandfetch.io/v2/brands/"
+    private const val VIEWER_API_URL = "https://api.brandfetch.io/v2/viewer"
     private const val VALIDATION_TEST_DOMAIN = "brandfetch.com"
     private const val HTTP_TOO_MANY_REQUESTS = 429
 
@@ -110,6 +126,21 @@ object LogoKitService {
         val colors: List<BrandfetchColorDto>? = null,
     )
 
+    @Serializable
+    private data class BrandfetchViewerResponseDto(
+        val name: String? = null,
+        val type: String? = null,
+        val usage: BrandfetchViewerUsageDto? = null,
+        val used: Long? = null,
+        val quota: Long? = null,
+    )
+
+    @Serializable
+    private data class BrandfetchViewerUsageDto(
+        val used: Long? = null,
+        val quota: Long? = null,
+    )
+
     internal fun sanitizeApiKey(raw: String?): String =
         raw?.replace(Regex("\\s+"), "") ?: ""
 
@@ -132,23 +163,31 @@ object LogoKitService {
     suspend fun searchBrandsResult(context: Context, brandInput: String): BrandSearchOutcome = withContext(Dispatchers.IO) {
         if (brandInput.isBlank()) return@withContext BrandSearchOutcome.Success(emptyList())
 
-        val settings = (context.applicationContext as? PayablesApplication)?.settingsManager
-            ?: SettingsManager(context)
-        val effectiveKey = sanitizeApiKey(settings.getCustomBrandfetchKey())
-            .ifEmpty { sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY) }
+        val app = context.applicationContext as? PayablesApplication
+        val settings = app?.settingsManager ?: SettingsManager(context)
+        val customKey = sanitizeApiKey(settings.getCustomBrandfetchKey())
+        val isCustomKey = customKey.isNotEmpty()
+        val effectiveKey = if (isCustomKey) customKey else sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY)
 
         if (effectiveKey.isEmpty()) {
             safeLogWarn("No Brandfetch API key configured; skipping brand search")
             return@withContext BrandSearchOutcome.MissingApiKey
         }
 
-        searchBrandsWithKey(brandInput = brandInput, apiKey = effectiveKey)
+        searchBrandsWithKey(
+            brandInput = brandInput,
+            apiKey = effectiveKey,
+            isCustomKey = isCustomKey,
+            usageTracker = app?.apiUsageTracker,
+        )
     }
 
     internal suspend fun searchBrandsWithKey(
         brandInput: String,
         apiKey: String,
         apiBase: String = BRAND_API_BASE,
+        isCustomKey: Boolean = true,
+        usageTracker: ApiUsageTracker? = null,
     ): BrandSearchOutcome = withContext(Dispatchers.IO) {
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) {
@@ -159,7 +198,13 @@ object LogoKitService {
             return@withContext BrandSearchOutcome.Success(emptyList())
         }
         val url = "$apiBase${java.net.URLEncoder.encode(domain, "UTF-8")}"
-        executeBrandRequest(urlString = url, domainLabel = domain, bearerKey = sanitizedKey)
+        executeBrandRequest(
+            urlString = url,
+            domainLabel = domain,
+            bearerKey = sanitizedKey,
+            isCustomKey = isCustomKey,
+            usageTracker = usageTracker,
+        )
     }
 
     /**
@@ -169,19 +214,111 @@ object LogoKitService {
     suspend fun validateApiKey(
         apiKey: String,
         apiBase: String = BRAND_API_BASE,
+        usageTracker: ApiUsageTracker? = null,
     ): BrandSearchOutcome = withContext(Dispatchers.IO) {
         val sanitizedKey = sanitizeApiKey(apiKey)
         if (sanitizedKey.isEmpty()) {
             return@withContext BrandSearchOutcome.MissingApiKey
         }
         val url = "$apiBase$VALIDATION_TEST_DOMAIN"
-        executeBrandRequest(urlString = url, domainLabel = VALIDATION_TEST_DOMAIN, bearerKey = sanitizedKey)
+        executeBrandRequest(
+            urlString = url,
+            domainLabel = VALIDATION_TEST_DOMAIN,
+            bearerKey = sanitizedKey,
+            isCustomKey = true,
+            usageTracker = usageTracker,
+        )
+    }
+
+    /**
+     * Queries Brandfetch's free `/v2/viewer` endpoint for account/key credit usage and quota.
+     */
+    suspend fun fetchQuotaStatus(context: Context): BrandfetchQuotaResult = withContext(Dispatchers.IO) {
+        val app = context.applicationContext as? PayablesApplication
+        val settings = app?.settingsManager ?: SettingsManager(context)
+        val customKey = sanitizeApiKey(settings.getCustomBrandfetchKey())
+        val isCustomKey = customKey.isNotEmpty()
+        val effectiveKey = if (isCustomKey) customKey else sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY)
+        if (effectiveKey.isEmpty()) {
+            return@withContext BrandfetchQuotaResult.MissingApiKey
+        }
+        fetchQuotaStatusWithKey(
+            apiKey = effectiveKey,
+            isCustomKey = isCustomKey,
+            usageTracker = app?.apiUsageTracker,
+        )
+    }
+
+    internal suspend fun fetchQuotaStatusWithKey(
+        apiKey: String,
+        isCustomKey: Boolean = true,
+        viewerUrl: String = VIEWER_API_URL,
+        usageTracker: ApiUsageTracker? = null,
+        clock: () -> Long = System::currentTimeMillis,
+    ): BrandfetchQuotaResult = withContext(Dispatchers.IO) {
+        val sanitizedKey = sanitizeApiKey(apiKey)
+        if (sanitizedKey.isEmpty()) {
+            return@withContext BrandfetchQuotaResult.MissingApiKey
+        }
+
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(viewerUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("Authorization", "Bearer $sanitizedKey")
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 10000
+                readTimeout = 10000
+            }
+
+            when (val responseCode = connection.responseCode) {
+                HttpURLConnection.HTTP_OK -> {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    val dto = jsonParser.decodeFromString<BrandfetchViewerResponseDto>(response)
+                    val used = dto.usage?.used ?: dto.used
+                    val quota = dto.usage?.quota ?: dto.quota
+                    val remaining = if (quota != null && used != null) {
+                        (quota - used).coerceAtLeast(0L)
+                    } else {
+                        null
+                    }
+                    val snapshot = RemoteQuotaSnapshot(
+                        used = used,
+                        limit = quota,
+                        remaining = remaining,
+                        planName = dto.name,
+                        isApproximate = false,
+                        isCustomKey = isCustomKey,
+                        keyFingerprint = ApiUsageTracker.keyFingerprint(sanitizedKey),
+                        fetchedAtMs = clock(),
+                    )
+                    usageTracker?.updateRemoteQuota(ApiProvider.BRANDFETCH, snapshot)
+                    BrandfetchQuotaResult.Success(snapshot)
+                }
+                HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> {
+                    BrandfetchQuotaResult.InvalidApiKey
+                }
+                else -> {
+                    BrandfetchQuotaResult.HttpError(responseCode)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            safeLogWarn("Failed to fetch Brandfetch viewer quota: ${e.message}")
+            BrandfetchQuotaResult.NetworkError(e.message)
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     private fun executeBrandRequest(
         urlString: String,
         domainLabel: String,
         bearerKey: String,
+        isCustomKey: Boolean,
+        usageTracker: ApiUsageTracker?,
+        clock: () -> Long = System::currentTimeMillis,
     ): BrandSearchOutcome {
         var connection: HttpURLConnection? = null
         return try {
@@ -194,10 +331,23 @@ object LogoKitService {
                 readTimeout = 10000
             }
 
-            when (val responseCode = connection.responseCode) {
+            val responseCode = connection.responseCode
+            captureQuotaHeaders(
+                connection = connection,
+                bearerKey = bearerKey,
+                isCustomKey = isCustomKey,
+                usageTracker = usageTracker,
+                clock = clock,
+            )
+
+            when (responseCode) {
                 HttpURLConnection.HTTP_OK -> {
                     val response = connection.inputStream.bufferedReader().use { it.readText() }
                     val result = parseBrandData(response)
+                    usageTracker?.recordRequest(
+                        provider = ApiProvider.BRANDFETCH,
+                        status = if (result != null) ApiCallStatus.OK else ApiCallStatus.NOT_FOUND,
+                    )
                     if (result != null) {
                         BrandSearchOutcome.Success(listOf(result))
                     } else {
@@ -206,18 +356,37 @@ object LogoKitService {
                 }
                 HttpURLConnection.HTTP_NOT_FOUND -> {
                     safeLogWarn("Brand not found for domain: $domainLabel")
+                    usageTracker?.recordRequest(
+                        provider = ApiProvider.BRANDFETCH,
+                        status = ApiCallStatus.NOT_FOUND,
+                    )
                     BrandSearchOutcome.NotFound(domainLabel)
                 }
                 HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> {
                     safeLogWarn("Brandfetch authentication failed ($responseCode)")
+                    usageTracker?.recordRequest(
+                        provider = ApiProvider.BRANDFETCH,
+                        status = ApiCallStatus.INVALID_KEY,
+                        errorDetail = "HTTP $responseCode",
+                    )
                     BrandSearchOutcome.InvalidApiKey
                 }
                 HTTP_TOO_MANY_REQUESTS -> {
                     safeLogWarn("Brandfetch rate limit exceeded (429)")
+                    usageTracker?.recordRequest(
+                        provider = ApiProvider.BRANDFETCH,
+                        status = ApiCallStatus.RATE_LIMITED,
+                        errorDetail = "HTTP 429",
+                    )
                     BrandSearchOutcome.RateLimitExceeded
                 }
                 else -> {
                     safeLogWarn("Search failed with code: $responseCode")
+                    usageTracker?.recordRequest(
+                        provider = ApiProvider.BRANDFETCH,
+                        status = ApiCallStatus.ERROR,
+                        errorDetail = "HTTP $responseCode",
+                    )
                     BrandSearchOutcome.HttpError(responseCode)
                 }
             }
@@ -225,9 +394,45 @@ object LogoKitService {
             throw e
         } catch (e: Exception) {
             safeLogError("Error searching brand for '$domainLabel': ${e.message}", e)
+            usageTracker?.recordRequest(
+                provider = ApiProvider.BRANDFETCH,
+                status = ApiCallStatus.ERROR,
+                errorDetail = e.message ?: "Network error",
+            )
             BrandSearchOutcome.NetworkError(e.message)
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    private fun captureQuotaHeaders(
+        connection: HttpURLConnection,
+        bearerKey: String,
+        isCustomKey: Boolean,
+        usageTracker: ApiUsageTracker?,
+        clock: () -> Long,
+    ) {
+        if (usageTracker == null) return
+        val quota = connection.getHeaderField("x-api-key-quota")?.trim()?.toLongOrNull()
+        val approxUsed = connection.getHeaderField("x-api-key-approximate-usage")?.trim()?.toLongOrNull()
+        if (quota != null || approxUsed != null) {
+            val remaining = if (quota != null && approxUsed != null) {
+                (quota - approxUsed).coerceAtLeast(0L)
+            } else {
+                null
+            }
+            usageTracker.updateRemoteQuota(
+                ApiProvider.BRANDFETCH,
+                RemoteQuotaSnapshot(
+                    used = approxUsed,
+                    limit = quota,
+                    remaining = remaining,
+                    isApproximate = true,
+                    isCustomKey = isCustomKey,
+                    keyFingerprint = ApiUsageTracker.keyFingerprint(bearerKey),
+                    fetchedAtMs = clock(),
+                ),
+            )
         }
     }
 

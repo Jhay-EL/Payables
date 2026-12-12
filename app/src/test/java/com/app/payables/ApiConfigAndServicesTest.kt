@@ -1,16 +1,25 @@
 package com.app.payables
 
+import com.app.payables.data.ApiCallStatus
+import com.app.payables.data.ApiProvider
+import com.app.payables.data.ApiUsageTracker
 import com.app.payables.data.CurrencyApiService
 import com.app.payables.data.CurrencyExchangeRepository
 import com.app.payables.data.CurrencyFetchResult
 import com.app.payables.data.CurrencyList
+import com.app.payables.data.CurrencyQuotaResult
 import com.app.payables.data.ExchangeRate
 import com.app.payables.data.ExchangeRateDao
+import com.app.payables.data.GeminiResult
+import com.app.payables.data.GeminiSubscriptionService
+import com.app.payables.data.GeminiUsageFeature
+import com.app.payables.data.InMemoryApiUsageStorage
 import com.app.payables.data.Payable
 import com.app.payables.data.PayableDao
 import com.app.payables.data.PayableRepository
 import com.app.payables.data.SpendingTimeframe
 import com.app.payables.util.BrandSearchOutcome
+import com.app.payables.util.BrandfetchQuotaResult
 import com.app.payables.util.LogoKitService
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -74,8 +83,14 @@ class ApiConfigAndServicesTest {
         }
     }
 
+    private data class MockHttpResponse(
+        val status: Int,
+        val body: String,
+        val headers: Map<String, String> = emptyMap(),
+    )
+
     private class TinyTestHttpServer(
-        private val handler: (path: String, query: String?, authHeader: String?, apiKeyHeader: String?) -> Pair<Int, String>
+        private val handler: (path: String, query: String?, authHeader: String?, apiKeyHeader: String?, googKeyHeader: String?) -> MockHttpResponse
     ) : Closeable {
         private val running = AtomicBoolean(true)
         private val serverSocket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
@@ -97,19 +112,39 @@ class ApiConfigAndServicesTest {
                         val query = if ("?" in rawTarget) rawTarget.substringAfter("?") else null
 
                         val headers = mutableMapOf<String, String>()
+                        var contentLength = 0
                         while (true) {
                             val line = reader.readLine() ?: break
                             if (line.isEmpty()) break
                             val colonIdx = line.indexOf(':')
                             if (colonIdx > 0) {
-                                headers[line.substring(0, colonIdx).trim().lowercase()] =
-                                    line.substring(colonIdx + 1).trim()
+                                val name = line.substring(0, colonIdx).trim().lowercase()
+                                val value = line.substring(colonIdx + 1).trim()
+                                headers[name] = value
+                                if (name == "content-length") {
+                                    contentLength = value.toIntOrNull() ?: 0
+                                }
+                            }
+                        }
+                        if (contentLength > 0) {
+                            val bodyChars = CharArray(contentLength)
+                            var read = 0
+                            while (read < contentLength) {
+                                val n = reader.read(bodyChars, read, contentLength - read)
+                                if (n <= 0) break
+                                read += n
                             }
                         }
 
-                        val (status, body) = handler(path, query, headers["authorization"], headers["apikey"])
-                        val bytes = body.toByteArray(Charsets.UTF_8)
-                        val reason = when (status) {
+                        val mock = handler(
+                            path,
+                            query,
+                            headers["authorization"],
+                            headers["apikey"],
+                            headers["x-goog-api-key"],
+                        )
+                        val bytes = mock.body.toByteArray(Charsets.UTF_8)
+                        val reason = when (mock.status) {
                             200 -> "OK"
                             401 -> "Unauthorized"
                             403 -> "Forbidden"
@@ -119,8 +154,11 @@ class ApiConfigAndServicesTest {
                             else -> "Error"
                         }
                         val responseHeader = buildString {
-                            append("HTTP/1.1 $status $reason\r\n")
+                            append("HTTP/1.1 ${mock.status} $reason\r\n")
                             append("Content-Type: application/json; charset=utf-8\r\n")
+                            mock.headers.forEach { (k, v) ->
+                                append("$k: $v\r\n")
+                            }
                             append("Content-Length: ${bytes.size}\r\n")
                             append("Connection: close\r\n\r\n")
                         }
@@ -142,6 +180,16 @@ class ApiConfigAndServicesTest {
 
     private fun startServer(
         handler: (path: String, query: String?, authHeader: String?, apiKeyHeader: String?) -> Pair<Int, String>
+    ): Pair<TinyTestHttpServer, String> {
+        val server = TinyTestHttpServer { path, query, authHeader, apiKeyHeader, _ ->
+            val (status, body) = handler(path, query, authHeader, apiKeyHeader)
+            MockHttpResponse(status, body)
+        }
+        return server to server.baseUrl
+    }
+
+    private fun startServerWithHeaders(
+        handler: (path: String, query: String?, authHeader: String?, apiKeyHeader: String?, googKeyHeader: String?) -> MockHttpResponse
     ): Pair<TinyTestHttpServer, String> {
         val server = TinyTestHttpServer(handler)
         return server to server.baseUrl
@@ -407,5 +455,145 @@ class ApiConfigAndServicesTest {
         ).first()
         assertNotNull(noBogusConversion)
         assertEquals(260.0, noBogusConversion, 0.01)
+    }
+
+    @Test
+    fun apiServices_recordUsageQuotaHeadersAndGeminiTokens() = runBlocking {
+        val tracker = ApiUsageTracker(InMemoryApiUsageStorage())
+        val (server, baseUrl) = startServerWithHeaders { path, _, authHeader, apiKeyHeader, googKeyHeader ->
+            when {
+                path == "/v1/status" && apiKeyHeader == "fc-key" -> MockHttpResponse(
+                    status = 200,
+                    body = """
+                        {
+                          "quotas": {"month": {"total": 5000, "used": 120, "remaining": 4880}},
+                          "plan": {"name": "free", "status": "active", "renews_at": "2027-01-01T00:00:00+00:00"}
+                        }
+                    """.trimIndent(),
+                )
+                path == "/v1/latest" && apiKeyHeader == "fc-key" -> MockHttpResponse(
+                    status = 200,
+                    body = """{"data":{"EUR":1.0,"USD":1.12}}""",
+                    headers = mapOf(
+                        "x-ratelimit-limit-quota-month" to "5000",
+                        "x-ratelimit-remaining-quota-month" to "4879",
+                    ),
+                )
+                path == "/v2/viewer" && authHeader == "Bearer bf-key" -> MockHttpResponse(
+                    status = 200,
+                    body = """{"name":"Payables Key","usage":{"used":42,"quota":500}}""",
+                )
+                path.startsWith("/v2/brands/") && authHeader == "Bearer bf-key" -> MockHttpResponse(
+                    status = 200,
+                    body = """
+                        {
+                          "name":"Spotify",
+                          "domain":"spotify.com",
+                          "logos":[{"type":"icon","theme":"dark","formats":[{"src":"https://cdn.example/s.png","format":"png"}]}]
+                        }
+                    """.trimIndent(),
+                    headers = mapOf(
+                        "x-api-key-quota" to "500",
+                        "x-api-key-approximate-usage" to "43",
+                    ),
+                )
+                path.endsWith(":generateContent") && googKeyHeader == "gem-key" -> MockHttpResponse(
+                    status = 200,
+                    body = """
+                        {
+                          "candidates":[{"content":{"parts":[{"text":"Use annual billing."}]},"finishReason":"STOP"}],
+                          "usageMetadata":{
+                            "promptTokenCount":120,
+                            "candidatesTokenCount":30,
+                            "thoughtsTokenCount":15,
+                            "totalTokenCount":165
+                          }
+                        }
+                    """.trimIndent(),
+                )
+                path.endsWith(":generateContent") && googKeyHeader == "gem-429" -> MockHttpResponse(
+                    status = 429,
+                    body = """{"error":{"message":"Quota exceeded"}}""",
+                )
+                else -> MockHttpResponse(status = 401, body = """{"error":"unauthorized"}""")
+            }
+        }
+
+        try {
+            val currencyService = CurrencyApiService(
+                baseUrl = "$baseUrl/v1/latest",
+                statusUrl = "$baseUrl/v1/status",
+                defaultFallbackKey = "",
+                usageTracker = tracker,
+            )
+            val fcStatus = currencyService.fetchQuotaStatus("fc-key")
+            assertTrue(fcStatus is CurrencyQuotaResult.Success)
+            // Status check does NOT increment local request counter
+            assertEquals(0, tracker.getStatsForKey(ApiProvider.FREECURRENCY, "fc-key").requestsThisMonth)
+            assertEquals(4880L, tracker.getStatsForKey(ApiProvider.FREECURRENCY, "fc-key").remoteQuota?.remaining)
+
+            // Subsequent /v1/latest increments local counter AND updates passive headers while preserving plan metadata
+            assertTrue(currencyService.fetchLatestRatesResult("EUR", "fc-key") is CurrencyFetchResult.Success)
+            val fcAfterLatest = tracker.getStatsForKey(ApiProvider.FREECURRENCY, "fc-key")
+            assertEquals(1, fcAfterLatest.requestsThisMonth)
+            assertEquals(4879L, fcAfterLatest.remoteQuota?.remaining)
+            assertEquals("free", fcAfterLatest.remoteQuota?.planName)
+
+            val bfViewer = LogoKitService.fetchQuotaStatusWithKey(
+                apiKey = "bf-key",
+                isCustomKey = true,
+                viewerUrl = "$baseUrl/v2/viewer",
+                usageTracker = tracker,
+            )
+            assertTrue(bfViewer is BrandfetchQuotaResult.Success)
+            assertEquals(0, tracker.getStatsForKey(ApiProvider.BRANDFETCH, "bf-key").requestsThisMonth)
+            assertEquals(458L, tracker.getStatsForKey(ApiProvider.BRANDFETCH, "bf-key").remoteQuota?.remaining)
+
+            assertTrue(
+                LogoKitService.searchBrandsWithKey(
+                    brandInput = "spotify.com",
+                    apiKey = "bf-key",
+                    apiBase = "$baseUrl/v2/brands/",
+                    isCustomKey = true,
+                    usageTracker = tracker,
+                ) is BrandSearchOutcome.Success,
+            )
+            val bfAfterSearch = tracker.getStatsForKey(ApiProvider.BRANDFETCH, "bf-key")
+            assertEquals(1, bfAfterSearch.requestsThisMonth)
+            assertEquals(43L, bfAfterSearch.remoteQuota?.used)
+            assertTrue(bfAfterSearch.remoteQuota?.isApproximate == true)
+
+            val geminiService = GeminiSubscriptionService(
+                baseUrl = "$baseUrl/v1beta/models",
+                usageTracker = tracker,
+            )
+            val gemOk = geminiService.generateText(
+                prompt = "How can I save?",
+                apiKey = "gem-key",
+                feature = GeminiUsageFeature.ADVISOR,
+            )
+            assertTrue(gemOk is GeminiResult.Success)
+            val gem429 = geminiService.generateText(
+                prompt = "Check hike",
+                apiKey = "gem-429",
+                feature = GeminiUsageFeature.PRICE_TRACKER,
+            )
+            assertEquals(GeminiResult.RateLimitExceeded, gem429)
+
+            val gemStats = tracker.getStats(ApiProvider.GEMINI)
+            assertEquals(2, gemStats.requestsThisMonth)
+            assertEquals(1, gemStats.rateLimitHitsThisMonth)
+            assertEquals(120L, gemStats.promptTokensThisMonth)
+            assertEquals(30L, gemStats.outputTokensThisMonth)
+            assertEquals(15L, gemStats.thoughtTokensThisMonth)
+            assertEquals(165L, gemStats.totalTokensThisMonth)
+            assertEquals(1, gemStats.geminiFeatureCountsThisMonth[GeminiUsageFeature.ADVISOR.storageKey])
+            assertEquals(1, gemStats.geminiFeatureCountsThisMonth[GeminiUsageFeature.PRICE_TRACKER.storageKey])
+            assertEquals(ApiCallStatus.RATE_LIMITED, gemStats.lastStatus)
+
+            currencyService.close()
+        } finally {
+            server.close()
+        }
     }
 }

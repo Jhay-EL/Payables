@@ -28,9 +28,10 @@ private data class AiPriceAlertDto(
 )
 
 /**
- * Scans active recurring payables against public Google News RSS feeds and verifies/summarizes
- * price-increase candidates using the active AI engine (On-Device Gemini Nano, Local LiteRT-LM Model, or Cloud Gemini),
- * with a deterministic local heuristic fallback when no AI engine is configured.
+ * Scans active recurring payables against public Google News RSS feeds and verifies
+ * price-increase candidates using the active AI engine (On-Device Gemini Nano, Local
+ * LiteRT-LM Model, or Cloud Gemini). Falls back to a deterministic local heuristic when
+ * no AI engine is configured.
  */
 class PriceIncreaseTrackerService(
     private val newsClient: PriceIncreaseNewsClient,
@@ -71,7 +72,7 @@ class PriceIncreaseTrackerService(
                     else -> upper
                 }
             }
-            return when (val sym = prefixSymbol.trim().uppercase(Locale.ROOT)) {
+            return when (prefixSymbol.trim().uppercase(Locale.ROOT)) {
                 "€" -> "EUR"
                 "£" -> "GBP"
                 "₱" -> "PHP"
@@ -359,6 +360,7 @@ class PriceIncreaseTrackerService(
                     apiKey = settingsManager.getGeminiApiKey(),
                     model = settingsManager.getGeminiModel(),
                     temperature = 0.1,
+                    feature = GeminiUsageFeature.PRICE_TRACKER,
                 )
             ) {
                 is GeminiResult.Success -> {

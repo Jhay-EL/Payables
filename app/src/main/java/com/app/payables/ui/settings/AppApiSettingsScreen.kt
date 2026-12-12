@@ -3,6 +3,7 @@
 package com.app.payables.ui.settings
 
 import android.content.res.Resources
+import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -30,18 +32,31 @@ import androidx.compose.ui.unit.dp
 import com.app.payables.BuildConfig
 import com.app.payables.PayablesApplication
 import com.app.payables.R
+import com.app.payables.data.ApiCallStatus
+import com.app.payables.data.ApiProvider
 import com.app.payables.data.CurrencyApiService
 import com.app.payables.data.CurrencyFetchResult
+import com.app.payables.data.CurrencyQuotaResult
 import com.app.payables.data.GeminiResult
 import com.app.payables.data.GeminiSubscriptionService
+import com.app.payables.data.GeminiUsageFeature
+import com.app.payables.data.ProviderUsageStats
 import com.app.payables.theme.*
+import com.app.payables.util.AppShortcutManager
 import com.app.payables.util.BrandSearchOutcome
+import com.app.payables.util.BrandfetchQuotaResult
 import com.app.payables.util.LogoKitService
 import com.app.payables.util.SettingsManager
 import com.app.payables.widget.WidgetUtils
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 @Composable
 fun AppApiSettingsScreen(
@@ -72,6 +87,55 @@ fun AppApiSettingsScreen(
 
     val hasBuiltInBrandfetch = remember { LogoKitService.sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY).isNotEmpty() }
     val hasBuiltInFreecurrency = remember { CurrencyApiService.sanitizeApiKey(BuildConfig.FREECURRENCY_API_KEY).isNotEmpty() }
+
+    val usageTracker = remember(app) { app?.apiUsageTracker }
+    val usageStatsMap by (usageTracker?.statsFlow?.collectAsState() ?: remember { mutableStateOf(emptyMap()) })
+
+    val effectiveBrandfetchKey = savedBrandfetchKey.ifEmpty {
+        LogoKitService.sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY)
+    }
+    val effectiveFreecurrencyKey = savedFreecurrencyKey.ifEmpty {
+        CurrencyApiService.sanitizeApiKey(BuildConfig.FREECURRENCY_API_KEY)
+    }
+
+    val geminiStats = remember(usageStatsMap, savedGeminiKey) {
+        usageTracker?.getStatsForKey(ApiProvider.GEMINI, savedGeminiKey) ?: ProviderUsageStats()
+    }
+    val brandfetchStats = remember(usageStatsMap, effectiveBrandfetchKey) {
+        usageTracker?.getStatsForKey(ApiProvider.BRANDFETCH, effectiveBrandfetchKey) ?: ProviderUsageStats()
+    }
+    val freecurrencyStats = remember(usageStatsMap, effectiveFreecurrencyKey) {
+        usageTracker?.getStatsForKey(ApiProvider.FREECURRENCY, effectiveFreecurrencyKey) ?: ProviderUsageStats()
+    }
+
+    var isRefreshingBrandfetchQuota by remember { mutableStateOf(value = false) }
+    var isRefreshingFreecurrencyQuota by remember { mutableStateOf(value = false) }
+    var brandfetchQuotaError by remember { mutableStateOf<String?>(null) }
+    var freecurrencyQuotaError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(effectiveBrandfetchKey, effectiveFreecurrencyKey) {
+        val now = System.currentTimeMillis()
+        if (effectiveBrandfetchKey.isNotEmpty()) {
+            val remote = brandfetchStats.remoteQuota
+            if (remote == null || (now - remote.fetchedAtMs) > QUOTA_AUTO_REFRESH_MS) {
+                launch {
+                    isRefreshingBrandfetchQuota = true
+                    LogoKitService.fetchQuotaStatus(context)
+                    isRefreshingBrandfetchQuota = false
+                }
+            }
+        }
+        if (effectiveFreecurrencyKey.isNotEmpty() && app != null) {
+            val remote = freecurrencyStats.remoteQuota
+            if (remote == null || (now - remote.fetchedAtMs) > QUOTA_AUTO_REFRESH_MS) {
+                launch {
+                    isRefreshingFreecurrencyQuota = true
+                    app.currencyApiService.fetchQuotaStatus(savedFreecurrencyKey)
+                    isRefreshingFreecurrencyQuota = false
+                }
+            }
+        }
+    }
 
     val scrollState = rememberScrollState()
     val titleTransitionState = rememberTitleTransitionState(scrollState = scrollState)
@@ -140,6 +204,26 @@ fun AppApiSettingsScreen(
                     enabled = !isValidating,
                     linkText = stringResource(R.string.app_api_gemini_link),
                     onLinkClick = { uriHandler.openUri("https://aistudio.google.com/apikey") },
+                    usageContent = {
+                        ApiUsagePanel(
+                            provider = ApiProvider.GEMINI,
+                            stats = geminiStats,
+                            hasActiveKey = savedGeminiKey.isNotEmpty(),
+                            isCustomKeyActive = savedGeminiKey.isNotEmpty(),
+                            supportsRemoteQuota = false,
+                            isRefreshingQuota = false,
+                            quotaError = null,
+                            onRefreshQuota = null,
+                            onResetStats = {
+                                usageTracker?.resetProvider(ApiProvider.GEMINI)
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.app_api_usage_toast_reset),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                    },
                     modifier = Modifier.padding(spacing.card),
                 )
             }
@@ -174,6 +258,45 @@ fun AppApiSettingsScreen(
                     enabled = !isValidating,
                     linkText = stringResource(R.string.app_api_brandfetch_link),
                     onLinkClick = { uriHandler.openUri("https://developers.brandfetch.com/") },
+                    usageContent = {
+                        ApiUsagePanel(
+                            provider = ApiProvider.BRANDFETCH,
+                            stats = brandfetchStats,
+                            hasActiveKey = effectiveBrandfetchKey.isNotEmpty(),
+                            isCustomKeyActive = savedBrandfetchKey.isNotEmpty(),
+                            supportsRemoteQuota = true,
+                            isRefreshingQuota = isRefreshingBrandfetchQuota,
+                            quotaError = brandfetchQuotaError,
+                            onRefreshQuota = {
+                                if (!isRefreshingBrandfetchQuota) {
+                                    brandfetchQuotaError = null
+                                    isRefreshingBrandfetchQuota = true
+                                    coroutineScope.launch {
+                                        when (val quotaRes = LogoKitService.fetchQuotaStatus(context)) {
+                                            is BrandfetchQuotaResult.Success -> Unit
+                                            is BrandfetchQuotaResult.MissingApiKey ->
+                                                brandfetchQuotaError = resources.getString(R.string.app_api_usage_quota_no_key)
+                                            is BrandfetchQuotaResult.InvalidApiKey ->
+                                                brandfetchQuotaError = resources.getString(R.string.app_api_error_brandfetch_invalid)
+                                            is BrandfetchQuotaResult.HttpError ->
+                                                brandfetchQuotaError = resources.getString(R.string.app_api_error_brandfetch_http, quotaRes.statusCode)
+                                            is BrandfetchQuotaResult.NetworkError ->
+                                                brandfetchQuotaError = resources.getString(R.string.app_api_error_brandfetch_network)
+                                        }
+                                        isRefreshingBrandfetchQuota = false
+                                    }
+                                }
+                            },
+                            onResetStats = {
+                                usageTracker?.resetProvider(ApiProvider.BRANDFETCH)
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.app_api_usage_toast_reset),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                    },
                     modifier = Modifier.padding(spacing.card),
                 )
             }
@@ -208,6 +331,50 @@ fun AppApiSettingsScreen(
                     enabled = !isValidating,
                     linkText = stringResource(R.string.app_api_freecurrency_link),
                     onLinkClick = { uriHandler.openUri("https://app.freecurrencyapi.com/register") },
+                    usageContent = {
+                        ApiUsagePanel(
+                            provider = ApiProvider.FREECURRENCY,
+                            stats = freecurrencyStats,
+                            hasActiveKey = effectiveFreecurrencyKey.isNotEmpty(),
+                            isCustomKeyActive = savedFreecurrencyKey.isNotEmpty(),
+                            supportsRemoteQuota = true,
+                            isRefreshingQuota = isRefreshingFreecurrencyQuota,
+                            quotaError = freecurrencyQuotaError,
+                            onRefreshQuota = {
+                                if (!isRefreshingFreecurrencyQuota) {
+                                    freecurrencyQuotaError = null
+                                    isRefreshingFreecurrencyQuota = true
+                                    coroutineScope.launch {
+                                        val service = app?.currencyApiService ?: CurrencyApiService(usageTracker)
+                                        try {
+                                            when (val quotaRes = service.fetchQuotaStatus(savedFreecurrencyKey)) {
+                                                is CurrencyQuotaResult.Success -> Unit
+                                                is CurrencyQuotaResult.MissingApiKey ->
+                                                    freecurrencyQuotaError = resources.getString(R.string.app_api_usage_quota_no_key)
+                                                is CurrencyQuotaResult.InvalidApiKey ->
+                                                    freecurrencyQuotaError = resources.getString(R.string.app_api_error_freecurrency_invalid)
+                                                is CurrencyQuotaResult.HttpError ->
+                                                    freecurrencyQuotaError = resources.getString(R.string.app_api_error_freecurrency_http, quotaRes.statusCode)
+                                                is CurrencyQuotaResult.NetworkError ->
+                                                    freecurrencyQuotaError = resources.getString(R.string.app_api_error_freecurrency_network)
+                                            }
+                                        } finally {
+                                            if (app == null) service.close()
+                                        }
+                                        isRefreshingFreecurrencyQuota = false
+                                    }
+                                }
+                            },
+                            onResetStats = {
+                                usageTracker?.resetProvider(ApiProvider.FREECURRENCY)
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.app_api_usage_toast_reset),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                    },
                     modifier = Modifier.padding(spacing.card),
                 )
             }
@@ -281,6 +448,9 @@ fun AppApiSettingsScreen(
                         savedGeminiKey = cleanGemini
                         savedBrandfetchKey = cleanBrandfetch
                         savedFreecurrencyKey = cleanFreecurrency
+                        AppShortcutManager.syncShortcutsAsync(context)
+                        brandfetchQuotaError = null
+                        freecurrencyQuotaError = null
 
                         if (cleanFreecurrency.isNotEmpty()) {
                             WidgetUtils.notifyAllWidgetsUpdated(context)
@@ -343,6 +513,7 @@ private fun ApiKeyConfigSection(
     enabled: Boolean,
     linkText: String,
     onLinkClick: () -> Unit,
+    usageContent: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -415,6 +586,283 @@ private fun ApiKeyConfigSection(
                 .clickable(enabled = enabled, onClick = onLinkClick)
                 .padding(vertical = 4.dp),
         )
+        if (usageContent != null) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            usageContent()
+        }
+    }
+}
+
+private const val QUOTA_AUTO_REFRESH_MS = 5 * 60 * 1000L
+
+@Composable
+private fun ApiUsagePanel(
+    provider: ApiProvider,
+    stats: ProviderUsageStats,
+    hasActiveKey: Boolean,
+    isCustomKeyActive: Boolean,
+    supportsRemoteQuota: Boolean,
+    isRefreshingQuota: Boolean,
+    quotaError: String?,
+    onRefreshQuota: (() -> Unit)?,
+    onResetStats: () -> Unit,
+) {
+    val integerFormatter = remember { NumberFormat.getIntegerInstance() }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.app_api_usage_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (supportsRemoteQuota && hasActiveKey) {
+                Text(
+                    text = stringResource(
+                        if (isCustomKeyActive) R.string.app_api_usage_key_custom else R.string.app_api_usage_key_default,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isCustomKeyActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (supportsRemoteQuota) {
+            val remote = stats.remoteQuota
+            val limit = remote?.limit
+            val used = remote?.used
+            val remaining = remote?.remaining
+
+            when {
+                remote != null && limit != null && limit > 0L && used != null -> {
+                    val fraction = (used.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    val progressText = if (remote.isApproximate || remaining == null) {
+                        stringResource(
+                            R.string.app_api_usage_quota_approx,
+                            integerFormatter.format(used),
+                            integerFormatter.format(limit),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.app_api_usage_quota_progress,
+                            integerFormatter.format(used),
+                            integerFormatter.format(limit),
+                            integerFormatter.format(remaining),
+                        )
+                    }
+                    Text(
+                        text = progressText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    val metaParts = buildList {
+                        remote.planName?.takeIf { it.isNotBlank() }?.let { plan ->
+                            add(stringResource(R.string.app_api_usage_quota_plan, plan))
+                        }
+                        remote.renewsAt?.takeIf { it.isNotBlank() }?.let { renews ->
+                            add(stringResource(R.string.app_api_usage_quota_renews, formatIsoDate(renews)))
+                        }
+                        if (remote.fetchedAtMs > 0L) {
+                            add(stringResource(R.string.app_api_usage_quota_updated, formatRelativeTime(remote.fetchedAtMs)))
+                        }
+                    }
+                    if (metaParts.isNotEmpty()) {
+                        Text(
+                            text = metaParts.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                hasActiveKey -> {
+                    Text(
+                        text = stringResource(R.string.app_api_usage_quota_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> {
+                    Text(
+                        text = stringResource(R.string.app_api_usage_quota_no_key),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (quotaError != null) {
+                Text(
+                    text = quotaError,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(
+                R.string.app_api_usage_local_requests,
+                stats.requestsThisMonth,
+                stats.requestsToday,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (provider == ApiProvider.GEMINI) {
+            Text(
+                text = stringResource(
+                    R.string.app_api_usage_tokens_month,
+                    formatCompactCount(stats.totalTokensThisMonth),
+                    formatCompactCount(stats.promptTokensThisMonth),
+                    formatCompactCount(stats.outputTokensThisMonth),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (stats.thoughtTokensThisMonth > 0L) {
+                Text(
+                    text = stringResource(
+                        R.string.app_api_usage_tokens_thinking,
+                        formatCompactCount(stats.thoughtTokensThisMonth),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val advisorCount = stats.geminiFeatureCountsThisMonth[GeminiUsageFeature.ADVISOR.storageKey] ?: 0
+            val trackerCount = stats.geminiFeatureCountsThisMonth[GeminiUsageFeature.PRICE_TRACKER.storageKey] ?: 0
+            val featureParts = buildList {
+                if (advisorCount > 0) add(stringResource(R.string.app_api_usage_gemini_feature_advisor, advisorCount))
+                if (trackerCount > 0) add(stringResource(R.string.app_api_usage_gemini_feature_tracker, trackerCount))
+            }
+            if (featureParts.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.app_api_usage_gemini_features, featureParts.joinToString(" · ")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(R.string.app_api_usage_gemini_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (stats.rateLimitHitsThisMonth > 0) {
+            Text(
+                text = stringResource(R.string.app_api_usage_rate_limit_hits, stats.rateLimitHitsThisMonth),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        val lastTimestamp = stats.lastRequestAtMs
+        val lastStatus = stats.lastStatus
+        if (lastTimestamp != null && lastStatus != null) {
+            val statusLabel = when (lastStatus) {
+                ApiCallStatus.OK -> stringResource(R.string.app_api_usage_status_ok)
+                ApiCallStatus.NOT_FOUND -> stringResource(R.string.app_api_usage_status_not_found)
+                ApiCallStatus.RATE_LIMITED -> stringResource(R.string.app_api_usage_status_rate_limited)
+                ApiCallStatus.INVALID_KEY -> stringResource(R.string.app_api_usage_status_invalid_key)
+                ApiCallStatus.ERROR -> stringResource(R.string.app_api_usage_status_error)
+            }
+            Text(
+                text = stringResource(
+                    R.string.app_api_usage_last_status,
+                    statusLabel,
+                    formatRelativeTime(lastTimestamp),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (lastStatus == ApiCallStatus.RATE_LIMITED || lastStatus == ApiCallStatus.INVALID_KEY) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+
+        val hasLocalUsage = (stats.totalRequests > 0) || (stats.totalTokensAllTime > 0L)
+        if ((supportsRemoteQuota && hasActiveKey && onRefreshQuota != null) || hasLocalUsage) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (supportsRemoteQuota && hasActiveKey && onRefreshQuota != null) {
+                    AppTextButton(
+                        onClick = onRefreshQuota,
+                        enabled = !isRefreshingQuota,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        if (isRefreshingQuota) {
+                            AppLoadingIndicator(modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.app_api_usage_refreshing))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.app_api_usage_refresh))
+                        }
+                    }
+                }
+                if (hasLocalUsage) {
+                    AppTextButton(
+                        onClick = onResetStats,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Text(stringResource(R.string.app_api_usage_reset))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatRelativeTime(timestampMs: Long): String {
+    return DateUtils.getRelativeTimeSpanString(
+        timestampMs,
+        System.currentTimeMillis(),
+        DateUtils.MINUTE_IN_MILLIS,
+    ).toString()
+}
+
+private fun formatIsoDate(raw: String): String {
+    return try {
+        val instant = Instant.parse(raw.trim())
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withZone(ZoneId.systemDefault())
+            .format(instant)
+    } catch (_: Exception) {
+        raw.trim().take(10)
+    }
+}
+
+private fun formatCompactCount(count: Long): String {
+    return when {
+        count >= 1_000_000L -> String.format(Locale.getDefault(), "%.1fM", count / 1_000_000.0)
+        count >= 1_000L -> String.format(Locale.getDefault(), "%.1fK", count / 1_000.0)
+        else -> count.toString()
     }
 }
 

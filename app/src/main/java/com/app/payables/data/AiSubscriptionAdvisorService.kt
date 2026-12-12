@@ -306,6 +306,7 @@ class AiSubscriptionAdvisorService(
                 responseSchema = buildReportSchema(),
                 apiKey = settingsManager.getGeminiApiKey(),
                 model = settingsManager.getGeminiModel(),
+                feature = GeminiUsageFeature.ADVISOR,
             )
         }
 
@@ -383,6 +384,7 @@ class AiSubscriptionAdvisorService(
                 prompt = prompt,
                 apiKey = settingsManager.getGeminiApiKey(),
                 model = settingsManager.getGeminiModel(),
+                feature = GeminiUsageFeature.ADVISOR,
             )
         }
 

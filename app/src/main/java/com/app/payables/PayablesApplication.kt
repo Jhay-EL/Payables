@@ -14,6 +14,7 @@ import coil.decode.SvgDecoder
 import com.app.payables.api.AgentPendingPayableStore
 import com.app.payables.api.PayablesQueryService
 import com.app.payables.data.AiSubscriptionAdvisorService
+import com.app.payables.data.ApiUsageTracker
 import com.app.payables.data.AppDatabase
 import com.app.payables.data.CategoryRepository
 import com.app.payables.data.CurrencyApiService
@@ -30,6 +31,7 @@ import com.app.payables.data.PayableRepository
 import com.app.payables.data.PriceIncreaseAlertStore
 import com.app.payables.data.PriceIncreaseNewsClient
 import com.app.payables.data.PriceIncreaseTrackerService
+import com.app.payables.data.SharedPreferencesApiUsageStorage
 import com.app.payables.util.AppLockSessionManager
 import com.app.payables.util.GoogleDriveManager
 import com.app.payables.util.SettingsManager
@@ -53,9 +55,10 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     // Database instance
     val database by lazy { AppDatabase.getDatabase(this) }
     
-    // API Services
-    val currencyApiService by lazy { CurrencyApiService() }
-    val geminiSubscriptionService by lazy { GeminiSubscriptionService() }
+    // API Usage Tracker & API Services
+    val apiUsageTracker by lazy { ApiUsageTracker(SharedPreferencesApiUsageStorage(this)) }
+    val currencyApiService by lazy { CurrencyApiService(usageTracker = apiUsageTracker) }
+    val geminiSubscriptionService by lazy { GeminiSubscriptionService(usageTracker = apiUsageTracker) }
     val geminiNanoSubscriptionService by lazy { GeminiNanoSubscriptionService() }
     val localLlmSubscriptionService by lazy { LocalLlmSubscriptionService(this) }
     val aiSubscriptionAdvisorService by lazy {
