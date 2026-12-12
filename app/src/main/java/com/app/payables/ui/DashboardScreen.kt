@@ -1610,18 +1610,18 @@ private fun HidePanelSheetContent(
             isLast = false,
         )
         HideOptionCard(
-            title = stringResource(R.string.dash_hide_paused_finished_title),
-            subtitle = stringResource(R.string.dash_hide_paused_finished_subtitle),
-            isChecked = hidePausedFinished,
-            onCheckedChange = onTogglePausedFinished,
-            isFirst = false,
-            isLast = false,
-        )
-        HideOptionCard(
             title = stringResource(R.string.dash_hide_insights_title),
             subtitle = stringResource(R.string.dash_hide_insights_subtitle),
             isChecked = hideInsights,
             onCheckedChange = onToggleInsights,
+            isFirst = false,
+            isLast = false,
+        )
+        HideOptionCard(
+            title = stringResource(R.string.dash_hide_paused_finished_title),
+            subtitle = stringResource(R.string.dash_hide_paused_finished_subtitle),
+            isChecked = hidePausedFinished,
+            onCheckedChange = onTogglePausedFinished,
             isFirst = false,
             isLast = true,
         )
