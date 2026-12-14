@@ -1,165 +1,258 @@
 <div align="center">
 
-<img src="./app/src/main/res/Payable%20Logo.png" alt="Payables App Logo" width="150" />
+<img src="./app/src/main/res/Payable%20Logo.png" alt="Payables App Logo" width="128" />
 
 # Payables
 
-**Manage your subscriptions and recurring bills with ease.**
+**Privacy-first subscription & recurring bill tracker for Android — featuring on-device AI, app lock, calendar sync, multi-currency FX fallback, and zero developer servers.**
+
+<p>
+  <a href="https://play.google.com/store/apps/details?id=com.app.payables&pcampaignid=web_share">
+    <img src="https://img.shields.io/badge/Google%20Play-Get%20Payables-414141?style=for-the-badge&logo=google-play&logoColor=3DDC84" alt="Get Payables on Google Play" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/Jhay-EL/Payables/releases">
+    <img src="https://img.shields.io/badge/Release-v2.0.0-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Release v2.0.0" />
+  </a>
+  &nbsp;
+  <a href="PRIVACY_POLICY.md">
+    <img src="https://img.shields.io/badge/Privacy-Zero%20Backend%20%7C%20Encrypted-6f42c1?style=for-the-badge&logo=shield&logoColor=white" alt="Privacy Policy" />
+  </a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.2" />
+  <img src="https://img.shields.io/badge/Android-API%2026--36-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android API 26-36" />
+  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20M3%20Expressive-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3 Expressive" />
+  <img src="https://img.shields.io/badge/AI-Gemini%20Nano%20%7C%20LiteRT--LM%20%7C%20BYOK-0B57D0?style=flat-square" alt="On-Device and BYOK AI" />
+  <img src="https://img.shields.io/badge/License-Personal%20Use%20Only-1f6feb?style=flat-square" alt="License: Personal Use Only" />
+  <a href="https://buymeacoffee.com/jhayel">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee" />
+  </a>
+</p>
+
+<p>
+  <a href="#app-screenshots">Store Gallery</a> ·
+  <a href="#core-features">Core Features</a> ·
+  <a href="#privacy--app-security-transparency">Privacy &amp; Security</a> ·
+  <a href="#connected-api-services--zero-backend-transparency">API Transparency</a> ·
+  <a href="#architecture--tech-stack">Architecture</a> ·
+  <a href="#getting-started">Getting Started</a>
+</p>
+
+<br />
+
+<a href="https://play.google.com/store/apps/details?id=com.app.payables&pcampaignid=web_share">
+  <img src="store_assets/Front.jpg" alt="Payables — Manage subscriptions and recurring bills privately" width="100%" />
+</a>
 
 </div>
 
+---
+
+## Why Payables?
+
+Most bill and subscription trackers require creating an account, linking bank logins to third-party aggregators, or uploading your financial history to cloud servers. **Payables takes the opposite approach:**
+
+- **100% Local-First & Encrypted:** All subscriptions, bills, price history, categories, and credentials live strictly inside your device's sandboxed Room database and AES-256-GCM encrypted storage.
+- **Zero Developer Servers & Zero Telemetry:** No developer backend, no analytics, no crash trackers, and no ads. Every network request goes directly from your device over HTTPS to the specific provider you opt into — verifiable in this repository.
+- **Privacy-First AI:** Run **On-Device Gemini Nano** (Android AICore) or your own imported **Local `.litertlm` Model** (LiteRT-LM) completely offline, or opt in to **Cloud Gemini (Bring Your Own Key)**. The **AI Email Scanner** runs **100% on-device only** — Cloud AI is strictly blocked for emails.
+
 <p align="center">
-  <img src="https://img.shields.io/badge/Language-Kotlin-7F52FF?style=for-the-badge&logo=kotlin" alt="Language: Kotlin">
-  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android" alt="Platform: Android">
-  <img src="https://img.shields.io/badge/API-26+-blue?style=for-the-badge" alt="Min API: 26">
-  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose" alt="UI: Jetpack Compose">
-  <img src="https://img.shields.io/badge/License-Personal%20Use%20Only-blue.svg?style=for-the-badge" alt="License: Personal Use Only">
-  <a href="https://buymeacoffee.com/jhayel"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
+  <a href="https://play.google.com/store/apps/details?id=com.app.payables&pcampaignid=web_share">
+    <img src="https://img.shields.io/badge/Download%20on-Google%20Play-414141?style=for-the-badge&logo=google-play&logoColor=3DDC84" alt="Download on Google Play" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/Jhay-EL/Payables/releases">
+    <img src="https://img.shields.io/badge/Browse-GitHub%20Releases-24292F?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
+  </a>
 </p>
 
 ---
 
-### **Tired of losing track of subscriptions or being surprised by an upcoming bill?**
-
-Payables is a modern Android app that helps you manage all your recurring expenses in one place. Get a clear, beautiful overview of where your money is going with smart due date calculations, customizable categories, and powerful filtering options. Managing your finances has never been easier.
-
-**Status:** Available on Google Play | v1.5.0
-
-<br>
-
 ## App Screenshots
 
+### Phone Showcase
+
 <div align="center">
-  <img src="app/sc/1.jpg" alt="Payables Hero" width="200">
-  <img src="app/sc/2.jpg" alt="Powerful Dashboard" width="200">
-  <img src="app/sc/3.jpg" alt="Payables View" width="200">
-  <img src="app/sc/4.jpg" alt="Spending Insights" width="200">
+  <img src="store_assets/2.jpg" alt="Payables Phone Screenshot 1" width="200" />
+  <img src="store_assets/3.jpg" alt="Payables Phone Screenshot 2" width="200" />
+  <img src="store_assets/4.jpg" alt="Payables Phone Screenshot 3" width="200" />
+  <img src="store_assets/5.jpg" alt="Payables Phone Screenshot 4" width="200" />
 </div>
 <div align="center">
-  <img src="app/sc/5.jpg" alt="Home Screen Widgets" width="200">
-  <img src="app/sc/6.jpg" alt="Secure Backup & Sync" width="200">
-  <img src="app/sc/7.jpg" alt="Multi-Currency Support" width="200">
+  <img src="store_assets/6.jpg" alt="Payables Phone Screenshot 5" width="200" />
+  <img src="store_assets/7.jpg" alt="Payables Phone Screenshot 6" width="200" />
+  <img src="store_assets/8.jpg" alt="Payables Phone Screenshot 7" width="200" />
 </div>
 
+<br />
 
-<p align="center">
-  <a href="https://play.google.com/store/apps/details?id=com.app.payables"><img src="https://img.shields.io/badge/Google%20Play-414141?style=for-the-badge&logo=google-play&logoColor=white" alt="Get it on Google Play"></a>
+### Tablet & Foldable Adaptive Layouts
+
+Built with Material 3 Expressive adaptive panes (`androidx.window`) for tablets, foldables, and tabletop postures.
+
+<div align="center">
+  <img src="store_assets/9.jpg" alt="Payables Tablet Screenshot 1" width="410" />
+  <img src="store_assets/10.jpg" alt="Payables Tablet Screenshot 2" width="410" />
+</div>
+<div align="center">
+  <img src="store_assets/11.jpg" alt="Payables Tablet Screenshot 3" width="410" />
+  <img src="store_assets/12.jpg" alt="Payables Tablet Screenshot 4" width="410" />
+</div>
+<div align="center">
+  <img src="store_assets/13.jpg" alt="Payables Tablet Screenshot 5" width="410" />
+  <img src="store_assets/14.jpg" alt="Payables Tablet Screenshot 6" width="410" />
+</div>
+<div align="center">
+  <img src="store_assets/15.jpg" alt="Payables Tablet Screenshot 7" width="410" />
+</div>
+
+<br />
+
+<div align="center">
+  <img src="store_assets/16.jpg" alt="Payables Foldable Portrait Layout" width="260" />
   &nbsp;
-  <a href="https://github.com/Jhay-EL/Payables/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download from GitHub"></a>
-</p>
+  <img src="store_assets/17.jpg" alt="Payables Foldable Unfolded Layout" width="415" />
+</div>
 
-<br>
+---
 
-## Key Features
+## Core Features
 
-| Feature | Description |
+### Subscription & Bill Management
+- **Complete Lifecycle Tracking:** Track recurring bills and subscriptions across custom billing cycles (daily, weekly, monthly, quarterly, yearly, custom), start/end dates, paid-through dates, and `Active`, `Paused`, and `Finished` states.
+- **Smart Due-Date Engine:** Automatic next-due calculations, quick **Mark as Paid**, duplicate actions, and filtered views for **This Week**, **This Month**, and **Upcoming**.
+- **Custom Categories & Payment Methods:** Organize payables with customizable categories (colors + expanded Material icons) and custom payment methods with live card previews, accent color tinting, and last-4-digit labels.
+- **Brand Logos & Custom Icons:** Fetch official brand logos and colors via Brandfetch or import custom icons from your gallery, plus choose from **8 adaptive launcher icon styles**.
+
+### Spending Insights, Forecasting & Price History
+- **100% Deterministic On-Device Math:** All totals, cycle normalization, forecasts, and currency conversions run locally in pure Kotlin (`SpendingInsightsCalculator`) — no AI model or remote server is ever used for financial calculations.
+- **Cash-Flow Forecasts & YTD Comparisons:** Project spending 3, 6, and 12 months ahead, track `PriceHistoryEntry` changes over time, and compare year-to-date (YTD) spend against last year and your original baseline.
+- **What-If Cancellation Simulator:** Toggle subscriptions off interactively to see immediate monthly and yearly savings percentages in real time.
+
+### Privacy-First AI Suite (On-Device & BYOK)
+- **Three Flexible AI Engine Modes** (**Settings → AI Engine**):
+  1. **On-Device Gemini Nano** (Android AICore / ML Kit GenAI) — 100% offline, no API key required.
+  2. **Local `.litertlm` Model** (LiteRT-LM with CPU/GPU selection) — import Gemma, Qwen, or Phi models locally via Android's document picker.
+  3. **Cloud Gemini (BYOK)** — optional direct connection to Google AI Studio using your own AES-256 encrypted API key, gated by an explicit disclosure dialog and `BLOCK_MEDIUM_AND_ABOVE` safety filters.
+- **AI Subscription Advisor & Floating Ask AI Popup:** Detect overlapping or high-cost services, ask natural-language spending questions in-app or via the **Ask AI** launcher shortcut floating voice/chat popup (with speech input and optional read-aloud TTS), and flag/hide any AI response in-app.
+- **100% On-Device AI Email Scanner:** Connect **Gmail** (OAuth `gmail.readonly`, Google Limited Use compliant), **Outlook** (OAuth 2.0 PKCE), or self-hosted **IMAP** directly from your device. Email extraction runs **exclusively on-device** (Gemini Nano or Local `.litertlm` Model — Cloud AI is blocked) after local HTML stripping, billing keyword pre-filtering, PII/OTP redaction, and deduplication.
+- **Price Increase Tracker:** Scans public Google News RSS using only cleaned subscription names (skipping generic personal bills) filtered by your region and currency, with 60-day local pre-filtering, AI or deterministic regex verification, and opt-in Wi-Fi/battery-safe background alerts.
+
+### Calendar Sync, Notifications, Widgets & OS Integrations
+- **Local Calendar Sync & Samsung Now Brief:** Opt-in `CalendarContract` sync writes upcoming due dates to a local `"Payables"` calendar so bills surface automatically in Samsung Calendar, Google Calendar, and Samsung Galaxy Now Brief.
+- **Customizable Alerts & AI Summaries:** Choose **Standard**, **Urgent**, or **Silent** due-date and advance reminders powered by `AlarmManager`, with **Mark as Paid** and **1-hour Snooze** notification actions plus opt-in weekly/monthly AI summaries.
+- **Home Screen Widgets & Dynamic Shortcuts:** Three resizable widget styles (`4×2`, `2×2`, `2×1`) with unified live preview, custom background cropping, and Android 15+ `RemoteCollectionItems`, plus dynamic launcher shortcuts (**Add Payable**, **Spending Insights**, **Ask AI**).
+- **Android 16+ AI Agents & Local App API:** Opt-in on-device integration for Jetpack `AppFunctions` and a `ContentProvider` API (`content://com.app.payables.api/v1/...`) guarded by the custom `com.app.payables.permission.READ_PAYABLES` permission. External agents can only stage drafts that require your explicit in-app approval.
+
+### Multi-Currency, Exports, Backups & Localization
+- **150+ Currencies with Keyless FX Fallback:** Converts foreign subscriptions using **FreeCurrencyAPI** first, then automatically falls back to keyless public FX feeds (`fawazahmed0/currency-api` CC0 1.0 & Frankfurter / ECB) if unconfigured or rate-limited — with live active-source visibility in **Settings → App API**.
+- **Rich Local Exports & Google Drive Backup:** Export all payables or individual items offline as **JSON**, styled **Excel (`.xlsx`)**, or formatted **PDF**, or enable optional **Google Drive `appDataFolder`** automatic backups.
+- **9 Languages:** English, German (`de`), Spanish (`es`), Filipino (`fil`), French (`fr`), Italian (`it`), Japanese (`ja`), Portuguese (`pt`), and Simplified Chinese (`zh-rCN`).
+
+---
+
+## Privacy & App Security Transparency
+
+Payables is engineered so you can audit every security boundary and network call directly in this repository. Read the full [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) for complete legal and technical details.
+
+### App Security & Access Controls
+| Layer | Implementation |
 | :--- | :--- |
-| **Effortless Management** | Create, edit, and delete payables with an intuitive UI. Track amount, billing cycle, and start/end dates. Get smart due date calculations (e.g., "Due Tomorrow", "In 2 weeks"). |
-| **Powerful Dashboard** | Real-time overview of total payables, spend trends, and category breakdowns. Filtered views for items due "This Week" and "This Month". Visual insights into spending patterns. |
-| **Smart Organization** | Group expenses with fully customizable categories—each with unique name, color, and icon. Manage payable lifecycle with `Active`, `Paused`, and `Finished` states. Advanced search and filtering. |
-| **Rich Customization** | Personalize each payable with custom background colors and icons from your gallery. Full support for **Light, Dark, and System** themes. Material Design 3 UI with smooth animations. |
-| **Spending Insights** | Visualize your financial future with **Spending Forecasts** (3, 6, 12 months) based on active payables. View "Top 5 Most Expensive" expenses and "Upcoming Payments" with a modern, animated card-based UI. |
-| **Smart Notifications** | Receive customizable reminders before bills are due. Configurable notification timing and quiet hours. Scheduled alarms with AlarmManager integration. |
-| **Home Screen Widgets** | View upcoming payables at a glance without opening the app. Three widget sizes (4x2, 2x2, 2x1) with smart due date formatting. Tap to open specific payable or view all. Auto-refresh on data changes. |
-| **Cloud Backup** | **Google Drive integration** for automatic cloud backups. Configurable backup frequency (manual, on change, daily, weekly). Seamless restore from cloud. Sign in with your Google account. |
-| **Utilities & Data** | **Multi-currency support** with 150+ currencies and **real-time exchange rates**. Local **Backup/Restore** (JSON, CSV, PDF) with full details. Local persistence using Room SQLite database and AES-256-GCM encrypted preferences. Payment method tracking (Credit Card, PayPal, etc.). |
-| **Smart Integrations** | **BrandFetch API** for automatic company logo fetching. **FreeCurrencyAPI** for live currency exchange rates with 24-hour caching. **Google Drive API** for cloud backup. |
-| **Advanced Privacy** | **Privacy First** design with GDPR-aligned policy. "App API" configuration allows using your own **Brandfetch** and **FreecurrencyAPI** keys to bypass default limits. Zero data collection on external servers. |
+| **App Lock** | Opt-in **Biometric** (`androidx.biometric`), **PIN**, **Password**, or **Pattern** lock (`AppLockGateOverlay` + `AppLockSessionManager`) with configurable lock timeouts and salted credential hashing. |
+| **Recents Privacy** | Optional `FLAG_SECURE` screen-capture and app-switcher thumbnail masking to keep financial amounts hidden in Android Recents. |
+| **Encrypted Preferences** | API keys, email OAuth/IMAP credentials, cached AI reports, and security metadata are encrypted locally with `EncryptedSharedPreferences` backed by Android Keystore (`AES256_SIV` keys + `AES256_GCM` values). |
+| **Sandboxed Database** | All payables, price history, categories, payment methods, and cached exchange rates are stored in a private Room SQLite database (`payables_database`) with `android:allowBackup="false"` to prevent silent unencrypted OS cloud backups. |
+| **External Agent Guardrails** | `AppFunctions` and `PayablesApiContentProvider` are **disabled by default**, operate strictly over local Android IPC, enforce custom runtime permissions, and require explicit user confirmation (`AgentPayableReviewScreen`) before any drafted payable is saved. |
+| **AI Data Minimization** | Advisor prompts exclude personal notes, website URLs, and payment card details; Email Scanner blocks Cloud AI completely and redacts card numbers, IBANs, and OTPs locally; Price Tracker sends cleaned service names only. |
 
-<br>
+### Connected API Services & Zero-Backend Transparency
 
-## Architecture & Design
+Payables runs **no developer-owned backend or proxy servers**. Every external call goes directly from your device over HTTPS, and local request counts, token usage, and live provider quotas are visible inside **Settings → App API** (`ApiUsageTracker`):
 
-### Architecture Pattern
+| Feature | Endpoint / Provider | Data Sent | Control & Fallback |
+| :--- | :--- | :--- | :--- |
+| **Cloud AI (BYOK)** | Google Gemini REST API (`generativelanguage.googleapis.com`) | Privacy-safe snapshots, advisor Q&A, news verification, or summary stats (**never emails**) | Strictly opt-in with your own key + consent dialog; replaceable with 100% offline Nano or Local `.litertlm` Model |
+| **Brand Logos & Colors** | Brandfetch API (`api.brandfetch.io`) | Brand domain or name only (e.g., `netflix.com`) | User-initiated icon lookup; supports your own API key + quota tracking |
+| **Primary Currency Rates** | FreeCurrencyAPI (`api.freecurrencyapi.com`) | 3-letter base currency code only (e.g., `EUR`) | Skipped when all payables use your main currency; syncs at most every 48h; supports your own key |
+| **Keyless Currency Fallback** | `fawazahmed0/currency-api` (`cdn.jsdelivr.net`, `latest.currency-api.pages.dev`) & Frankfurter/ECB (`api.frankfurter.dev`) | 3-letter base currency code only over HTTPS (no key, no user data) | Automatic fallback only when FreeCurrencyAPI is unconfigured, rate-limited (`429`), or unavailable |
+| **Price Increase News** | Google News RSS (`news.google.com/rss/search`) | Cleaned subscription names only (never amounts or personal bills) | On-demand or opt-in Wi-Fi/battery-safe background check (`PriceIncreaseScanWorker`, off by default) |
+| **Email Scanner Sync** | Gmail API, Microsoft Graph, or your IMAP server | Read-only inbox auth & search queries directly from your device | User-initiated; extraction runs 100% on-device (Nano / Local Model only); credentials AES-256 encrypted |
+| **Cloud Backup** | Google Drive `appDataFolder` (`drive.googleapis.com`) | Backup archive of your payables, categories, payment methods, and custom icons | Strictly opt-in; stored in your personal hidden Drive app folder |
 
-The app follows a **Compose UI + Repository** layered architecture:
+### Permissions Transparency
 
-```
-UI Layer (Jetpack Compose Screens & State)
+| Permission | Purpose | Default / Opt-In |
+| :--- | :--- | :--- |
+| `INTERNET` | Exchange rates, brand logo lookup, optional Google Drive backup, RSS price checks, and opt-in BYOK AI / Email Scanner | Core network features (all data stays local offline) |
+| `POST_NOTIFICATIONS` | Due-date and advance payment reminders, plus opt-in AI summaries & price-hike alerts | Runtime permission (opt-in) |
+| `SCHEDULE_EXACT_ALARM` | Exact timing for due-date reminders, advance reminders, and 1-hour snooze alerts | User-granted alarm setting |
+| `RECEIVE_BOOT_COMPLETED` | Restores scheduled local reminders and widgets after device reboot | Automatic local rescheduling |
+| `READ_CALENDAR` & `WRITE_CALENDAR` | Writes upcoming payable due dates to a local `"Payables"` calendar for Samsung/Google Calendar & Now Brief | **Off by default** (opt-in in Notification Settings) |
+| `USE_BIOMETRIC` | Unlocks Payables via fingerprint/face when App Lock is enabled | **Off by default** (opt-in in Security Settings) |
+| `RECORD_AUDIO` | Inline voice input inside the floating **Ask AI** homescreen popup | Runtime permission (requested only on mic tap) |
+| `com.app.payables.permission.READ_PAYABLES` | Custom permission guarding opt-in local read access for authorized 3rd-party Android apps | **Off by default** (opt-in in AI Agents & External API) |
+
+### GDPR & User Data Controls
+- **Zero Collection:** No personal or financial data is ever sent to any developer server.
+- **Full Portability:** Export your entire dataset offline as JSON, `.xlsx`, or PDF anytime.
+- **Complete Erasure:** Wipe all local payables, credentials, API keys, usage stats, cached AI reports, synced calendar events, and imported local models in one tap via **Settings → About Payables → Erase data**.
+
+---
+
+## Architecture & Tech Stack
+
+### Layered Architecture
+
+```text
+UI Layer (Jetpack Compose + Material 3 Expressive + Adaptive Panes)
     ↓
-Repository Layer (Data Access & Scheduling)
+Domain / Services Layer (SpendingInsightsCalculator, AI Engines, CalendarSync, Shortcuts, AppLock)
     ↓
-Database & Storage Layer (Room SQLite + EncryptedSharedPreferences)
+Repository & API Layer (PayableRepository, CurrencyExchangeRepository, AppFunctions, ContentProvider)
+    ↓
+Local Storage Layer (Room SQLite + Android Keystore AES-256-GCM EncryptedSharedPreferences)
 ```
-
-### Core Components
-
-- **UI Layer:** Jetpack Compose with Material Design 3
-- **Data Layer:** Room Database + Repository Pattern
-- **Business Logic:** Payable due-date calculations, currency conversion, notification scheduling
-- **Storage:** `EncryptedSharedPreferences` for settings & custom API keys; Room SQLite for local records
-- **Background Tasks:** WorkManager for periodic updates + AlarmManager for reminders
 
 ### Project Structure
 
-```
+```text
 app/src/main/java/com/app/payables/
+├── api/            # Jetpack AppFunctions service, ContentProvider API, pending agent drafts
+├── data/           # Room entities/DAOs/repositories, AI engines (Nano, LiteRT-LM, Gemini), Email Scanner, FX & Usage Tracker
+├── theme/          # Material 3 Expressive theme, adaptive layout info, color palettes, transitions
 ├── ui/
-│   ├── *.kt                  # Composable screens (Dashboard, Payables, Insights, etc.)
-│   └── settings/             # Settings-related screens
-├── data/                     # Room entities, DAOs, database, and repositories
-├── util/                     # AlarmScheduler, NotificationManager, SettingsManager, GoogleDriveManager, LogoKitService
-├── widget/                   # Home screen AppWidget providers, list service, and boot receiver
-├── work/                     # WorkManager workers and BroadcastReceiver
-└── theme/                    # UI theme, dimensions, transitions, & design system
+│   ├── *.kt        # Dashboard, Payables, Insights, What-If Simulator, AI Advisor, Price Tracker, Ask AI Popup
+│   ├── security/   # AppLockGateOverlay, PinPadInput, PatternLockGrid, SecuritySetupSheet
+│   └── settings/   # Security, AI Engine, Email Scanner, App API, Notifications, Backup/Restore, Erase Data, Widgets
+├── util/           # SettingsManager, AppLockSessionManager, BiometricAuthHelper, CalendarSyncManager, AppShortcutManager, Exports
+├── widget/         # 4x2, 2x2, 2x1 AppWidget providers, RemoteViews service, and refresh triggers
+└── work/           # WorkManager workers (PayableStatus, ExchangeRateSync, CloudBackup, PriceIncreaseScan, AiSummary)
 ```
 
-<br>
+### Tech Stack
 
-## Tech Stack & Tools
-
-This project is built with modern Android development best practices and libraries.
-
-| Category | Technologies & Tools |
+| Category | Technologies |
 | :--- | :--- |
-| **Language** | `Kotlin` |
-| **Min SDK / Target** | `API 26+` / `API 36` |
-| **UI Toolkit** | `Jetpack Compose` |
-| **Architecture** | `Compose UI` with Repository Pattern |
-| **Database** | `Room ORM` with SQLite |
-| **Design System** | `Material Design 3` |
-| **Background Tasks** | `WorkManager`, `AlarmManager` |
-| **Storage** | `EncryptedSharedPreferences` (Security Library) |
-| **Notifications** | `Android Notification Framework` |
-| **Build System** | `Gradle (Kotlin DSL)` |
-| **Networking** | `Ktor Client`, `Kotlinx Serialization` |
-| **Image Loading** | `Coil` |
-| **IDEs** | `Android Studio`, `Cursor AI` |
-| **Design** | `Figma`, `Canva` |
+| **Language & Build** | Kotlin `2.2.21`, Gradle Kotlin DSL (`AGP 9.5.3`), KSP, R8 minification & resource shrinking |
+| **Android SDK** | Min SDK `26` (Android 8.0) · Target SDK `36` (Android 16) · Compile SDK `37` |
+| **UI & Adaptive** | Jetpack Compose, Material 3 Expressive, `androidx.window` (dual-pane / foldable layouts), Coil (with SVG support) |
+| **On-Device & Cloud AI** | ML Kit GenAI Prompt (`Gemini Nano`), LiteRT-LM (`litertlm-android` for `.litertlm`), Google Gemini REST API (BYOK) |
+| **Persistence & Security** | Room SQLite, Jetpack Security (`EncryptedSharedPreferences`), `androidx.biometric`, `FLAG_SECURE` |
+| **Networking & Auth** | Ktor Client (CIO), Kotlinx Serialization, Google Sign-In / Drive API, OAuth 2.0 PKCE, Jakarta Mail (IMAP) |
+| **Background & OS** | WorkManager, AlarmManager, `CalendarContract`, Dynamic `ShortcutManagerCompat`, Jetpack `AppFunctions` |
 
-### Key Dependencies
-
-- AndroidX libraries (Core, Lifecycle, Compose Foundation)
-- Jetpack Compose UI components
-- Room Database library
-- Jetpack Security (EncryptedSharedPreferences)
-- WorkManager for background scheduling
-- Material 3 Compose theme
-- **Ktor Client** for HTTP networking
-- **Kotlinx Serialization** for JSON parsing
-- **Coil** for image loading
-
-### External APIs
-
-| API | Purpose | Documentation |
-| :--- | :--- | :--- |
-| **BrandFetch** | Fetches company logos and brand assets by domain | [brandfetch.com](https://brandfetch.com) |
-| **FreeCurrencyAPI** | Provides real-time exchange rates with 24-hour caching | [freecurrencyapi.com](https://freecurrencyapi.com) |
-| **Google Drive API** | Cloud backup and restore functionality | [developers.google.com/drive](https://developers.google.com/drive) |
-
-<br>
+---
 
 ## Getting Started
 
 ### Prerequisites
+- **Android Studio** (latest stable with AGP 9.x support)
+- **JDK 17+**
+- Android device or emulator running **Android 8.0 (API 26)+**
 
-- **Android Studio** 2024.1 or later
-- **Kotlin** 1.9+
-- **Gradle** 8.0+
-- **JDK** 17 or higher
-- Minimum Android device: **API 26 (Android 8.0)**
-
-### Installation & Setup
+### Local Setup
 
 1. **Clone the repository:**
    ```bash
@@ -167,207 +260,53 @@ This project is built with modern Android development best practices and librari
    cd Payables
    ```
 
-2. **Open in Android Studio:**
-   - Launch Android Studio
-   - Select `File` → `Open` and navigate to the project directory
-   - Wait for Gradle sync to complete
+2. **Open in Android Studio** and let Gradle sync complete.
 
-3. **Configure Project:**
-   - Ensure you're using Java 17+
-   - Gradle will automatically download dependencies
-   - Optional: copy `local.properties.example` to `local.properties` and add `freecurrency.api.key` / `brandfetch.api.key`, or configure your own keys inside **Settings → About → App API**
+3. **Optional API configuration:**
+   - Copy `local.properties.example` to `local.properties` if you want to provide build-time defaults for `freecurrency.api.key`, `brandfetch.api.key`, or `outlook.client.id`.
+   - You can also configure or override **Brandfetch**, **FreeCurrencyAPI**, and **Gemini API** keys directly inside **Settings → App API** and **Settings → AI Engine** — and currency conversion works out of the box even without an API key via the keyless public FX fallback.
 
 4. **Build & Run:**
    ```bash
-   # Build the app
-   ./gradlew build
-
-   # Run on connected device/emulator
    ./gradlew installDebug
-
-   # Or simply click "Run" in Android Studio
    ```
+   Or press **Run** directly in Android Studio.
 
-5. **First Launch:**
-   - Grant notification and calendar permissions when prompted
-   - Create your first payable to get started
-   - Customize categories and themes in Settings
+---
 
-<br>
+## Release History
 
-## Usage Guide
+- **v2.0.0 (Current):** Privacy-first 3-mode AI Engine (Gemini Nano, Local `.litertlm`, BYOK Gemini), AI Subscription Advisor & floating Ask AI voice/chat popup, 100% on-device AI Email Scanner (Gmail / Outlook / IMAP), region-aware Price Increase Tracker & YTD comparisons, Biometric/PIN/Pattern App Lock with Recents privacy, local Calendar Sync & Samsung Now Brief, Android 16+ `AppFunctions` & local `ContentProvider` API, keyless public FX fallback + API usage/quota dashboard, JSON/Excel/PDF exports, 9 languages, adaptive tablet/foldable layouts, and custom payment card previews/colors.
+- **v1.7.0:** KSP migration, `androidx.window` adaptive layouts, ML Kit GenAI / AppFunctions foundation, and launcher icon aliases.
+- **v1.5.0 – v1.6.0:** Unified Widget Settings live preview (4×2, 2×2, 2×1), Android 15+ `RemoteCollectionItems`, EXIF/aspect-ratio background cropping, and visual polish.
+- **v1.4.5:** Official release on Google Play Store with R8 minification & resource shrinking.
+- **v1.1 – v1.4.4:** Core subscription tracking, Google Drive backup, spending insights, custom colors/icons, and multi-currency support.
 
-### Creating a Payable
-
-1. Tap the **"+"** button on the dashboard
-2. Enter payable details:
-   - **Title:** Name of the subscription/bill
-   - **Amount:** Cost in your selected currency
-   - **Billing Cycle:** Weekly, Monthly, Quarterly, or Yearly
-   - **Start Date:** When the first payment is due
-   - **Category:** Select or create a category
-3. **Customize** with color, icon, and notes
-4. Tap **Save**
-
-### Managing Payables
-
-- **Edit:** Tap a payable card → Edit button
-- **Pause:** Archive temporarily without deletion
-- **Mark as Finished:** Hide completed/cancelled payables
-- **Delete:** Swipe or use delete option (soft delete recommended)
-- **Search:** Use search bar to filter by name or category
-
-### Settings
-
-- **Notification Reminders:** Configure days before due date
-- **Notification Time:** Set preferred notification time
-- **Currency:** Choose from 150+ currencies
-- **Theme:** Light, Dark, or System default
-- **Backup/Restore:** Export and import your data locally or to Google Drive
-- **Cloud Backup:** Sign in with Google to enable automatic cloud backups
-
-<br>
-
-## Planned Features (Roadmap)
-
-**v1.1 (Q3 2025)**
-- Single source of truth state management
-- Enhanced input validation
-- Undo/Redo functionality
-- Dark mode improvements
-
-**v1.2 (Q4 2025)**
-- Cloud backup integration (Google Drive)
-- Export to CSV/PDF
-- Advanced analytics dashboard
-- Recurring payment history
-
-**v1.4 – v1.4.4**
-- PayPal Integration
-- Live Preview Customization
-- Enhanced Exports (Notes, Website, Description)
-- Dynamic Dashboard Labels
-
-**v1.4.5**
-- **Published on Google Play Store**
-- Production-ready build with R8 minification & resource shrinking
-- Full debug symbols for crash reporting
-
-**v1.5.0 (Current)**
-- Unified Widget Settings live preview across 4×2, 2×2, and 2×1 widgets
-- Android 15+ `RemoteCollectionItems` support, outline corner clipping, and EXIF/aspect-ratio background cropping
-- Widget Settings reset action, custom color picker continuity, and automatic widget refresh triggers
-
-**v1.6+ (Future)**
-- Multi-device sync
-- Sharing payables with family
-- Bill splitting feature
-- Integration with banking apps
-- AI-powered spending insights
-
-<br>
-
-
-## Security & Privacy
-
-### Data Protection
-
-- **Encrypted Storage:** Sensitive preferences and custom API keys use `EncryptedSharedPreferences` with AES-256-GCM encryption
-- **Local First:** Data stored locally by default; optional Google Drive cloud backup
-- **Cloud Security:** Google Drive backups stored in app-specific folder, invisible to other apps
-- **Local Database:** Room SQLite database stored in the private app sandbox with no external server sync
-- **Permission Safety:** Minimal permissions requested; notification access is optional
-
-### Secure Practices Implemented
-
-- Immutable PendingIntent flags in notifications
-- Safe exception handling in background tasks
-- Input validation on all user entries
-- No hardcoded secrets
-- Compliant with Android security best practices
-
-### Privacy Policy
-
-- No personal data is collected or transmitted
-- No analytics or crash reporting (user choice in future)
-- No advertisements
-- All data remains on user's device
-
-<br>
+---
 
 ## Contributing
 
-Contributions are welcome! Whether you're fixing bugs, adding features, or improving documentation, we'd love your help.
+Bug reports, translations, security audits, and pull requests are welcome:
 
-### How to Contribute
+1. Fork the repository and create a feature branch (`git checkout -b feat/your-feature`).
+2. Follow Kotlin coding conventions and keep changes focused with unit tests where applicable.
+3. Open a Pull Request describing the change and how it preserves Payables' local-first privacy guarantees.
 
-1. **Fork** the repository
-2. **Create a branch** for your feature:
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-3. **Commit** your changes:
-   ```bash
-   git commit -m 'Add amazing feature'
-   ```
-4. **Push** to the branch:
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-5. **Open a Pull Request** with a clear description
+Found a bug or privacy concern? Open an issue with steps to reproduce, Android version, device model, and relevant screenshots/logs.
 
-### Development Guidelines
-
-- Follow **Kotlin Coding Conventions**
-- Write **meaningful commit messages**
-- Add tests for new features
-- Update documentation
-- Keep code **DRY** (Don't Repeat Yourself)
-- Use **descriptive variable names**
-
-### Reporting Issues
-
-Found a bug? Please open an issue with:
-
-- Clear title describing the problem
-- Steps to reproduce
-- Expected vs actual behavior
-- Device info (Android version, device model)
-- Relevant screenshots/logs
-
-<br>
-
+---
 
 ## Support & Contact
 
+- **Google Play:** [Payables on Google Play Store](https://play.google.com/store/apps/details?id=com.app.payables&pcampaignid=web_share)
 - **Email:** [jl.temporary@outlook.it](mailto:jl.temporary@outlook.it)
 - **Buy Me a Coffee:** [buymeacoffee.com/jhayel](https://buymeacoffee.com/jhayel)
 
-
-<br>
-
 ## License
 
-Distributed for **Personal Use Only** (All Rights Reserved). See [LICENSE](LICENSE) for full terms. No redistribution or commercial use is permitted without express written permission.
-
-<br>
-
-## Acknowledgments
-
-- **Material Design 3** for the beautiful design system
-- **Jetpack Compose** for modern, reactive UI toolkit
-- **Room Database** for robust local persistence
-- **BrandFetch** for the logo fetching API
-- **FreeCurrencyAPI** for real-time exchange rate data
-- **Ktor** for seamless HTTP networking
-- **Coil** for efficient image loading
-- **Android Community** for excellent libraries and documentation
-- **Contributors** who help improve this project
-
-<br>
+Distributed for **Personal Use Only** (All Rights Reserved). See [`LICENSE`](LICENSE) for full terms. Source code is published for transparency and personal auditing; redistribution or commercial use requires express written permission.
 
 <div align="center">
-  <sub>Developed by <a href="https://github.com/Jhay-EL">Jhay-EL</a></sub>
-  
-  If you find this project helpful, consider giving it a star!
+  <br />
+  <sub>Developed by <a href="https://github.com/Jhay-EL">Jhay-EL</a> — If Payables helps you stay on top of your bills, consider leaving a star ⭐ or a review on Google Play!</sub>
 </div>
