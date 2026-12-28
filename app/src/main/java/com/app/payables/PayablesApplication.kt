@@ -32,6 +32,7 @@ import com.app.payables.data.PriceIncreaseAlertStore
 import com.app.payables.data.PriceIncreaseNewsClient
 import com.app.payables.data.PriceIncreaseTrackerService
 import com.app.payables.data.SharedPreferencesApiUsageStorage
+import com.app.payables.data.TheSVGCatalogService
 import com.app.payables.util.AppLockSessionManager
 import com.app.payables.util.AppShortcutManager
 import com.app.payables.util.GoogleDriveManager
@@ -113,6 +114,7 @@ class PayablesApplication : Application(), ImageLoaderFactory {
     
     // Utility managers
     val settingsManager by lazy { SettingsManager(this) }
+    val theSvgCatalogService by lazy { TheSVGCatalogService(this, settingsManager) }
     val appLockSessionManager by lazy { AppLockSessionManager() }
     val googleDriveManager by lazy { GoogleDriveManager(this) }
     

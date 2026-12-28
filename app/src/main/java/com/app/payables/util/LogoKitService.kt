@@ -144,6 +144,59 @@ object LogoKitService {
     internal fun sanitizeApiKey(raw: String?): String =
         raw?.replace(Regex("\\s+"), "") ?: ""
 
+    fun isBrandfetchConfigured(context: Context): Boolean {
+        val app = context.applicationContext as? PayablesApplication
+        val settings = app?.settingsManager ?: SettingsManager(context)
+        val customKey = sanitizeApiKey(settings.getCustomBrandfetchKey())
+        if (customKey.isNotEmpty()) return true
+        return sanitizeApiKey(BuildConfig.BRANDFETCH_API_KEY).isNotEmpty()
+    }
+
+    fun pickBestLogoUrl(logos: List<BrandLogo>): String? {
+        if (logos.isEmpty()) return null
+        val rankedLogos = logos.sortedBy { (type) ->
+            when (type.lowercase()) {
+                "icon" -> 0
+                "symbol" -> 1
+                "logo" -> 2
+                else -> 3
+            }
+        }
+        for ((_, _, formats) in rankedLogos) {
+            val rankedFormats = formats.sortedBy { (_, format) ->
+                when (format.lowercase()) {
+                    "png" -> 0
+                    "webp" -> 1
+                    "svg" -> 2
+                    "jpeg", "jpg" -> 3
+                    else -> 4
+                }
+            }
+            val url = rankedFormats.firstOrNull()?.src
+            if (!url.isNullOrBlank()) return url
+        }
+        return null
+    }
+
+    fun normalizeBrandColorHexes(colors: List<BrandColor>): List<String> =
+        colors.asSequence()
+            .mapNotNull { (hex) ->
+                val h = hex.trim()
+                if (Regex("^#[0-9A-Fa-f]{6}$").matches(h)) h.uppercase() else null
+            }
+            .distinct()
+            .toList()
+
+    fun pickPreferredBrandColorHex(colors: List<BrandColor>): String? =
+        colors.firstOrNull { (_, type) ->
+            type.equals("accent", ignoreCase = true) || type.equals("primary", ignoreCase = true)
+        }
+            ?.hex
+            ?.trim()
+            ?.takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) }
+            ?.uppercase()
+            ?: normalizeBrandColorHexes(colors).firstOrNull()
+
     internal fun normalizeDomain(brandInput: String): String {
         var domain = brandInput.trim().lowercase()
         domain = domain.replace(Regex("^https?://"), "")

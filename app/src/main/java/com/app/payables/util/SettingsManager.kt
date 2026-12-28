@@ -235,8 +235,11 @@ class SettingsManager(context: Context) {
         const val BACKUP_FREQUENCY_DAILY = "daily"
         const val BACKUP_FREQUENCY_WEEKLY = "weekly"
 
-        // Custom API Keys
+        // Custom API Keys & Brand Logo Source
         const val KEY_CUSTOM_BRANDFETCH_KEY = "custom_brandfetch_key"
+        const val KEY_BRAND_LOGO_PROVIDER = "brand_logo_provider"
+        const val KEY_THESVG_LAST_CHECKED_MS = "thesvg_last_checked_ms"
+        const val KEY_THESVG_LAST_UPDATED_MS = "thesvg_last_updated_ms"
         const val KEY_CUSTOM_FREECURRENCY_KEY = "custom_freecurrency_key"
         const val KEY_LAST_CURRENCY_RATE_SOURCE = "last_currency_rate_source"
         const val KEY_LAST_CURRENCY_RATE_AT_MS = "last_currency_rate_at_ms"
@@ -839,6 +842,37 @@ class SettingsManager(context: Context) {
     }
 
     fun hasCustomBrandfetchKey(): Boolean = getCustomBrandfetchKey().isNotEmpty()
+
+    // Brand Logo Provider & Offline theSVG Catalog Metadata
+    fun getBrandLogoProvider(): BrandLogoProvider {
+        return BrandLogoProvider.fromStoredValue(
+            prefs.getString(KEY_BRAND_LOGO_PROVIDER, BrandLogoProvider.THE_SVG.storageKey),
+        )
+    }
+
+    fun setBrandLogoProvider(provider: BrandLogoProvider) {
+        prefs.edit { putString(KEY_BRAND_LOGO_PROVIDER, provider.storageKey) }
+    }
+
+    fun resetBrandLogoProvider() {
+        prefs.edit { remove(KEY_BRAND_LOGO_PROVIDER) }
+    }
+
+    fun getTheSvgLastCheckedMs(): Long = prefs.getLong(KEY_THESVG_LAST_CHECKED_MS, 0L)
+
+    fun setTheSvgLastCheckedMs(timestampMs: Long) {
+        prefs.edit { putLong(KEY_THESVG_LAST_CHECKED_MS, timestampMs) }
+    }
+
+    fun getTheSvgLastUpdatedMs(): Long = prefs.getLong(KEY_THESVG_LAST_UPDATED_MS, 0L)
+
+    fun setTheSvgLastUpdatedMs(timestampMs: Long) {
+        prefs.edit { putLong(KEY_THESVG_LAST_UPDATED_MS, timestampMs) }
+    }
+
+    fun clearTheSvgLastUpdatedMs() {
+        prefs.edit { remove(KEY_THESVG_LAST_UPDATED_MS) }
+    }
 
     fun setCustomFreecurrencyKey(key: String) {
         val sanitized = key.replace(Regex("\\s+"), "")

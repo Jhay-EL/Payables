@@ -59,8 +59,10 @@
 -dontwarn org.slf4j.impl.StaticLoggerBinder
 -dontwarn org.slf4j.impl.StaticMDCBinder
 
-# ==================== Coil ====================
+# ==================== Coil & AndroidSVG ====================
 -dontwarn coil.**
+-keep class com.caverock.androidsvg.** { *; }
+-dontwarn com.caverock.androidsvg.**
 
 # ==================== General ====================
 -keep class com.app.payables.data.Payable { *; }
