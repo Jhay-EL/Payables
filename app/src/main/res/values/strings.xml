@@ -78,6 +78,9 @@
     <string name="settings_email_scanner_subtitle">Scan emails for subscriptions and bills</string>
     <string name="settings_agent_api_title">AI Agents &amp; External API</string>
     <string name="settings_agent_api_subtitle">Manage access for on-device agents &amp; 3rd-party apps</string>
+    <string name="settings_brand_logos_title">Brand Logos</string>
+    <string name="settings_brand_logos_subtitle_thesvg">theSVG Offline · Brandfetch fallback</string>
+    <string name="settings_brand_logos_subtitle_brandfetch">Brandfetch · theSVG Offline fallback</string>
     <string name="settings_app_api_title">App API</string>
     <string name="settings_app_api_subtitle">Configure API keys for Gemini AI, logos, and currency</string>
     <string name="settings_section_data_management">Data Management</string>

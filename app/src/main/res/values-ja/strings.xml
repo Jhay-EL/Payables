@@ -133,4 +133,7 @@
     <string name="payment_method_debit_card">デビットカード</string>
     <string name="payment_method_bank_transfer">銀行振込</string>
     <string name="payment_method_cash">現金</string>
+    <string name="settings_brand_logos_title">ブランドロゴ</string>
+    <string name="settings_brand_logos_subtitle_thesvg">theSVG オフライン · Brandfetch フォールバック</string>
+    <string name="settings_brand_logos_subtitle_brandfetch">Brandfetch · theSVG オフラインフォールバック</string>
 </resources>

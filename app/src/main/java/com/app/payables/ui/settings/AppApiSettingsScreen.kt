@@ -62,6 +62,7 @@ import java.util.Locale
 @Composable
 fun AppApiSettingsScreen(
     onBack: () -> Unit = {},
+    onOpenBrandLogos: (() -> Unit)? = null,
 ) {
     val (spacing) = LocalAppDimensions.current
     val context = LocalContext.current
@@ -261,6 +262,12 @@ fun AppApiSettingsScreen(
                     enabled = !isValidating,
                     linkText = stringResource(R.string.app_api_brandfetch_link),
                     onLinkClick = { uriHandler.openUri("https://developers.brandfetch.com/") },
+                    secondaryLinkText = if (onOpenBrandLogos != null) {
+                        stringResource(R.string.app_api_brandfetch_manage_source)
+                    } else {
+                        null
+                    },
+                    onSecondaryLinkClick = onOpenBrandLogos,
                     usageContent = {
                         ApiUsagePanel(
                             provider = ApiProvider.BRANDFETCH,
@@ -568,6 +575,8 @@ private fun ApiKeyConfigSection(
     enabled: Boolean,
     linkText: String,
     onLinkClick: () -> Unit,
+    secondaryLinkText: String? = null,
+    onSecondaryLinkClick: (() -> Unit)? = null,
     usageContent: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -641,6 +650,16 @@ private fun ApiKeyConfigSection(
                 .clickable(enabled = enabled, onClick = onLinkClick)
                 .padding(vertical = 4.dp),
         )
+        if (secondaryLinkText != null && onSecondaryLinkClick != null) {
+            Text(
+                text = secondaryLinkText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .clickable(enabled = enabled, onClick = onSecondaryLinkClick)
+                    .padding(vertical = 4.dp),
+            )
+        }
         if (usageContent != null) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             usageContent()

@@ -201,6 +201,8 @@ fun EraseDataScreen(
                                 customPaymentMethodRepository?.deleteAllCustomPaymentMethods()
                                 categoryRepository?.deleteAllCustomCategories()
                                 ImportedIconsStore.clearAllIcons(context)
+                                application?.theSvgCatalogService?.resetDownloadedUpdates()
+                                application?.settingsManager?.resetBrandLogoProvider()
                                 application?.localLlmSubscriptionService?.closeActiveEngine()
                                 LocalLlmSubscriptionService.clearAllImportedModels(context)
                                 CalendarSyncManager.clearSyncedEvents(context)

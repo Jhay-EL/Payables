@@ -133,4 +133,7 @@
     <string name="payment_method_debit_card">Tarjeta de débito</string>
     <string name="payment_method_bank_transfer">Transferencia bancaria</string>
     <string name="payment_method_cash">Efectivo</string>
+    <string name="settings_brand_logos_title">Logos de marcas</string>
+    <string name="settings_brand_logos_subtitle_thesvg">theSVG sin conexión · Respaldo Brandfetch</string>
+    <string name="settings_brand_logos_subtitle_brandfetch">Brandfetch · Respaldo theSVG sin conexión</string>
 </resources>

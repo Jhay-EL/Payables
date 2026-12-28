@@ -132,4 +132,7 @@
     <string name="payment_method_debit_card">Carte de débit</string>
     <string name="payment_method_bank_transfer">Virement bancaire</string>
     <string name="payment_method_cash">Espèces</string>
+    <string name="settings_brand_logos_title">Logos de marques</string>
+    <string name="settings_brand_logos_subtitle_thesvg">theSVG hors ligne · Secours Brandfetch</string>
+    <string name="settings_brand_logos_subtitle_brandfetch">Brandfetch · Secours theSVG hors ligne</string>
 </resources>

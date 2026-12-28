@@ -132,4 +132,7 @@
     <string name="payment_method_debit_card">Carta di debito</string>
     <string name="payment_method_bank_transfer">Bonifico bancario</string>
     <string name="payment_method_cash">Contanti</string>
+    <string name="settings_brand_logos_title">Loghi dei brand</string>
+    <string name="settings_brand_logos_subtitle_thesvg">theSVG offline · Fallback Brandfetch</string>
+    <string name="settings_brand_logos_subtitle_brandfetch">Brandfetch · Fallback theSVG offline</string>
 </resources>

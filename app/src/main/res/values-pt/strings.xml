@@ -133,4 +133,7 @@
     <string name="payment_method_debit_card">Cartão de débito</string>
     <string name="payment_method_bank_transfer">Transferência bancária</string>
     <string name="payment_method_cash">Dinheiro</string>
+    <string name="settings_brand_logos_title">Logotipos de marcas</string>
+    <string name="settings_brand_logos_subtitle_thesvg">theSVG Offline · Fallback Brandfetch</string>
+    <string name="settings_brand_logos_subtitle_brandfetch">Brandfetch · Fallback theSVG Offline</string>
 </resources>

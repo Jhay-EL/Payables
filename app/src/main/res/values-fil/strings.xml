@@ -132,4 +132,7 @@
     <string name="payment_method_debit_card">Debit Card</string>
     <string name="payment_method_bank_transfer">Bank Transfer</string>
     <string name="payment_method_cash">Cash</string>
+    <string name="settings_brand_logos_title">Mga Logo ng Brand</string>
+    <string name="settings_brand_logos_subtitle_thesvg">theSVG Offline · Brandfetch fallback</string>
+    <string name="settings_brand_logos_subtitle_brandfetch">Brandfetch · theSVG Offline fallback</string>
 </resources>
