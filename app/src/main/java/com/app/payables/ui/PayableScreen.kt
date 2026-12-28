@@ -1054,22 +1054,61 @@ internal fun PayableCard(
                 horizontalArrangement = Arrangement.spacedBy(spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Service Icon (no container)
+                // Service Icon (adds a subtle contrasting backing plate only if the icon clashes with backgroundColor)
                 if (customIconUri != null) {
                     var imageModel by remember(customIconUri) { mutableStateOf<Any?>(customIconUri.toUri()) }
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = stringResource(R.string.payable_cd_logo, title),
-                        onError = { (_) ->
-                            val currentModel = imageModel.toString()
-                            if (currentModel.contains("/symbol")) {
-                                imageModel = currentModel.replace("/symbol", "/icon")
-                            } else if (currentModel.contains("/icon")) {
-                                imageModel = currentModel.replace("/icon", "/logo")
-                            }
-                        },
-                        modifier = Modifier.size(iconSizes.serviceIcon),
-                    )
+                    val iconProfile by produceState<com.app.payables.util.IconColorProfile?>(
+                        initialValue = null,
+                        key1 = customIconUri,
+                    ) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.app.payables.util.BrandCardColorOptimizer.analyzeIconFromPathOrUri(customIconUri)
+                        }
+                    }
+                    val backingPlateColor = remember(backgroundColor, iconProfile) {
+                        com.app.payables.util.BrandCardColorOptimizer.resolveContrastBackingColor(
+                            cardBackgroundColor = backgroundColor,
+                            iconProfile = iconProfile,
+                        )
+                    }
+                    if (backingPlateColor != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(iconSizes.serviceIcon)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(backingPlateColor)
+                                .padding(6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AsyncImage(
+                                model = imageModel,
+                                contentDescription = stringResource(R.string.payable_cd_logo, title),
+                                onError = { (_) ->
+                                    val currentModel = imageModel.toString()
+                                    if (currentModel.contains("/symbol")) {
+                                        imageModel = currentModel.replace("/symbol", "/icon")
+                                    } else if (currentModel.contains("/icon")) {
+                                        imageModel = currentModel.replace("/icon", "/logo")
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    } else {
+                        AsyncImage(
+                            model = imageModel,
+                            contentDescription = stringResource(R.string.payable_cd_logo, title),
+                            onError = { (_) ->
+                                val currentModel = imageModel.toString()
+                                if (currentModel.contains("/symbol")) {
+                                    imageModel = currentModel.replace("/symbol", "/icon")
+                                } else if (currentModel.contains("/icon")) {
+                                    imageModel = currentModel.replace("/icon", "/logo")
+                                }
+                            },
+                            modifier = Modifier.size(iconSizes.serviceIcon),
+                        )
+                    }
                 } else {
                     // Default Material Icon
                     Icon(
