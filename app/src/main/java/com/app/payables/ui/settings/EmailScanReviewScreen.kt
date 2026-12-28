@@ -58,6 +58,7 @@ import com.app.payables.theme.*
 import com.app.payables.ui.AddPayableScreen
 import com.app.payables.ui.CategoryData
 import com.app.payables.ui.PayableItemData
+import com.app.payables.util.BrandCardColorOptimizer
 import com.app.payables.util.BrandLogoProvider
 import com.app.payables.util.BrandLogoResolver
 import com.app.payables.util.CurrencyFormatter
@@ -766,20 +767,26 @@ private suspend fun enrichWithBrandAssets(
             ?.also { offlineSlugCache[slugKey] = it }
     }
 
-    fun applyResolved(item: ReviewedSubscriptionItem, resolved: ResolvedBrandLogo?): ReviewedSubscriptionItem {
+    suspend fun applyResolved(item: ReviewedSubscriptionItem, resolved: ResolvedBrandLogo?): ReviewedSubscriptionItem {
         val d = item.detected
         if (resolved == null) {
             return item.copy(detected = d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() }))
         }
-        val preferredHex = resolved.primaryColorHex ?: resolved.brandColorHexes.firstOrNull() ?: d.brandColorHex
-        val colorsCsv = resolved.brandColorHexes.takeIf { it.isNotEmpty() }?.joinToString(",")
-            ?: d.brandColorHex.takeIf { it.isNotBlank() }
+        val rawColors = resolved.brandColorHexes.mapNotNull { hex ->
+            runCatching { Color(hex.toColorInt()) }.getOrNull()
+        }
+        val optimized = BrandCardColorOptimizer.optimizeForIconFile(
+            iconPathOrUri = resolved.filePath,
+            rawBrandColors = rawColors,
+        )
+        val recommendedHex = BrandCardColorOptimizer.colorToHex(optimized.recommendedColor)
+        val paletteHexes = optimized.paletteColors.map { BrandCardColorOptimizer.colorToHex(it) }
         return item.copy(
             detected = d.copy(
                 website = d.website.ifBlank { resolved.domainHost.orEmpty() },
                 customIconUri = resolved.fileUri,
-                brandColorHex = preferredHex,
-                brandColorsCsv = colorsCsv,
+                brandColorHex = recommendedHex,
+                brandColorsCsv = paletteHexes.joinToString(","),
             ),
         )
     }

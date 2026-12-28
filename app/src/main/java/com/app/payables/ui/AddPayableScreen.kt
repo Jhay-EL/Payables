@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import com.app.payables.util.BrandCardColorOptimizer
 import com.app.payables.util.BrandLogoResolver
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.LocalizedLabelMapper
@@ -208,16 +209,27 @@ private fun AddPayableScreenContent(
     }
 
     var isSaving by remember(editKey) { mutableStateOf(value = false) }
-    var hasManuallyCustomizedIcon by remember(editKey) { mutableStateOf(editingPayable != null) }
-    var hasManuallyCustomizedColor by remember(editKey) { mutableStateOf(editingPayable != null) }
+    var hasManuallyCustomizedIcon by remember(editKey) {
+        mutableStateOf(editingPayable?.customIconUri != null)
+    }
+    var hasManuallyCustomizedColor by remember(editKey) {
+        mutableStateOf(editingPayable?.customIconUri != null)
+    }
     var lastAutoAppliedIconUri by remember(editKey) { mutableStateOf<Uri?>(null) }
     val canSave = title.text.isNotBlank() && !isSaving
     val saveableStateHolder = rememberSaveableStateHolder()
     val coroutineScope = rememberCoroutineScope()
 
-    // Debounced auto-brand logo & color resolution for new payables (respects Settings provider + fallback)
+    // Capture initial title & color early so Edit mode only auto-matches if the user actively edits an iconless payable's title
+    val initialAutoMatchTitle = remember(editKey) { editingPayable?.name ?: "" }
+    val initialAutoMatchColor = remember(editKey) { editingPayable?.backgroundColor ?: defaultHeaderColor }
+
+    // Debounced auto-brand logo & color resolution (respects Settings provider + fallback)
     LaunchedEffect(editKey, title.text, website.text, hasManuallyCustomizedIcon) {
-        if (editingPayable != null || hasManuallyCustomizedIcon) return@LaunchedEffect
+        if (hasManuallyCustomizedIcon) return@LaunchedEffect
+        if (editingPayable != null && title.text.trim() == initialAutoMatchTitle.trim()) {
+            return@LaunchedEffect
+        }
 
         val trimmedTitle = title.text.trim()
         val trimmedWebsite = website.text.trim()
@@ -229,8 +241,8 @@ private fun AddPayableScreenContent(
                 lastAutoAppliedIconUri = null
                 brandColors = emptyList()
                 if (!hasManuallyCustomizedColor) {
-                    selectedColor = defaultHeaderColor
-                    tempColor = defaultHeaderColor
+                    selectedColor = initialAutoMatchColor
+                    tempColor = initialAutoMatchColor
                 }
             }
         }
@@ -256,15 +268,21 @@ private fun AddPayableScreenContent(
 
         if (resolved != null) {
             val resolvedUri = resolved.fileUri.toUri()
-            selectedIcon = resolvedUri
-            lastAutoAppliedIconUri = resolvedUri
-            val parsedColors = resolved.brandColorHexes.mapNotNull { hex ->
+            val rawColors = resolved.brandColorHexes.mapNotNull { hex ->
                 runCatching { Color(hex.toColorInt()) }.getOrNull()
             }
-            brandColors = parsedColors
-            if (!hasManuallyCustomizedColor && parsedColors.isNotEmpty()) {
-                selectedColor = parsedColors.first()
-                tempColor = parsedColors.first()
+            val optimized = BrandCardColorOptimizer.optimizeForIconFile(
+                iconPathOrUri = resolved.filePath,
+                rawBrandColors = rawColors,
+            )
+            if (hasManuallyCustomizedIcon) return@LaunchedEffect
+
+            selectedIcon = resolvedUri
+            lastAutoAppliedIconUri = resolvedUri
+            brandColors = optimized.paletteColors
+            if (!hasManuallyCustomizedColor) {
+                selectedColor = optimized.recommendedColor
+                tempColor = optimized.recommendedColor
             }
         } else {
             revertAutoAppliedIfNeeded()
@@ -887,15 +905,20 @@ private fun AddPayableScreenContent(
                     hasManuallyCustomizedIcon = true
                     lastAutoAppliedIconUri = null
                     selectedIcon = uri
-                    if (colors.isNotEmpty()) {
-                        brandColors = colors
-                        // Auto-select first color as selected color
-                        selectedColor = colors.first()
-                        tempColor = colors.first()
-                    } else {
-                        brandColors = emptyList()
-                    }
                     screenState = AddPayableScreenState.Main
+                    coroutineScope.launch {
+                        val optimized = BrandCardColorOptimizer.optimizeForIconFile(
+                            iconPathOrUri = uri.toString(),
+                            rawBrandColors = colors,
+                        )
+                        if (selectedIcon == uri) {
+                            brandColors = optimized.paletteColors
+                            if (!hasManuallyCustomizedColor || colors.isNotEmpty()) {
+                                selectedColor = optimized.recommendedColor
+                                tempColor = optimized.recommendedColor
+                            }
+                        }
+                    }
                 }
                 
                 AddPayableScreenState.CustomColor -> {
