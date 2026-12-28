@@ -325,7 +325,7 @@
     <string name="custom_icon_matches_header">Treffer</string>
     <string name="custom_icon_logos_count">%1$d Logos</string>
     <string name="custom_icon_variants_count">%1$d Varianten</string>
-    <string name="custom_icon_no_offline_match_title">Kein Offline-Treffer für "%1$s"</string>
+    <string name="custom_icon_no_offline_match_title">Kein Offline-Treffer für \"%1$s\"</string>
     <string name="custom_icon_no_offline_match_subtitle">Diese Marke ist noch nicht im Offline-Katalog von theSVG. Suche über Brandfetch oder importiere ein Bild von deinem Gerät.</string>
     <string name="custom_icon_search_with_brandfetch">Mit Brandfetch suchen</string>
     <string name="custom_icon_configure_brandfetch">Brandfetch einrichten</string>

@@ -326,7 +326,7 @@
     <string name="custom_icon_matches_header">Coincidencias</string>
     <string name="custom_icon_logos_count">%1$d logos</string>
     <string name="custom_icon_variants_count">%1$d variantes</string>
-    <string name="custom_icon_no_offline_match_title">Sin coincidencia local para "%1$s"</string>
+    <string name="custom_icon_no_offline_match_title">Sin coincidencia local para \"%1$s\"</string>
     <string name="custom_icon_no_offline_match_subtitle">Esta marca aún no está en tu catálogo local theSVG. Prueba buscar en Brandfetch o importa una imagen de tu dispositivo.</string>
     <string name="custom_icon_search_with_brandfetch">Buscar en Brandfetch</string>
     <string name="custom_icon_configure_brandfetch">Configurar Brandfetch</string>

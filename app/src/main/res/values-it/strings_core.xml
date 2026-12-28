@@ -325,8 +325,8 @@
     <string name="custom_icon_matches_header">Risultati</string>
     <string name="custom_icon_logos_count">%1$d loghi</string>
     <string name="custom_icon_variants_count">%1$d varianti</string>
-    <string name="custom_icon_no_offline_match_title">Nessun risultato offline per "%1$s"</string>
-    <string name="custom_icon_no_offline_match_subtitle">Questo brand non è ancora nel catalogo offline theSVG. Prova a cercare con Brandfetch o importa un'immagine dal dispositivo.</string>
+    <string name="custom_icon_no_offline_match_title">Nessun risultato offline per \"%1$s\"</string>
+    <string name="custom_icon_no_offline_match_subtitle">Questo brand non è ancora nel catalogo offline theSVG. Prova a cercare con Brandfetch o importa un\'immagine dal dispositivo.</string>
     <string name="custom_icon_search_with_brandfetch">Cerca su Brandfetch</string>
     <string name="custom_icon_configure_brandfetch">Configura Brandfetch</string>
     <string name="custom_icon_check_updates_short">Cerca aggiornamenti</string>

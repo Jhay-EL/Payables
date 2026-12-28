@@ -325,7 +325,7 @@
     <string name="custom_icon_matches_header">Mga Tugma</string>
     <string name="custom_icon_logos_count">%1$d na logo</string>
     <string name="custom_icon_variants_count">%1$d na variant</string>
-    <string name="custom_icon_no_offline_match_title">Walang offline na tugma para sa "%1$s"</string>
+    <string name="custom_icon_no_offline_match_title">Walang offline na tugma para sa \"%1$s\"</string>
     <string name="custom_icon_no_offline_match_subtitle">Wala pa ang brand na ito sa offline na catalog ng theSVG. Subukang maghanap gamit ang Brandfetch o mag-import ng larawan mula sa iyong device.</string>
     <string name="custom_icon_search_with_brandfetch">Hanapin sa Brandfetch</string>
     <string name="custom_icon_configure_brandfetch">I-configure ang Brandfetch</string>

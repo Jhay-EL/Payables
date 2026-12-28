@@ -326,7 +326,7 @@
     <string name="custom_icon_matches_header">Correspondências</string>
     <string name="custom_icon_logos_count">%1$d logotipos</string>
     <string name="custom_icon_variants_count">%1$d variantes</string>
-    <string name="custom_icon_no_offline_match_title">Nenhuma correspondência offline para "%1$s"</string>
+    <string name="custom_icon_no_offline_match_title">Nenhuma correspondência offline para \"%1$s\"</string>
     <string name="custom_icon_no_offline_match_subtitle">Esta marca ainda não está no catálogo offline theSVG. Tente buscar no Brandfetch ou importe uma imagem do dispositivo.</string>
     <string name="custom_icon_search_with_brandfetch">Buscar no Brandfetch</string>
     <string name="custom_icon_configure_brandfetch">Configurar Brandfetch</string>
