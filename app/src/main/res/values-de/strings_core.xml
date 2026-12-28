@@ -319,4 +319,24 @@
     <string name="custom_icon_browse">Durchsuchen</string>
     <string name="custom_icon_cd_imported_icon">Importiertes Symbol</string>
     <string name="custom_icon_cd_selected">Ausgewählt</string>
+    <string name="custom_icon_cd_brand_settings">Markenlogo-Einstellungen</string>
+    <string name="custom_icon_all_results">Alle Ergebnisse</string>
+    <string name="custom_icon_popular_brands">Beliebte Marken</string>
+    <string name="custom_icon_matches_header">Treffer</string>
+    <string name="custom_icon_logos_count">%1$d Logos</string>
+    <string name="custom_icon_variants_count">%1$d Varianten</string>
+    <string name="custom_icon_no_offline_match_title">Kein Offline-Treffer für "%1$s"</string>
+    <string name="custom_icon_no_offline_match_subtitle">Diese Marke ist noch nicht im Offline-Katalog von theSVG. Suche über Brandfetch oder importiere ein Bild von deinem Gerät.</string>
+    <string name="custom_icon_search_with_brandfetch">Mit Brandfetch suchen</string>
+    <string name="custom_icon_configure_brandfetch">Brandfetch einrichten</string>
+    <string name="custom_icon_check_updates_short">Updates prüfen</string>
+    <string name="custom_icon_fallback_title">Anderes Logo gesucht?</string>
+    <string name="custom_icon_fallback_subtitle_ready">Brandfetch als sekundäre Cloud-Quelle durchsuchen</string>
+    <string name="custom_icon_fallback_subtitle_unconfigured">Optionalen Brandfetch-API-Schlüssel in den Einstellungen hinzufügen</string>
+    <string name="custom_icon_try_brandfetch">Brandfetch testen</string>
+    <string name="custom_icon_open_settings">Einstellungen</string>
+    <string name="custom_icon_provider_brandfetch_badge">Brandfetch Cloud</string>
+    <string name="custom_icon_switch_to_offline">theSVG Offline</string>
+    <string name="custom_icon_brandfetch_key_required_title">Brandfetch-API-Schlüssel erforderlich</string>
+    <string name="custom_icon_brandfetch_key_required_subtitle">Füge einen kostenlosen Brandfetch-API-Schlüssel in den Einstellungen hinzu, um Nischen- oder regionale Marken zu suchen.</string>
 </resources>

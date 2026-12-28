@@ -320,4 +320,24 @@
     <string name="custom_icon_browse">Procurar</string>
     <string name="custom_icon_cd_imported_icon">Ícone importado</string>
     <string name="custom_icon_cd_selected">Selecionado</string>
+    <string name="custom_icon_cd_brand_settings">Configurações de logotipos de marcas</string>
+    <string name="custom_icon_all_results">Todos os resultados</string>
+    <string name="custom_icon_popular_brands">Marcas populares</string>
+    <string name="custom_icon_matches_header">Correspondências</string>
+    <string name="custom_icon_logos_count">%1$d logotipos</string>
+    <string name="custom_icon_variants_count">%1$d variantes</string>
+    <string name="custom_icon_no_offline_match_title">Nenhuma correspondência offline para "%1$s"</string>
+    <string name="custom_icon_no_offline_match_subtitle">Esta marca ainda não está no catálogo offline theSVG. Tente buscar no Brandfetch ou importe uma imagem do dispositivo.</string>
+    <string name="custom_icon_search_with_brandfetch">Buscar no Brandfetch</string>
+    <string name="custom_icon_configure_brandfetch">Configurar Brandfetch</string>
+    <string name="custom_icon_check_updates_short">Verificar atualizações</string>
+    <string name="custom_icon_fallback_title">Procurando outro logotipo?</string>
+    <string name="custom_icon_fallback_subtitle_ready">Pesquise no Brandfetch como fonte secundária na nuvem</string>
+    <string name="custom_icon_fallback_subtitle_unconfigured">Adicione uma chave API opcional do Brandfetch nas Configurações</string>
+    <string name="custom_icon_try_brandfetch">Usar Brandfetch</string>
+    <string name="custom_icon_open_settings">Configurações</string>
+    <string name="custom_icon_provider_brandfetch_badge">Brandfetch Nuvem</string>
+    <string name="custom_icon_switch_to_offline">theSVG Offline</string>
+    <string name="custom_icon_brandfetch_key_required_title">Chave API do Brandfetch necessária</string>
+    <string name="custom_icon_brandfetch_key_required_subtitle">Adicione uma chave gratuita do Brandfetch nas Configurações para pesquisar marcas locais ausentes no theSVG.</string>
 </resources>

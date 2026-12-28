@@ -319,4 +319,24 @@
     <string name="custom_icon_browse">Mag-browse</string>
     <string name="custom_icon_cd_imported_icon">Na-import na Icon</string>
     <string name="custom_icon_cd_selected">Napili</string>
+    <string name="custom_icon_cd_brand_settings">Mga setting ng logo ng brand</string>
+    <string name="custom_icon_all_results">Lahat ng Resulta</string>
+    <string name="custom_icon_popular_brands">Mga Sikat na Brand</string>
+    <string name="custom_icon_matches_header">Mga Tugma</string>
+    <string name="custom_icon_logos_count">%1$d na logo</string>
+    <string name="custom_icon_variants_count">%1$d na variant</string>
+    <string name="custom_icon_no_offline_match_title">Walang offline na tugma para sa "%1$s"</string>
+    <string name="custom_icon_no_offline_match_subtitle">Wala pa ang brand na ito sa offline na catalog ng theSVG. Subukang maghanap gamit ang Brandfetch o mag-import ng larawan mula sa iyong device.</string>
+    <string name="custom_icon_search_with_brandfetch">Hanapin sa Brandfetch</string>
+    <string name="custom_icon_configure_brandfetch">I-configure ang Brandfetch</string>
+    <string name="custom_icon_check_updates_short">Tingnan ang Mga Update</string>
+    <string name="custom_icon_fallback_title">Naghahanap ng ibang logo?</string>
+    <string name="custom_icon_fallback_subtitle_ready">Maghanap sa Brandfetch bilang pangalawang cloud source</string>
+    <string name="custom_icon_fallback_subtitle_unconfigured">Magdagdag ng opsyonal na Brandfetch API key sa Mga Setting</string>
+    <string name="custom_icon_try_brandfetch">Subukan ang Brandfetch</string>
+    <string name="custom_icon_open_settings">Mga Setting</string>
+    <string name="custom_icon_provider_brandfetch_badge">Brandfetch Cloud</string>
+    <string name="custom_icon_switch_to_offline">theSVG Offline</string>
+    <string name="custom_icon_brandfetch_key_required_title">Kailangan ng Brandfetch API key</string>
+    <string name="custom_icon_brandfetch_key_required_subtitle">Magdagdag ng libreng Brandfetch API key sa Mga Setting upang maghanap ng mga lokal o niche na brand na wala sa theSVG.</string>
 </resources>

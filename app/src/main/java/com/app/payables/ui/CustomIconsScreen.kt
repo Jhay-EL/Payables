@@ -3,6 +3,7 @@
 package com.app.payables.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
@@ -15,6 +16,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -30,14 +32,19 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,17 +64,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.app.payables.PayablesApplication
 import com.app.payables.R
 import com.app.payables.data.ImportedIconsStore
 import com.app.payables.data.Payable
+import com.app.payables.data.TheSVGBrand
+import com.app.payables.data.TheSVGCatalogService
 import com.app.payables.theme.*
+import com.app.payables.ui.settings.AppApiSettingsScreen
+import com.app.payables.ui.settings.BrandLogoSettingsScreen
 import com.app.payables.util.BrandColor
+import com.app.payables.util.BrandLogoProvider
 import com.app.payables.util.BrandSearchOutcome
 import com.app.payables.util.BrandSearchResult
 import com.app.payables.util.LogoKitService
+import com.app.payables.util.SettingsManager
+import com.app.payables.util.SvgBitmapContrastTone
+import com.app.payables.util.SvgBrandRasterizer
 import com.app.payables.util.suppressNextAppLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -86,9 +107,26 @@ private enum class IconSurfaceTone {
 private val LightBackdropPlateColor = Color(0xFFEAEFF8)
 private val DarkBackdropPlateColor = Color(0xFF1C212C)
 
+private data class TheSvgGridItem(
+    val brand: TheSVGBrand,
+    val variant: String,
+    val isSummaryCard: Boolean,
+) {
+    val id: String
+        get() = "${brand.slug}/$variant${if (isSummaryCard) "_summary" else ""}"
+}
+
+private enum class InlineBrandSettingsOverlay {
+    None,
+    BrandLogos,
+    AppApi,
+}
+
 @Composable
 fun CustomIconsScreen(
     onBack: () -> Unit,
+    initialQuery: String = "",
+    onOpenBrandLogoSettings: (() -> Unit)? = null,
     onPick: (Uri, List<Color>) -> Unit = { _, _ -> },
 ) {
     val (spacing) = LocalAppDimensions.current
@@ -98,6 +136,21 @@ fun CustomIconsScreen(
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
+    val app = context.applicationContext as? PayablesApplication
+    val settingsManager = remember(app, context) { app?.settingsManager ?: SettingsManager(context) }
+    val catalogService = remember(app, context, settingsManager) {
+        app?.theSvgCatalogService ?: TheSVGCatalogService(context, settingsManager)
+    }
+
+    // Inline settings overlay used when launched inside AddPayableScreen (preserves form state)
+    var inlineOverlay by remember { mutableStateOf(InlineBrandSettingsOverlay.None) }
+
+    // Provider & catalog state
+    var configuredProvider by remember { mutableStateOf(settingsManager.getBrandLogoProvider()) }
+    var viewingProvider by remember { mutableStateOf(configuredProvider) }
+    var hasBrandfetchKey by remember { mutableStateOf(LogoKitService.isBrandfetchConfigured(context)) }
+    var catalogRefreshNonce by remember { mutableIntStateOf(0) }
+
     // Shared library state so icons downloaded from Brand Search appear in Import Icons immediately
     var importedIcons by remember { mutableStateOf(ImportedIconsStore.getIcons(context)) }
     var isSelectionMode by remember { mutableStateOf(value = false) }
@@ -105,15 +158,60 @@ fun CustomIconsScreen(
     var showDeleteDialog by remember { mutableStateOf(value = false) }
 
     // Top-bar brand search state (morphs TopAppBar into AppSearchTopAppBar)
-    var isBrandSearchBarActive by remember { mutableStateOf(value = false) }
-    var brandSearchQuery by remember { mutableStateOf("") }
+    val initialTrimmed = remember(initialQuery) { initialQuery.trim() }
+    var isBrandSearchBarActive by remember { mutableStateOf(value = initialTrimmed.isNotEmpty()) }
+    var brandSearchQuery by remember { mutableStateOf(initialTrimmed) }
+
+    // Offline theSVG state
+    var offlineCatalogMatches by remember { mutableStateOf<List<TheSVGBrand>>(emptyList()) }
+    var isLoadingOfflineCatalog by remember { mutableStateOf(value = true) }
+    var focusedBrandForVariants by remember { mutableStateOf<TheSVGBrand?>(null) }
+    var savingSvgItemId by remember { mutableStateOf<String?>(null) }
+
+    // Brandfetch cloud state
     var brandSearchResults by remember { mutableStateOf<List<BrandSearchResult>>(emptyList()) }
     var isBrandSearchLoading by remember { mutableStateOf(value = false) }
     var isDownloadingLogo by remember { mutableStateOf(value = false) }
     var brandErrorMessage by remember { mutableStateOf<String?>(null) }
 
-    fun triggerBrandSearch() {
-        val query = brandSearchQuery.trim()
+    fun syncProviderFromSettings() {
+        val latest = settingsManager.getBrandLogoProvider()
+        val latestKey = LogoKitService.isBrandfetchConfigured(context)
+        hasBrandfetchKey = latestKey
+        if (latest != configuredProvider) {
+            configuredProvider = latest
+            viewingProvider = latest
+            focusedBrandForVariants = null
+            brandErrorMessage = null
+        }
+        catalogRefreshNonce++
+    }
+
+    // Refresh provider/key when returning from external BrandLogos route
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                syncProviderFromSettings()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            SvgBrandRasterizer.clearPreviewCache()
+        }
+    }
+
+    fun openBrandSettings() {
+        if (onOpenBrandLogoSettings != null) {
+            onOpenBrandLogoSettings()
+        } else {
+            inlineOverlay = InlineBrandSettingsOverlay.BrandLogos
+        }
+    }
+
+    fun triggerBrandfetchSearch(queryOverride: String? = null) {
+        val query = (queryOverride ?: brandSearchQuery).trim()
         if (query.isEmpty() || isBrandSearchLoading || isDownloadingLogo) return
         focusManager.clearFocus()
         isBrandSearchLoading = true
@@ -147,6 +245,32 @@ fun CustomIconsScreen(
                 }
             }
             isBrandSearchLoading = false
+        }
+    }
+
+    // Debounced offline theSVG search / featured load
+    LaunchedEffect(brandSearchQuery, viewingProvider, catalogRefreshNonce) {
+        if (viewingProvider != BrandLogoProvider.THE_SVG) return@LaunchedEffect
+        val q = brandSearchQuery.trim()
+        if (q.isNotEmpty()) {
+            delay(120L)
+        }
+        val matches = withContext(Dispatchers.IO) {
+            if (q.isEmpty()) catalogService.featuredBrands() else catalogService.search(q, limit = 60)
+        }
+        offlineCatalogMatches = matches
+        isLoadingOfflineCatalog = false
+    }
+
+    // Auto-run Brandfetch if Brandfetch is primary, configured, and an initialQuery was supplied
+    LaunchedEffect(viewingProvider, hasBrandfetchKey) {
+        if (viewingProvider == BrandLogoProvider.BRANDFETCH &&
+            hasBrandfetchKey &&
+            brandSearchQuery.isNotBlank() &&
+            brandSearchResults.isEmpty() &&
+            !isBrandSearchLoading
+        ) {
+            triggerBrandfetchSearch()
         }
     }
 
@@ -199,6 +323,43 @@ fun CustomIconsScreen(
         if ((pagerState.currentPage != CustomIconsTabDestination.SearchByBrand.ordinal) && isBrandSearchBarActive) {
             isBrandSearchBarActive = false
         }
+    }
+
+    // Inline settings overlay (when opened from AddPayableScreen)
+    if (inlineOverlay != InlineBrandSettingsOverlay.None) {
+        BackHandler(enabled = true) {
+            if (inlineOverlay == InlineBrandSettingsOverlay.AppApi) {
+                inlineOverlay = InlineBrandSettingsOverlay.BrandLogos
+            } else {
+                inlineOverlay = InlineBrandSettingsOverlay.None
+                syncProviderFromSettings()
+            }
+        }
+        when (inlineOverlay) {
+            InlineBrandSettingsOverlay.BrandLogos -> {
+                BrandLogoSettingsScreen(
+                    onBack = {
+                        inlineOverlay = InlineBrandSettingsOverlay.None
+                        syncProviderFromSettings()
+                    },
+                    onOpenAppApi = { inlineOverlay = InlineBrandSettingsOverlay.AppApi },
+                )
+            }
+            InlineBrandSettingsOverlay.AppApi -> {
+                AppApiSettingsScreen(
+                    onBack = {
+                        inlineOverlay = InlineBrandSettingsOverlay.BrandLogos
+                        syncProviderFromSettings()
+                    },
+                    onOpenBrandLogos = {
+                        inlineOverlay = InlineBrandSettingsOverlay.BrandLogos
+                        syncProviderFromSettings()
+                    },
+                )
+            }
+            InlineBrandSettingsOverlay.None -> Unit
+        }
+        return
     }
 
     val topBarScrollBehavior = rememberPinnedTopBarScrollBehavior()
@@ -267,6 +428,7 @@ fun CustomIconsScreen(
                             query = brandSearchQuery,
                             onQueryChange = {
                                 brandSearchQuery = it
+                                focusedBrandForVariants = null
                                 if (it.isEmpty()) {
                                     brandErrorMessage = null
                                     brandSearchResults = emptyList()
@@ -274,11 +436,17 @@ fun CustomIconsScreen(
                             },
                             placeholder = stringResource(R.string.custom_icon_search_placeholder),
                             onClose = { isBrandSearchBarActive = false },
-                            onSubmit = { triggerBrandSearch() },
+                            onSubmit = {
+                                if (viewingProvider == BrandLogoProvider.BRANDFETCH) {
+                                    triggerBrandfetchSearch()
+                                } else {
+                                    focusManager.clearFocus()
+                                }
+                            },
                             trailingActions = {
-                                if (brandSearchQuery.isNotBlank()) {
+                                if (viewingProvider == BrandLogoProvider.BRANDFETCH && brandSearchQuery.isNotBlank()) {
                                     AppFilledTonalIconButton(
-                                        onClick = { triggerBrandSearch() },
+                                        onClick = { triggerBrandfetchSearch() },
                                         shapes = IconButtonDefaults.shapes(),
                                         enabled = !isBrandSearchLoading && !isDownloadingLogo,
                                     ) {
@@ -305,6 +473,15 @@ fun CustomIconsScreen(
                                         Icon(
                                             imageVector = Icons.Default.Search,
                                             contentDescription = stringResource(R.string.custom_icon_cd_search_brands),
+                                        )
+                                    }
+                                    AppIconButton(
+                                        onClick = { openBrandSettings() },
+                                        shapes = IconButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Tune,
+                                            contentDescription = stringResource(R.string.custom_icon_cd_brand_settings),
                                         )
                                     }
                                 }
@@ -372,14 +549,37 @@ fun CustomIconsScreen(
             ) { page ->
                 when (CustomIconsTabDestination.entries[page]) {
                     CustomIconsTabDestination.SearchByBrand -> BrandSearchTab(
+                        viewingProvider = viewingProvider,
+                        hasBrandfetchKey = hasBrandfetchKey,
+                        catalogService = catalogService,
+                        offlineMatches = offlineCatalogMatches,
+                        isLoadingOffline = isLoadingOfflineCatalog,
+                        focusedBrand = focusedBrandForVariants,
+                        onFocusBrand = { focusedBrandForVariants = it },
+                        savingSvgItemId = savingSvgItemId,
+                        onSavingSvgItemIdChange = { savingSvgItemId = it },
                         searchQuery = brandSearchQuery,
                         searchResults = brandSearchResults,
-                        isLoading = isBrandSearchLoading,
+                        isLoadingBrandfetch = isBrandSearchLoading,
                         isDownloadingLogo = isDownloadingLogo,
                         onDownloadingChange = { isDownloadingLogo = it },
                         errorMessage = brandErrorMessage,
                         onErrorMessageChange = { brandErrorMessage = it },
                         onOpenTopSearch = { isBrandSearchBarActive = true },
+                        onOpenBrandSettings = { openBrandSettings() },
+                        onSwitchToBrandfetch = {
+                            brandErrorMessage = null
+                            focusedBrandForVariants = null
+                            viewingProvider = BrandLogoProvider.BRANDFETCH
+                            if (hasBrandfetchKey && brandSearchQuery.isNotBlank()) {
+                                triggerBrandfetchSearch()
+                            }
+                        },
+                        onSwitchToTheSvg = {
+                            brandErrorMessage = null
+                            focusedBrandForVariants = null
+                            viewingProvider = BrandLogoProvider.THE_SVG
+                        },
                         onLogoSaved = { refreshImportedIcons() },
                         onPick = onPick,
                     )
@@ -413,7 +613,6 @@ fun CustomIconsScreen(
                         } else {
                             // Backfill from existing payables in Room if this Brandfetch icon was saved before color persistence
                             coroutineScope.launch {
-                                val app = context.applicationContext as? com.app.payables.PayablesApplication
                                 val matchedCsv = runCatching {
                                     app?.payableRepository
                                         ?.getAllPayablesList()
@@ -483,6 +682,7 @@ fun CustomIconsScreen(
     BackHandler(enabled = true) {
         when {
             isSelectionMode -> exitSelectionMode()
+            focusedBrandForVariants != null -> focusedBrandForVariants = null
             isBrandSearchBarActive -> isBrandSearchBarActive = false
             else -> onBack()
         }
@@ -500,6 +700,641 @@ private enum class CustomIconsTopBarMode {
 
 @Composable
 private fun BrandSearchTab(
+    viewingProvider: BrandLogoProvider,
+    hasBrandfetchKey: Boolean,
+    catalogService: TheSVGCatalogService,
+    offlineMatches: List<TheSVGBrand>,
+    isLoadingOffline: Boolean,
+    focusedBrand: TheSVGBrand?,
+    onFocusBrand: (TheSVGBrand?) -> Unit,
+    savingSvgItemId: String?,
+    onSavingSvgItemIdChange: (String?) -> Unit,
+    searchQuery: String,
+    searchResults: List<BrandSearchResult>,
+    isLoadingBrandfetch: Boolean,
+    isDownloadingLogo: Boolean,
+    onDownloadingChange: (Boolean) -> Unit,
+    errorMessage: String?,
+    onErrorMessageChange: (String?) -> Unit,
+    onOpenTopSearch: () -> Unit,
+    onOpenBrandSettings: () -> Unit,
+    onSwitchToBrandfetch: () -> Unit,
+    onSwitchToTheSvg: () -> Unit,
+    onLogoSaved: () -> Unit,
+    onPick: (Uri, List<Color>) -> Unit,
+) {
+    if (viewingProvider == BrandLogoProvider.THE_SVG) {
+        TheSvgOfflineCatalogBody(
+            catalogService = catalogService,
+            offlineMatches = offlineMatches,
+            isLoading = isLoadingOffline,
+            focusedBrand = focusedBrand,
+            onFocusBrand = onFocusBrand,
+            savingSvgItemId = savingSvgItemId,
+            onSavingSvgItemIdChange = onSavingSvgItemIdChange,
+            searchQuery = searchQuery,
+            hasBrandfetchKey = hasBrandfetchKey,
+            errorMessage = errorMessage,
+            onErrorMessageChange = onErrorMessageChange,
+            onOpenBrandSettings = onOpenBrandSettings,
+            onSwitchToBrandfetch = onSwitchToBrandfetch,
+            onLogoSaved = onLogoSaved,
+            onPick = onPick,
+        )
+    } else {
+        BrandfetchCloudSearchBody(
+            hasBrandfetchKey = hasBrandfetchKey,
+            searchQuery = searchQuery,
+            searchResults = searchResults,
+            isLoading = isLoadingBrandfetch,
+            isDownloadingLogo = isDownloadingLogo,
+            onDownloadingChange = onDownloadingChange,
+            errorMessage = errorMessage,
+            onErrorMessageChange = onErrorMessageChange,
+            onOpenTopSearch = onOpenTopSearch,
+            onOpenBrandSettings = onOpenBrandSettings,
+            onSwitchToTheSvg = onSwitchToTheSvg,
+            onLogoSaved = onLogoSaved,
+            onPick = onPick,
+        )
+    }
+}
+
+@Composable
+private fun TheSvgOfflineCatalogBody(
+    catalogService: TheSVGCatalogService,
+    offlineMatches: List<TheSVGBrand>,
+    isLoading: Boolean,
+    focusedBrand: TheSVGBrand?,
+    onFocusBrand: (TheSVGBrand?) -> Unit,
+    savingSvgItemId: String?,
+    onSavingSvgItemIdChange: (String?) -> Unit,
+    searchQuery: String,
+    hasBrandfetchKey: Boolean,
+    errorMessage: String?,
+    onErrorMessageChange: (String?) -> Unit,
+    onOpenBrandSettings: () -> Unit,
+    onSwitchToBrandfetch: () -> Unit,
+    onLogoSaved: () -> Unit,
+    onPick: (Uri, List<Color>) -> Unit,
+) {
+    val (spacing, radii, iconSizes, cardDimensions) = LocalAppDimensions.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val coroutineScope = rememberCoroutineScope()
+    val bottomClearance = appBarScreenBottomPadding()
+    val trimmedQuery = searchQuery.trim()
+
+    val displayedItems = remember(focusedBrand, offlineMatches, trimmedQuery) {
+        when {
+            focusedBrand != null -> focusedBrand.variants.map { variant ->
+                TheSvgGridItem(brand = focusedBrand, variant = variant, isSummaryCard = false)
+            }
+            trimmedQuery.isNotEmpty() && offlineMatches.size <= 3 -> offlineMatches.flatMap { brand ->
+                brand.variants.map { variant ->
+                    TheSvgGridItem(brand = brand, variant = variant, isSummaryCard = false)
+                }
+            }
+            else -> offlineMatches.map { brand ->
+                TheSvgGridItem(
+                    brand = brand,
+                    variant = brand.primaryVariant,
+                    isSummaryCard = true,
+                )
+            }
+        }
+    }
+
+    fun handleSvgTap(item: TheSvgGridItem) {
+        if (savingSvgItemId != null) return
+        if (item.isSummaryCard && item.brand.variants.size > 1) {
+            onFocusBrand(item.brand)
+            return
+        }
+        onSavingSvgItemIdChange(item.id)
+        onErrorMessageChange(null)
+        coroutineScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                val svgString = catalogService.loadSVGString(slug = item.brand.slug, variant = item.variant)
+                    ?: return@withContext null
+                val monoColor = if (item.variant.equals("mono", ignoreCase = true)) {
+                    item.brand.normalizedHexColor ?: "#111111"
+                } else {
+                    null
+                }
+                SvgBrandRasterizer.rasterizeAndSaveLogo(
+                    context = context,
+                    svgString = svgString,
+                    brandTitle = item.brand.title,
+                    brandColorHexes = item.brand.brandColorHexes,
+                    monoColorHex = monoColor,
+                    pixelSize = 512,
+                )
+            }
+            onSavingSvgItemIdChange(null)
+            if (savedPath != null) {
+                val fileUri = File(savedPath).toUri()
+                onLogoSaved()
+                val colors = item.brand.brandColorHexes.mapNotNull { hex ->
+                    runCatching { Color(hex.toColorInt()) }.getOrNull()
+                }
+                onPick(fileUri, colors)
+            } else {
+                onErrorMessageChange(resources.getString(R.string.custom_icon_error_download))
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = spacing.md),
+    ) {
+        Spacer(Modifier.height(spacing.sm))
+
+        if (errorMessage != null) {
+            BrandErrorBanner(
+                errorMessage = errorMessage,
+                cardElevation = cardDimensions.elevation,
+            )
+            Spacer(Modifier.height(spacing.md))
+        }
+
+        when {
+            isLoading && displayedItems.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppContainedLoadingIndicator()
+                }
+            }
+            displayedItems.isNotEmpty() -> {
+                if (savingSvgItemId != null) {
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = spacing.sm),
+                    )
+                }
+
+                // Header row (Back pill when viewing a brand's variants, or Popular Brands / Matches)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (focusedBrand != null) {
+                        Surface(
+                            onClick = { onFocusBrand(null) },
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = CircleShape,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.custom_icon_all_results),
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                        Text(
+                            text = focusedBrand.title,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Text(
+                            text = if (trimmedQuery.isEmpty()) {
+                                stringResource(R.string.custom_icon_popular_brands)
+                            } else {
+                                stringResource(R.string.custom_icon_matches_header)
+                            },
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.custom_icon_logos_count, displayedItems.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 148.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomClearance),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(displayedItems, key = { it.id }) { item ->
+                        TheSvgBrandCard(
+                            item = item,
+                            catalogService = catalogService,
+                            isSaving = savingSvgItemId == item.id,
+                            onClick = { handleSvgTap(item) },
+                        )
+                    }
+
+                    if (trimmedQuery.isNotEmpty()) {
+                        item(
+                            key = "brandfetch_fallback_footer",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            BrandfetchFallbackBannerCard(
+                                hasBrandfetchKey = hasBrandfetchKey,
+                                onTryBrandfetch = onSwitchToBrandfetch,
+                                onOpenSettings = onOpenBrandSettings,
+                            )
+                        }
+                    }
+                }
+            }
+            else -> {
+                // Empty offline match state with Brandfetch fallback & update check CTA
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = spacing.lg),
+                    ) {
+                        AppIconBadge(
+                            backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            size = iconSizes.heroBadgeContainer,
+                            cornerRadius = radii.largeIncreased,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(spacing.md))
+                        Text(
+                            text = stringResource(R.string.custom_icon_no_offline_match_title, trimmedQuery),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(spacing.xs))
+                        Text(
+                            text = stringResource(R.string.custom_icon_no_offline_match_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(spacing.lg))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppButton(
+                                onClick = {
+                                    if (hasBrandfetchKey) {
+                                        onSwitchToBrandfetch()
+                                    } else {
+                                        onOpenBrandSettings()
+                                    }
+                                },
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Cloud,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (hasBrandfetchKey) {
+                                            R.string.custom_icon_search_with_brandfetch
+                                        } else {
+                                            R.string.custom_icon_configure_brandfetch
+                                        },
+                                    ),
+                                )
+                            }
+                            AppTextButton(
+                                onClick = onOpenBrandSettings,
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text(stringResource(R.string.custom_icon_check_updates_short))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TheSvgBrandCard(
+    item: TheSvgGridItem,
+    catalogService: TheSVGCatalogService,
+    isSaving: Boolean,
+    onClick: () -> Unit,
+) {
+    val (_, radii, _, cardDimensions) = LocalAppDimensions.current
+    val isDarkTheme = LocalIsDarkTheme.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val variantLower = item.variant.lowercase()
+    val monoHex = if (variantLower == "mono") {
+        if (isDarkTheme) "#FFFFFF" else "#111111"
+    } else {
+        null
+    }
+    val cacheKey = "thesvg_${item.brand.slug}_${item.variant}"
+
+    val renderedState by produceState<Pair<Bitmap?, SvgBitmapContrastTone>>(
+        initialValue = run {
+            val cached = SvgBrandRasterizer.getCachedPreview(cacheKey, 128, monoHex)
+            val tone = if (cached != null) {
+                SvgBrandRasterizer.analyzeBitmapContrast(cached, isDarkTheme)
+            } else {
+                SvgBitmapContrastTone.Default
+            }
+            cached to tone
+        },
+        key1 = cacheKey,
+        key2 = isDarkTheme,
+    ) {
+        val existing = SvgBrandRasterizer.getCachedPreview(cacheKey, 128, monoHex)
+        if (existing != null) {
+            value = existing to SvgBrandRasterizer.analyzeBitmapContrast(existing, isDarkTheme)
+            return@produceState
+        }
+        val svg = withContext(Dispatchers.IO) {
+            catalogService.loadSVGString(slug = item.brand.slug, variant = item.variant)
+        } ?: return@produceState
+        val bitmap = SvgBrandRasterizer.renderPreviewBitmap(
+            svgString = svg,
+            cacheKey = cacheKey,
+            pixelSize = 128,
+            currentColorHex = monoHex,
+        )
+        val tone = bitmap?.let { SvgBrandRasterizer.analyzeBitmapContrast(it, isDarkTheme) }
+            ?: SvgBitmapContrastTone.Default
+        value = bitmap to tone
+    }
+
+    val previewContainerColor = when {
+        isDarkTheme && (variantLower == "light" || variantLower == "wordmarklight") -> LightBackdropPlateColor
+        !isDarkTheme && (variantLower == "dark" || variantLower == "wordmarkdark") -> DarkBackdropPlateColor
+        renderedState.second == SvgBitmapContrastTone.LightPlate -> LightBackdropPlateColor
+        renderedState.second == SvgBitmapContrastTone.DarkPlate -> DarkBackdropPlateColor
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
+    val brandDotColor = remember(item.brand.normalizedHexColor) {
+        item.brand.normalizedHexColor?.let { hex -> runCatching { Color(hex.toColorInt()) }.getOrNull() }
+    }
+
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
+    val cardShape = MaterialTheme.shapes.largeIncreased
+    Card(
+        onClick = onClick,
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (useFrostedGlass) {
+                Color.Transparent
+            } else {
+                LocalDashboardTheme.current.cardContainerColor
+            },
+        ),
+        border = if (useFrostedGlass) {
+            null
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        },
+        elevation = if (useFrostedGlass) {
+            zeroCardElevation()
+        } else {
+            CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
+        },
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(210.dp)
+            .pressableCard(interactionSource = interactionSource)
+            .then(
+                if (useFrostedGlass) {
+                    Modifier.frostedGlassCard(shape = cardShape)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(radii.md))
+                    .background(previewContainerColor)
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bmp = renderedState.first
+                if (bmp != null && !bmp.isRecycled) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = stringResource(R.string.custom_icon_cd_brand_logo, item.brand.title),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                if (isSaving) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (brandDotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(brandDotColor)
+                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                }
+                Text(
+                    text = item.brand.title,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val subtitle = if (item.isSummaryCard && item.brand.variants.size > 1) {
+                    stringResource(R.string.custom_icon_variants_count, item.brand.variants.size)
+                } else {
+                    formatSvgVariantName(item.variant)
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp),
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = RoundedCornerShape(radii.chip),
+                ) {
+                    Text(
+                        text = "SVG",
+                        style = MaterialTheme.typography.labelSmallEmphasized,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatSvgVariantName(variant: String): String = when (variant.lowercase()) {
+    "default" -> "Default"
+    "color" -> "Color"
+    "dark" -> "Dark"
+    "light" -> "Light"
+    "mono" -> "Mono"
+    "wordmark" -> "Wordmark"
+    "wordmarklight" -> "Wordmark Light"
+    "wordmarkdark" -> "Wordmark Dark"
+    else -> variant.capitalize()
+}
+
+@Composable
+private fun BrandfetchFallbackBannerCard(
+    hasBrandfetchKey: Boolean,
+    onTryBrandfetch: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val (spacing) = LocalAppDimensions.current
+    AppGroupedStaticCard(
+        isFirst = true,
+        isLast = true,
+        modifier = Modifier.padding(top = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.card),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppIconBadge(backgroundColor = MaterialTheme.colorScheme.secondaryContainer) {
+                Icon(
+                    imageVector = Icons.Default.Cloud,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.custom_icon_fallback_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(
+                        if (hasBrandfetchKey) {
+                            R.string.custom_icon_fallback_subtitle_ready
+                        } else {
+                            R.string.custom_icon_fallback_subtitle_unconfigured
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AppTextButton(
+                onClick = if (hasBrandfetchKey) onTryBrandfetch else onOpenSettings,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (hasBrandfetchKey) {
+                            R.string.custom_icon_try_brandfetch
+                        } else {
+                            R.string.custom_icon_open_settings
+                        },
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrandfetchCloudSearchBody(
+    hasBrandfetchKey: Boolean,
     searchQuery: String,
     searchResults: List<BrandSearchResult>,
     isLoading: Boolean,
@@ -508,6 +1343,8 @@ private fun BrandSearchTab(
     errorMessage: String?,
     onErrorMessageChange: (String?) -> Unit,
     onOpenTopSearch: () -> Unit,
+    onOpenBrandSettings: () -> Unit,
+    onSwitchToTheSvg: () -> Unit,
     onLogoSaved: () -> Unit,
     onPick: (Uri, List<Color>) -> Unit,
 ) {
@@ -534,56 +1371,100 @@ private fun BrandSearchTab(
     ) {
         Spacer(Modifier.height(spacing.sm))
 
-        if (errorMessage != null) {
-            val useFrostedGlass = LocalUseFrostedGlassCards.current
-            val errorShape = MaterialTheme.shapes.large
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (useFrostedGlass) {
-                            Modifier.frostedGlassCard(
-                                shape = errorShape,
-                                customTintColor = MaterialTheme.colorScheme.errorContainer,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-                shape = errorShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (useFrostedGlass) {
-                        Color.Transparent
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    },
-                ),
-                elevation = if (useFrostedGlass) {
-                    zeroCardElevation()
-                } else {
-                    CardDefaults.cardElevation(defaultElevation = cardDimensions.elevation)
-                },
+        // Quick banner to switch back to offline theSVG catalog anytime
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = spacing.sm),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                shape = CircleShape,
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ErrorOutline,
+                        imageVector = Icons.Default.Cloud,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.custom_icon_provider_brandfetch_badge),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
             }
+            AppTextButton(
+                onClick = onSwitchToTheSvg,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.GridView,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.custom_icon_switch_to_offline))
+            }
+        }
+
+        if (!hasBrandfetchKey) {
+            AppGroupedStaticCard(
+                isFirst = true,
+                isLast = true,
+                modifier = Modifier.padding(bottom = spacing.md),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(spacing.card),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Key,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.custom_icon_brandfetch_key_required_title),
+                                style = MaterialTheme.typography.titleSmallEmphasized,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.custom_icon_brandfetch_key_required_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    AppButton(
+                        onClick = onOpenBrandSettings,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.custom_icon_configure_brandfetch))
+                    }
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            BrandErrorBanner(
+                errorMessage = errorMessage,
+                cardElevation = cardDimensions.elevation,
+            )
             Spacer(Modifier.height(spacing.md))
         }
 
@@ -752,6 +1633,63 @@ private fun BrandSearchTab(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BrandErrorBanner(
+    errorMessage: String,
+    cardElevation: androidx.compose.ui.unit.Dp,
+) {
+    val (spacing) = LocalAppDimensions.current
+    val useFrostedGlass = LocalUseFrostedGlassCards.current
+    val errorShape = MaterialTheme.shapes.large
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (useFrostedGlass) {
+                    Modifier.frostedGlassCard(
+                        shape = errorShape,
+                        customTintColor = MaterialTheme.colorScheme.errorContainer,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        shape = errorShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (useFrostedGlass) {
+                Color.Transparent
+            } else {
+                MaterialTheme.colorScheme.errorContainer
+            },
+        ),
+        elevation = if (useFrostedGlass) {
+            zeroCardElevation()
+        } else {
+            CardDefaults.cardElevation(defaultElevation = cardElevation)
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

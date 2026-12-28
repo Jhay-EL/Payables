@@ -320,4 +320,24 @@
     <string name="custom_icon_browse">浏览</string>
     <string name="custom_icon_cd_imported_icon">已导入图标</string>
     <string name="custom_icon_cd_selected">已选择</string>
+    <string name="custom_icon_cd_brand_settings">品牌图标设置</string>
+    <string name="custom_icon_all_results">全部结果</string>
+    <string name="custom_icon_popular_brands">热门品牌</string>
+    <string name="custom_icon_matches_header">匹配结果</string>
+    <string name="custom_icon_logos_count">%1$d 个图标</string>
+    <string name="custom_icon_variants_count">%1$d 个变体</string>
+    <string name="custom_icon_no_offline_match_title">未找到“%1$s”的离线图标</string>
+    <string name="custom_icon_no_offline_match_subtitle">此品牌暂未收录于离线 theSVG 图库中。可尝试使用 Brandfetch 搜索，或从设备导入图片。</string>
+    <string name="custom_icon_search_with_brandfetch">使用 Brandfetch 搜索</string>
+    <string name="custom_icon_configure_brandfetch">配置 Brandfetch</string>
+    <string name="custom_icon_check_updates_short">检查更新</string>
+    <string name="custom_icon_fallback_title">在找其他图标？</string>
+    <string name="custom_icon_fallback_subtitle_ready">使用 Brandfetch 作为云端备用来源搜索</string>
+    <string name="custom_icon_fallback_subtitle_unconfigured">可在设置中添加可选的 Brandfetch API 密钥</string>
+    <string name="custom_icon_try_brandfetch">尝试 Brandfetch</string>
+    <string name="custom_icon_open_settings">设置</string>
+    <string name="custom_icon_provider_brandfetch_badge">Brandfetch 云端</string>
+    <string name="custom_icon_switch_to_offline">theSVG 离线</string>
+    <string name="custom_icon_brandfetch_key_required_title">需要 Brandfetch API 密钥</string>
+    <string name="custom_icon_brandfetch_key_required_subtitle">在设置中添加免费的 Brandfetch API 密钥，即可搜索离线 theSVG 图库中未收录的品牌。</string>
 </resources>

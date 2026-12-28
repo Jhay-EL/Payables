@@ -320,4 +320,24 @@
     <string name="custom_icon_browse">参照</string>
     <string name="custom_icon_cd_imported_icon">インポートしたアイコン</string>
     <string name="custom_icon_cd_selected">選択済み</string>
+    <string name="custom_icon_cd_brand_settings">ブランドロゴ設定</string>
+    <string name="custom_icon_all_results">すべての結果</string>
+    <string name="custom_icon_popular_brands">人気のブランド</string>
+    <string name="custom_icon_matches_header">一致するブランド</string>
+    <string name="custom_icon_logos_count">%1$d 件のロゴ</string>
+    <string name="custom_icon_variants_count">%1$d バリアント</string>
+    <string name="custom_icon_no_offline_match_title">「%1$s」のオフライン一致なし</string>
+    <string name="custom_icon_no_offline_match_subtitle">このブランドはオフライン theSVG カタログにまだ登録されていません。Brandfetch で検索するか、端末から画像をインポートしてください。</string>
+    <string name="custom_icon_search_with_brandfetch">Brandfetch で検索</string>
+    <string name="custom_icon_configure_brandfetch">Brandfetch を設定</string>
+    <string name="custom_icon_check_updates_short">更新を確認</string>
+    <string name="custom_icon_fallback_title">別のロゴをお探しですか？</string>
+    <string name="custom_icon_fallback_subtitle_ready">セカンダリクラウドソースとして Brandfetch を検索</string>
+    <string name="custom_icon_fallback_subtitle_unconfigured">設定で任意の Brandfetch API キーを追加</string>
+    <string name="custom_icon_try_brandfetch">Brandfetch を試す</string>
+    <string name="custom_icon_open_settings">設定</string>
+    <string name="custom_icon_provider_brandfetch_badge">Brandfetch クラウド</string>
+    <string name="custom_icon_switch_to_offline">theSVG オフライン</string>
+    <string name="custom_icon_brandfetch_key_required_title">Brandfetch API キーが必要です</string>
+    <string name="custom_icon_brandfetch_key_required_subtitle">オフライン theSVG カタログにない地域・ニッチブランドを検索するには、設定で無料の Brandfetch API キーを追加してください。</string>
 </resources>

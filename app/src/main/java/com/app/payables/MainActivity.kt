@@ -54,6 +54,7 @@ import com.app.payables.ui.settings.AgentApiSettingsScreen
 import com.app.payables.ui.settings.AgentPayableReviewScreen
 import com.app.payables.ui.settings.AiEngineSettingsScreen
 import com.app.payables.ui.settings.AppApiSettingsScreen
+import com.app.payables.ui.settings.BrandLogoSettingsScreen
 import com.app.payables.ui.settings.NotificationScreen
 import com.app.payables.ui.settings.AppearanceScreen
 import com.app.payables.ui.settings.SecurityScreen
@@ -437,6 +438,7 @@ class MainActivity : AppCompatActivity() {
                                     onOpenAiEngine = { selectSettingsDestination(AppRoute.AiEngine) },
                                     onOpenEmailScanner = { selectSettingsDestination(AppRoute.EmailScanner) },
                                     onOpenAgentApi = { selectSettingsDestination(AppRoute.AgentApi) },
+                                    onOpenBrandLogos = { selectSettingsDestination(AppRoute.BrandLogos) },
                                     onOpenAppApi = { selectSettingsDestination(AppRoute.AppApi) },
                                     onOpenBackup = { selectSettingsDestination(AppRoute.Backup) },
                                     onOpenRestore = { selectSettingsDestination(AppRoute.Restore) },
@@ -471,9 +473,15 @@ class MainActivity : AppCompatActivity() {
                                         backStack.add(AppRoute.Dashboard)
                                     },
                                 )
+                            AppRoute.BrandLogos ->
+                                BrandLogoSettingsScreen(
+                                    onBack = { back() },
+                                    onOpenAppApi = { selectSettingsDestination(AppRoute.AppApi) },
+                                )
                             AppRoute.AppApi ->
                                 AppApiSettingsScreen(
                                     onBack = { back() },
+                                    onOpenBrandLogos = { selectSettingsDestination(AppRoute.BrandLogos) },
                                 )
                             AppRoute.ConnectEmailAccount ->
                                 ConnectEmailAccountScreen(
@@ -628,6 +636,7 @@ class MainActivity : AppCompatActivity() {
                             AppRoute.CustomIcons ->
                                 CustomIconsScreen(
                                     onBack = { back() },
+                                    onOpenBrandLogoSettings = { navigateTo(AppRoute.BrandLogos) },
                                 )
                             AppRoute.Insights ->
                                 InsightsScreen(
@@ -845,7 +854,7 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Security, Currency, Language, Widget, AiEngine, EmailScanner, AgentApi, AgentPayableReview, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor, PriceIncreaseTracker }
+private enum class AppRoute { Dashboard, Settings, Notifications, Appearance, Security, Currency, Language, Widget, AiEngine, EmailScanner, AgentApi, AgentPayableReview, BrandLogos, AppApi, ConnectEmailAccount, EmailScanReview, Backup, Restore, About, EraseData, CustomColor, AddCategory, CustomIcons, Insights, AiAdvisor, PriceIncreaseTracker }
 
 private fun AppRoute.isSettingsTopLevel(): Boolean = when (this) {
     AppRoute.Notifications,
@@ -857,6 +866,7 @@ private fun AppRoute.isSettingsTopLevel(): Boolean = when (this) {
     AppRoute.AiEngine,
     AppRoute.EmailScanner,
     AppRoute.AgentApi,
+    AppRoute.BrandLogos,
     AppRoute.AppApi,
     AppRoute.Backup,
     AppRoute.Restore,

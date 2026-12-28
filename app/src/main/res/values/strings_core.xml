@@ -348,4 +348,24 @@
     <string name="custom_icon_browse">Browse</string>
     <string name="custom_icon_cd_imported_icon">Imported Icon</string>
     <string name="custom_icon_cd_selected">Selected</string>
+    <string name="custom_icon_cd_brand_settings">Brand logo settings</string>
+    <string name="custom_icon_all_results">All Results</string>
+    <string name="custom_icon_popular_brands">Popular Brands</string>
+    <string name="custom_icon_matches_header">Matches</string>
+    <string name="custom_icon_logos_count">%1$d logos</string>
+    <string name="custom_icon_variants_count">%1$d variants</string>
+    <string name="custom_icon_no_offline_match_title">No offline match for \"%1$s\"</string>
+    <string name="custom_icon_no_offline_match_subtitle">This brand isn\'t in your offline theSVG catalog yet. Try searching with Brandfetch or import an image from your device.</string>
+    <string name="custom_icon_search_with_brandfetch">Search Brandfetch</string>
+    <string name="custom_icon_configure_brandfetch">Configure Brandfetch</string>
+    <string name="custom_icon_check_updates_short">Check Updates</string>
+    <string name="custom_icon_fallback_title">Looking for a different logo?</string>
+    <string name="custom_icon_fallback_subtitle_ready">Search Brandfetch as a secondary cloud source</string>
+    <string name="custom_icon_fallback_subtitle_unconfigured">Add an optional Brandfetch API key in Settings</string>
+    <string name="custom_icon_try_brandfetch">Try Brandfetch</string>
+    <string name="custom_icon_open_settings">Settings</string>
+    <string name="custom_icon_provider_brandfetch_badge">Brandfetch Cloud</string>
+    <string name="custom_icon_switch_to_offline">theSVG Offline</string>
+    <string name="custom_icon_brandfetch_key_required_title">Brandfetch API key required</string>
+    <string name="custom_icon_brandfetch_key_required_subtitle">Add a free Brandfetch API key in Settings to search niche or regional brands not in the offline theSVG catalog.</string>
 </resources>

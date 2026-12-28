@@ -319,4 +319,24 @@
     <string name="custom_icon_browse">Parcourir</string>
     <string name="custom_icon_cd_imported_icon">Icône importée</string>
     <string name="custom_icon_cd_selected">Sélectionné</string>
+    <string name="custom_icon_cd_brand_settings">Paramètres des logos de marques</string>
+    <string name="custom_icon_all_results">Tous les résultats</string>
+    <string name="custom_icon_popular_brands">Marques populaires</string>
+    <string name="custom_icon_matches_header">Résultats</string>
+    <string name="custom_icon_logos_count">%1$d logos</string>
+    <string name="custom_icon_variants_count">%1$d variantes</string>
+    <string name="custom_icon_no_offline_match_title">Aucun résultat hors ligne pour « %1$s »</string>
+    <string name="custom_icon_no_offline_match_subtitle">Cette marque ne figure pas encore dans votre catalogue hors ligne theSVG. Essayez Brandfetch ou importez une image.</string>
+    <string name="custom_icon_search_with_brandfetch">Rechercher sur Brandfetch</string>
+    <string name="custom_icon_configure_brandfetch">Configurer Brandfetch</string>
+    <string name="custom_icon_check_updates_short">Vérifier les mises à jour</string>
+    <string name="custom_icon_fallback_title">Vous cherchez un autre logo ?</string>
+    <string name="custom_icon_fallback_subtitle_ready">Rechercher sur Brandfetch comme source cloud secondaire</string>
+    <string name="custom_icon_fallback_subtitle_unconfigured">Ajoutez une clé API Brandfetch facultative dans les paramètres</string>
+    <string name="custom_icon_try_brandfetch">Essayer Brandfetch</string>
+    <string name="custom_icon_open_settings">Paramètres</string>
+    <string name="custom_icon_provider_brandfetch_badge">Brandfetch Cloud</string>
+    <string name="custom_icon_switch_to_offline">theSVG hors ligne</string>
+    <string name="custom_icon_brandfetch_key_required_title">Clé API Brandfetch requise</string>
+    <string name="custom_icon_brandfetch_key_required_subtitle">Ajoutez une clé API Brandfetch gratuite dans les paramètres pour rechercher des marques locales absentes de theSVG.</string>
 </resources>
