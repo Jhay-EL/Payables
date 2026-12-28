@@ -53,22 +53,28 @@ import com.app.payables.data.ScanProgress
 import com.app.payables.data.ScanSummary
 import com.app.payables.data.SubscriptionDeduplicator
 import com.app.payables.data.SubscriptionMatchStatus
+import com.app.payables.data.TheSVGCatalogService
 import com.app.payables.theme.*
 import com.app.payables.ui.AddPayableScreen
 import com.app.payables.ui.CategoryData
 import com.app.payables.ui.PayableItemData
-import com.app.payables.util.BrandSearchOutcome
+import com.app.payables.util.BrandLogoProvider
+import com.app.payables.util.BrandLogoResolver
 import com.app.payables.util.CurrencyFormatter
 import com.app.payables.util.LocalizedLabelMapper
 import com.app.payables.util.LogoKitService
+import com.app.payables.util.ResolvedBrandLogo
 import com.app.payables.util.SettingsManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.io.File
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -731,93 +737,140 @@ fun EmailScanReviewScreen(
 }
 
 /**
- * Fetches official brand logos and brand colors in parallel via [LogoKitService] (Brandfetch)
- * so each detected subscription arrives pre-styled with its real icon and brand color.
+ * Enriches detected subscriptions with official brand logos and brand colors using the
+ * user's configured primary source (preinstalled offline theSVG catalog by default)
+ * with automatic fallback to Brandfetch when an API key is configured.
  */
 private suspend fun enrichWithBrandAssets(
     context: Context,
     items: List<ReviewedSubscriptionItem>,
     onItemEnriched: () -> Unit,
-): List<ReviewedSubscriptionItem> = coroutineScope {
-    items.map { item ->
-        async {
-            val d = item.detected
-            val query = d.website.ifBlank { d.title }
-            val enrichedDetected = try {
-                when (val outcome = LogoKitService.searchBrandsResult(context, query)) {
-                    is BrandSearchOutcome.Success -> {
-                        val brand = outcome.results.firstOrNull()
-                        if (brand != null) {
-                            val bestLogoUrl = pickBestLogoUrl(brand.logos)
-                            val cachedPath = bestLogoUrl?.let { url ->
-                                LogoKitService.downloadAndCacheLogo(context, url, brand.name.ifBlank { d.title })
-                            }
-                            val localIconUri = cachedPath?.let { File(it).toUri().toString() }
-                            val colorHexes = brand.colors
-                                .asSequence()
-                                .mapNotNull { (hex) ->
-                                    val h = hex.trim()
-                                    if (Regex("""^#[0-9A-Fa-f]{6}$""").matches(h)) h.uppercase() else null
-                                }
-                                .distinct()
-                                .toList()
-                            val preferredBrandHex = brand.colors
-                                .firstOrNull { (_, type) ->
-                                    type.equals("accent", ignoreCase = true) || type.equals("primary", ignoreCase = true)
-                                }
-                                ?.hex
-                                ?.takeIf { Regex("""^#[0-9A-Fa-f]{6}$""").matches(it.trim()) }
-                                ?.uppercase()
-                                ?: colorHexes.firstOrNull()
-                                ?: d.brandColorHex
+): List<ReviewedSubscriptionItem> {
+    if (items.isEmpty()) return items
 
-                            d.copy(
-                                website = d.website.ifBlank { brand.domain },
-                                customIconUri = localIconUri ?: d.customIconUri,
-                                brandColorHex = preferredBrandHex,
-                                brandColorsCsv = colorHexes.takeIf { it.isNotEmpty() }?.joinToString(",")
-                                    ?: d.brandColorHex.takeIf { it.isNotBlank() },
+    val app = context.applicationContext as? PayablesApplication
+    val settings = app?.settingsManager ?: SettingsManager(context)
+    val catalog = app?.theSvgCatalogService ?: TheSVGCatalogService(context, settings)
+    val preferredProvider = settings.getBrandLogoProvider()
+    val brandfetchAvailable = LogoKitService.isBrandfetchConfigured(context)
+
+    val result = items.toMutableList()
+    val offlineSlugCache = HashMap<String, ResolvedBrandLogo>()
+
+    suspend fun tryOfflineMatch(item: ReviewedSubscriptionItem): ResolvedBrandLogo? = withContext(Dispatchers.IO) {
+        val d = item.detected
+        val brand = catalog.findBestMatch(title = d.title, website = d.website) ?: return@withContext null
+        val slugKey = "${brand.slug}/${brand.primaryVariant}"
+        offlineSlugCache[slugKey]?.let { return@withContext it }
+        BrandLogoResolver.materializeTheSvgBrand(context = context, catalog = catalog, brand = brand)
+            ?.also { offlineSlugCache[slugKey] = it }
+    }
+
+    fun applyResolved(item: ReviewedSubscriptionItem, resolved: ResolvedBrandLogo?): ReviewedSubscriptionItem {
+        val d = item.detected
+        if (resolved == null) {
+            return item.copy(detected = d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() }))
+        }
+        val preferredHex = resolved.primaryColorHex ?: resolved.brandColorHexes.firstOrNull() ?: d.brandColorHex
+        val colorsCsv = resolved.brandColorHexes.takeIf { it.isNotEmpty() }?.joinToString(",")
+            ?: d.brandColorHex.takeIf { it.isNotBlank() }
+        return item.copy(
+            detected = d.copy(
+                website = d.website.ifBlank { resolved.domainHost.orEmpty() },
+                customIconUri = resolved.fileUri,
+                brandColorHex = preferredHex,
+                brandColorsCsv = colorsCsv,
+            ),
+        )
+    }
+
+    suspend fun resolveBrandfetchBatch(
+        indices: List<Int>,
+    ): Map<Int, ResolvedBrandLogo?> {
+        if (!brandfetchAvailable || indices.isEmpty()) return emptyMap()
+        val uniqueQueries = LinkedHashMap<String, Pair<String, String>>()
+        val indexToKey = HashMap<Int, String>(indices.size)
+        for (idx in indices) {
+            val d = result[idx].detected
+            val query = d.website.ifBlank { TheSVGCatalogService.stripSubscriptionNoise(d.title) }.trim()
+            val key = query.lowercase()
+            indexToKey[idx] = key
+            if (!uniqueQueries.containsKey(key)) {
+                uniqueQueries[key] = query to d.title
+            }
+        }
+
+        val semaphore = Semaphore(4)
+        val fetchedByKey: Map<String, ResolvedBrandLogo?> = coroutineScope {
+            uniqueQueries.entries.map { (key, pair) ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val resolved = try {
+                            BrandLogoResolver.fetchFromBrandfetch(
+                                context = context,
+                                query = pair.first,
+                                fallbackBrandName = pair.second,
                             )
-                        } else {
-                            d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
                         }
+                        key to resolved
                     }
-                    else -> d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() })
                 }
+            }.awaitAll().toMap()
+        }
+
+        return indices.associateWith { idx -> fetchedByKey[indexToKey[idx]] }
+    }
+
+    if (preferredProvider == BrandLogoProvider.THE_SVG) {
+        // Phase 1: Instant offline theSVG catalog lookup with per-slug deduplication
+        val unmatchedIndices = ArrayList<Int>()
+        for (idx in result.indices) {
+            val resolved = try {
+                tryOfflineMatch(result[idx])
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                d.copy(brandColorsCsv = d.brandColorHex.takeIf { it.isNotBlank() })
-            } finally {
+                null
+            }
+            if (resolved != null || !brandfetchAvailable) {
+                result[idx] = applyResolved(result[idx], resolved)
+                onItemEnriched()
+            } else {
+                unmatchedIndices.add(idx)
+            }
+        }
+
+        // Phase 2: Bounded deduplicated Brandfetch fallback for unmatched items only
+        if (unmatchedIndices.isNotEmpty()) {
+            val fallbackResults = resolveBrandfetchBatch(unmatchedIndices)
+            for (idx in unmatchedIndices) {
+                result[idx] = applyResolved(result[idx], fallbackResults[idx])
                 onItemEnriched()
             }
-            item.copy(detected = enrichedDetected)
         }
-    }.awaitAll()
-}
-
-private fun pickBestLogoUrl(logos: List<com.app.payables.util.BrandLogo>): String? {
-    if (logos.isEmpty()) return null
-    val rankedLogos = logos.sortedBy { (type) ->
-        when (type.lowercase()) {
-            "icon" -> 0
-            "symbol" -> 1
-            "logo" -> 2
-            else -> 3
-        }
-    }
-    for ((_, _, formats) in rankedLogos) {
-        val rankedFormats = formats.sortedBy { (_, format) ->
-            when (format.lowercase()) {
-                "png" -> 0
-                "svg" -> 1
-                "webp" -> 2
-                else -> 3
+    } else {
+        // Brandfetch primary (if key configured) -> offline theSVG fallback
+        val allIndices = result.indices.toList()
+        val cloudResults = resolveBrandfetchBatch(allIndices)
+        for (idx in allIndices) {
+            val cloud = cloudResults[idx]
+            val finalResolved = cloud ?: try {
+                tryOfflineMatch(result[idx])
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
             }
+            result[idx] = applyResolved(result[idx], finalResolved)
+            onItemEnriched()
         }
-        rankedFormats.firstOrNull { (src) -> src.isNotBlank() }?.src?.let { return it }
     }
-    return null
+
+    return result
 }
 
 private fun parseBrandColor(hex: String?): Color? {
