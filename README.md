@@ -37,6 +37,7 @@
   <a href="#privacy--app-security-transparency">Privacy &amp; Security</a> ·
   <a href="#connected-api-services--zero-backend-transparency">API Transparency</a> ·
   <a href="#architecture--tech-stack">Architecture</a> ·
+  <a href="#credits--acknowledgments">Credits</a> ·
   <a href="#getting-started">Getting Started</a>
 </p>
 
@@ -124,7 +125,7 @@ Built with Material 3 Expressive adaptive panes (`androidx.window`) for tablets,
 - **Complete Lifecycle Tracking:** Track recurring bills and subscriptions across custom billing cycles (daily, weekly, monthly, quarterly, yearly, custom), start/end dates, paid-through dates, and `Active`, `Paused`, and `Finished` states.
 - **Smart Due-Date Engine:** Automatic next-due calculations, quick **Mark as Paid**, duplicate actions, and filtered views for **This Week**, **This Month**, and **Upcoming**.
 - **Custom Categories & Payment Methods:** Organize payables with customizable categories (colors + expanded Material icons) and custom payment methods with live card previews, accent color tinting, and last-4-digit labels.
-- **Brand Logos & Custom Icons:** Fetch official brand logos and colors via Brandfetch or import custom icons from your gallery, plus choose from **8 adaptive launcher icon styles**.
+- **Brand Logos & Custom Icons:** Matches **8,150+ preinstalled offline brand SVG logos** from [`theSVG`](https://github.com/GLINCKER/thesvg) first with zero network calls and automatic high-contrast card tinting, optionally falls back to **Brandfetch** when an API key is configured, or lets you import custom icons from your gallery — plus choose from **8 adaptive launcher icon styles**.
 
 ### Spending Insights, Forecasting & Price History
 - **100% Deterministic On-Device Math:** All totals, cycle normalization, forecasts, and currency conversions run locally in pure Kotlin (`SpendingInsightsCalculator`) — no AI model or remote server is ever used for financial calculations.
@@ -174,7 +175,7 @@ Payables runs **no developer-owned backend or proxy servers**. Every external ca
 | Feature | Endpoint / Provider | Data Sent | Control & Fallback |
 | :--- | :--- | :--- | :--- |
 | **Cloud AI (BYOK)** | Google Gemini REST API (`generativelanguage.googleapis.com`) | Privacy-safe snapshots, advisor Q&A, news verification, or summary stats (**never emails**) | Strictly opt-in with your own key + consent dialog; replaceable with 100% offline Nano or Local `.litertlm` Model |
-| **Brand Logos & Colors** | Brandfetch API (`api.brandfetch.io`) | Brand domain or name only (e.g., `netflix.com`) | User-initiated icon lookup; supports your own API key + quota tracking |
+| **Brand Logos & Colors** | Preinstalled [`theSVG`](https://github.com/GLINCKER/thesvg) offline catalog + optional `thesvg.org` updates & Brandfetch API (`api.brandfetch.io`) | Zero network calls for offline matches; optional registry check or brand domain/name lookup on Brandfetch fallback | Configurable in **Settings → Brand Logos**; Brandfetch supports your own API key + quota tracking |
 | **Primary Currency Rates** | FreeCurrencyAPI (`api.freecurrencyapi.com`) | 3-letter base currency code only (e.g., `EUR`) | Skipped when all payables use your main currency; syncs at most every 48h; supports your own key |
 | **Keyless Currency Fallback** | `fawazahmed0/currency-api` (`cdn.jsdelivr.net`, `latest.currency-api.pages.dev`) & Frankfurter/ECB (`api.frankfurter.dev`) | 3-letter base currency code only over HTTPS (no key, no user data) | Automatic fallback only when FreeCurrencyAPI is unconfigured, rate-limited (`429`), or unavailable |
 | **Price Increase News** | Google News RSS (`news.google.com/rss/search`) | Cleaned subscription names only (never amounts or personal bills) | On-demand or opt-in Wi-Fi/battery-safe background check (`PriceIncreaseScanWorker`, off by default) |
@@ -237,11 +238,54 @@ app/src/main/java/com/app/payables/
 | :--- | :--- |
 | **Language & Build** | Kotlin `2.2.21`, Gradle Kotlin DSL (`AGP 9.5.3`), KSP, R8 minification & resource shrinking |
 | **Android SDK** | Min SDK `26` (Android 8.0) · Target SDK `36` (Android 16) · Compile SDK `37` |
-| **UI & Adaptive** | Jetpack Compose, Material 3 Expressive, `androidx.window` (dual-pane / foldable layouts), Coil (with SVG support) |
+| **UI & Adaptive** | Jetpack Compose, Material 3 Expressive, `androidx.window` (dual-pane / foldable layouts), Coil (`coil-compose` + `coil-svg`), AndroidSVG, bundled `theSVG` brand catalog |
 | **On-Device & Cloud AI** | ML Kit GenAI Prompt (`Gemini Nano`), LiteRT-LM (`litertlm-android` for `.litertlm`), Google Gemini REST API (BYOK) |
 | **Persistence & Security** | Room SQLite, Jetpack Security (`EncryptedSharedPreferences`), `androidx.biometric`, `FLAG_SECURE` |
 | **Networking & Auth** | Ktor Client (CIO), Kotlinx Serialization, Google Sign-In / Drive API, OAuth 2.0 PKCE, Jakarta Mail (IMAP) |
 | **Background & OS** | WorkManager, AlarmManager, `CalendarContract`, Dynamic `ShortcutManagerCompat`, Jetpack `AppFunctions` |
+
+---
+
+## Credits & Acknowledgments
+
+Payables is made possible by these third-party APIs, open datasets, and embedded open-source projects. Every credit below is also accessible inside the app under **Settings → About Payables → Credits & Open Source**.
+
+### Third-Party APIs & Data Sources
+
+| Service / API | Endpoint / Source | Purpose in Payables | Access / License |
+| :--- | :--- | :--- | :--- |
+| **[theSVG Registry API](https://thesvg.org)** | `thesvg.org` | Optional catalog registry and icon updates when you manually check for brand logo updates | MIT · Optional |
+| **[Brandfetch Brand API](https://brandfetch.com)** | `api.brandfetch.io` | Optional cloud fallback for brand logos, colors, and domains not found in the offline catalog | BYOK · Fallback |
+| **[FreeCurrencyAPI](https://freecurrencyapi.com)** | `api.freecurrencyapi.com` | Primary foreign-exchange rate provider for multi-currency conversion and API quota checks | API Key · Primary FX |
+| **[fawazahmed0/currency-api](https://github.com/fawazahmed0/currency-api)** | `cdn.jsdelivr.net`, `latest.currency-api.pages.dev` | Keyless public exchange-rate fallback when FreeCurrencyAPI is unavailable or rate-limited | CC0 1.0 · Keyless FX |
+| **[Frankfurter API (ECB)](https://frankfurter.dev)** | `api.frankfurter.dev` | Secondary keyless exchange-rate fallback providing official European Central Bank (ECB) reference rates | MIT · ECB Data |
+| **[Google Gemini API](https://ai.google.dev)** | `generativelanguage.googleapis.com` | Optional Bring-Your-Own-Key Cloud AI backend for the AI Advisor, Ask AI, summaries, and news verification | BYOK · Optional |
+| **[Google News RSS](https://news.google.com)** | `news.google.com/rss/search` | Public RSS search feed queried with cleaned subscription names to detect announced price increases | Public RSS |
+| **[Google Drive API](https://developers.google.com/drive)** | `drive.googleapis.com` | Optional cloud backup and restore stored privately in your personal `appDataFolder` | Opt-In · OAuth |
+| **[Gmail API](https://developers.google.com/gmail/api)** | `gmail.googleapis.com` | Optional read-only OAuth access (`gmail.readonly`) for scanning billing emails strictly on-device | Opt-In · Read-Only |
+| **[Microsoft Graph API](https://learn.microsoft.com/graph)** | `graph.microsoft.com` | Optional read-only OAuth 2.0 PKCE access (`Mail.Read`) for scanning Outlook billing emails strictly on-device | Opt-In · Read-Only |
+
+### Embedded Open-Source Projects & Libraries
+
+| Project / Library | Artifact / Maintainer | Role in Payables | License |
+| :--- | :--- | :--- | :--- |
+| **[theSVG](https://github.com/GLINCKER/thesvg)** | `GLINCKER/thesvg` | Preinstalled offline catalog of 8,150+ brand SVG logos and variants bundled in `assets/thesvg` | MIT |
+| **[AndroidSVG](https://github.com/BigBadaboom/androidsvg)** | `com.caverock:androidsvg-aar` | High-fidelity SVG parser and bitmap renderer for offline brand logos and home screen widgets | Apache-2.0 |
+| **[Coil & Coil SVG](https://github.com/coil-kt/coil)** | `io.coil-kt:coil-compose`, `coil-svg` | Coroutine-native asynchronous image and SVG loading for Jetpack Compose | Apache-2.0 |
+| **[Kotlin & Kotlinx Serialization](https://github.com/Kotlin/kotlinx.serialization)** | JetBrains | Core language runtime and multiplatform JSON serialization for API clients and models | Apache-2.0 |
+| **[Jetpack Compose & Material 3](https://developer.android.com/jetpack/compose)** | `androidx.compose` | Declarative Android UI toolkit, Material 3 Expressive components, animations, and Material Icons | Apache-2.0 |
+| **[AndroidX Jetpack Libraries](https://developer.android.com/jetpack)** | Google / AOSP | Core KTX, AppCompat, Activity, Fragment, ConstraintLayout, RecyclerView, Window, Biometric, ExifInterface, WorkManager, Security Crypto, and AppFunctions | Apache-2.0 |
+| **[AndroidX Room](https://developer.android.com/training/data-storage/room)** | `androidx.room` | Local SQLite ORM database for payables, price history, categories, payment methods, and cached FX rates | Apache-2.0 |
+| **[Material Components for Android](https://github.com/material-components/material-components-android)** | `com.google.android.material` | Material Design components, color palettes, and adaptive theme resources | Apache-2.0 |
+| **[Ktor Client](https://github.com/ktorio/ktor)** | `io.ktor:ktor-client-cio` | Asynchronous Kotlin HTTP/HTTPS client for direct device-to-API communication | Apache-2.0 |
+| **[Google Gson](https://github.com/google/gson)** | `com.google.code.gson` | JSON serialization and deserialization for local backup, restore, and structured exports | Apache-2.0 |
+| **[LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM)** | `com.google.ai.edge.litertlm` | On-device LLM runtime powering offline `.litertlm` model inference on CPU or GPU | Apache-2.0 |
+| **[ML Kit GenAI Prompt API](https://developers.google.com/ml-kit/genai)** | `com.google.mlkit:genai-prompt` | On-device Gemini Nano inference via Android AICore for private AI Advisor and Email Scanner | Google APIs ToS |
+| **[Eclipse Angus Mail / Jakarta Mail](https://github.com/eclipse-ee4j/angus-mail)** | `org.eclipse.angus:jakarta.mail` | Jakarta Mail and IMAPS client enabling direct on-device scanning of IMAP email accounts | EPL-2.0 / GPL-2.0 |
+| **[Google API Client & Drive Services](https://github.com/googleapis/google-api-java-client)** | `com.google.api-client`, `play-services-auth` | Android client libraries for optional Google Sign-In and Google Drive `appDataFolder` backup | Apache-2.0 |
+| **[JUnit 4](https://github.com/junit-team/junit4) & [AndroidX Test / Espresso](https://developer.android.com/training/testing)** | `junit`, `androidx.test.espresso` | Unit and instrumentation testing frameworks (dev/test builds only) | EPL-1.0 / Apache-2.0 |
+
+> *All brand names, logos, and trademarks belong to their respective owners and are used solely for identification.*
 
 ---
 
