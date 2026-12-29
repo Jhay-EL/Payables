@@ -1270,28 +1270,9 @@ private fun MainAddPayableContent(
                 titleTransitionState = titleTransitionState,
             )
 
-            // Card preview matching the actual PayableCard on PayableScreen
             val platformLocale = LocalLocale.current.platformLocale
             val currencySymbol = CurrencyFormatter.currencySymbol(selectedCurrency, platformLocale)
             val previewAmount = CurrencyFormatter.parseAmount(amount.text, platformLocale) ?: 0.0
-            PayableCard(
-                title = title.text.ifBlank { barTitle },
-                subtitle = description.text.ifBlank { stringResource(R.string.add_payable_no_description) },
-                amountLabel = CurrencyFormatter.formatCurrency(previewAmount, selectedCurrency, platformLocale),
-                badge = formatBillingDateBadge(
-                    context = context,
-                    billingDate = billingDate,
-                    cycle = selectedCycle,
-                    isRecurring = isRecurring,
-                    endDate = if (isRecurring) endDate else null,
-                    paidThroughDate = paidThroughDate,
-                ),
-                icon = previewIconVector,
-                backgroundColor = if (screenState == AddPayableScreenState.CustomColor) tempColor else selectedColor,
-                customIconUri = selectedIcon?.toString(),
-            )
-
-            Spacer(Modifier.height(dims.spacing.section))
 
             // Payable Information
             SectionHeader(stringResource(R.string.add_payable_section_info))
@@ -1515,8 +1496,25 @@ private fun MainAddPayableContent(
 
             Spacer(Modifier.height(dims.spacing.section))
 
-            // Customization (stacked cards style like Dashboard)
+            // Customization (live card preview + stacked customization cards)
             SectionHeader(stringResource(R.string.add_payable_section_customization))
+            PayableCard(
+                title = title.text.ifBlank { barTitle },
+                subtitle = description.text.ifBlank { stringResource(R.string.add_payable_no_description) },
+                amountLabel = CurrencyFormatter.formatCurrency(previewAmount, selectedCurrency, platformLocale),
+                badge = formatBillingDateBadge(
+                    context = context,
+                    billingDate = billingDate,
+                    cycle = selectedCycle,
+                    isRecurring = isRecurring,
+                    endDate = if (isRecurring) endDate else null,
+                    paidThroughDate = paidThroughDate,
+                ),
+                icon = previewIconVector,
+                backgroundColor = if (screenState == AddPayableScreenState.CustomColor) tempColor else selectedColor,
+                customIconUri = selectedIcon?.toString(),
+            )
+            Spacer(Modifier.height(dims.spacing.md))
             CustomizationOptionCard(
                 title = stringResource(R.string.add_payable_color_title),
                 subtitle = stringResource(R.string.add_payable_color_subtitle),
