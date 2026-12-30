@@ -156,4 +156,13 @@ object AppShortcutManager {
             }
         }
     }
+
+    /**
+     * Reports dynamic shortcut usage to Android so launchers can rank active shortcuts accurately.
+     */
+    fun reportShortcutUsed(context: Context, shortcutId: String) {
+        runCatching {
+            ShortcutManagerCompat.reportShortcutUsed(context.applicationContext, shortcutId)
+        }
+    }
 }

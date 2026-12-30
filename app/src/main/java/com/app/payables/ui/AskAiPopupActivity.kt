@@ -161,6 +161,7 @@ class AskAiPopupActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        AppShortcutManager.reportShortcutUsed(this, AppShortcutManager.SHORTCUT_ID_ASK_AI)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {

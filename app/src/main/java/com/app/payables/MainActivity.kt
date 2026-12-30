@@ -280,6 +280,7 @@ class MainActivity : AppCompatActivity() {
                             backStack.add(AppRoute.Dashboard)
                             backStack.add(AppRoute.AiAdvisor)
                         } else if (shortcutDest == SHORTCUT_ADD_PAYABLE) {
+                            AppShortcutManager.reportShortcutUsed(activity, AppShortcutManager.SHORTCUT_ID_ADD_PAYABLE)
                             currentIntent?.removeExtra(EXTRA_SHORTCUT_DESTINATION)
                             currentIntent?.data = null
                             isNavigatingForward = false
@@ -289,6 +290,7 @@ class MainActivity : AppCompatActivity() {
                             }
                             shortcutAddPayableNonce++
                         } else if (shortcutDest == SHORTCUT_SPENDING_INSIGHTS) {
+                            AppShortcutManager.reportShortcutUsed(activity, AppShortcutManager.SHORTCUT_ID_SPENDING_INSIGHTS)
                             currentIntent?.removeExtra(EXTRA_SHORTCUT_DESTINATION)
                             currentIntent?.data = null
                             isNavigatingForward = true
