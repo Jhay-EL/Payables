@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:clipToOutline="true">
+    android:clipToOutline="true"
+    tools:targetApi="s">
 
     <!-- Background Image -->
     <ImageView
@@ -35,7 +37,7 @@
             android:textColor="@color/widget_default_text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Due tomorrow"
+            android:text="@string/widget_ui_due_tomorrow"
             android:textSize="16sp"
             android:textStyle="normal" />
 
@@ -45,7 +47,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="€ 999.99"
+            android:text="@string/widget_placeholder_amount_sample"
             android:textSize="24sp"
             android:textStyle="bold" />
 

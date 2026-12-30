@@ -6,6 +6,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_dark_background"
     android:clipToOutline="true"
+    tools:targetApi="s"
     tools:ignore="HardcodedText">
 
     <LinearLayout
