@@ -1,6 +1,5 @@
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">Tout</string>
     <string name="widget_ui_filter_this_week">Cette semaine</string>
     <string name="widget_ui_filter_this_month">Ce mois-ci</string>
     <string name="widget_ui_total_active">Total actif</string>
@@ -77,4 +76,9 @@
     <string name="ai_summary_fallback_remaining">%1$d paiement(s) dû(s) %2$s (%3$s) dont %4$s.</string>
     <string name="ai_summary_fallback_next">Aucun paiement dû %1$s. Prochain : %2$s le %3$s.</string>
     <string name="ai_summary_fallback_clear">Tout est en ordre %1$s pour vos %2$d paiements actifs.</string>
+    <string name="notif_channel_price_alert_name">Alertes de hausse de prix</string>
+    <string name="notif_channel_price_alert_desc">Alertes lorsqu\'une hausse de prix d\'abonnement est détectée pour vos paiements</string>
+    <string name="price_alert_notif_title_one">Alerte de hausse de prix : %1$s</string>
+    <string name="price_alert_notif_title_other">%1$d alertes de hausse de prix d\'abonnements</string>
+    <string name="price_alert_notif_body_other">Actualités récentes sur une hausse de prix trouvées pour %1$s.</string>
 </resources>

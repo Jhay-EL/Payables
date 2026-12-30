@@ -75,7 +75,7 @@
     <string name="restore_failed_backup_reason">Failed to restore backup: %1$s</string>
     <string name="restore_unknown_error">Unknown error</string>
     <string name="restore_json_title">JSON Restore</string>
-    <string name="restore_in_progress">Restoring backup...</string>
+    <string name="restore_in_progress">Restoring backup…</string>
     <string name="restore_json_subtitle">Select a .json file</string>
     <string name="restore_conflict_title_remaining">Conflict Detected (%1$d left)</string>
     <string name="restore_conflict_title">Conflict Detected</string>
@@ -96,7 +96,7 @@
     <string name="about_feature_tracking_title">Smart Bill &amp; Subscription Tracking</string>
     <string name="about_feature_tracking_desc">Manage recurring and one-time payables with price history, custom categories, payment methods, and brand logos.</string>
     <string name="about_feature_ai_title">AI Advisor &amp; Email Scanner</string>
-    <string name="about_feature_ai_desc">Discover subscriptions 100% on-device from Gmail, Outlook, or IMAP (Nano or Local Model), and get Advisor insights with On-Device or Cloud Gemini.</string>
+    <string name="about_feature_ai_desc" formatted="false">Discover subscriptions 100% on-device from Gmail, Outlook, or IMAP (Nano or Local Model), and get Advisor insights with On-Device or Cloud Gemini.</string>
     <string name="about_feature_alerts_title">Flexible Alerts &amp; AI Summaries</string>
     <string name="about_feature_alerts_desc">Choose standard, urgent, or silent due-date notifications with Mark as Paid and Snooze actions, plus weekly and monthly AI recaps.</string>
     <string name="about_feature_insights_title">Spending Insights &amp; Multi-Currency</string>
@@ -112,8 +112,6 @@
     <string name="about_section_developer_privacy">Developer &amp; Privacy</string>
     <string name="about_developer_title">Developer</string>
     <string name="about_developer_name">Jhay EL</string>
-    <string name="about_privacy_policy_title">Privacy Policy</string>
-    <string name="about_privacy_policy_subtitle">We respect your privacy. Tap to read our policy.</string>
     <string name="about_privacy_merged_title">Privacy Policy · Encrypted &amp; Private</string>
     <string name="about_privacy_merged_goal_on_device">Built with a zero-tracking, local-first goal. All payables and credentials stay encrypted (AES-256) on your device, and On-Device AI (Gemini Nano / Local LiteRT-LM Model) processes AI locally without leaving your phone.</string>
     <string name="about_privacy_merged_goal_cloud">Built with a zero-tracking, local-first goal. All payables and your Gemini API key stay encrypted (AES-256) on your device, and Cloud AI requests go directly to Google\'s Gemini API without a Payables server.</string>

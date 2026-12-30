@@ -75,7 +75,7 @@
     <string name="restore_failed_backup_reason">Nabigong i-restore ang backup: %1$s</string>
     <string name="restore_unknown_error">Hindi matukoy na error</string>
     <string name="restore_json_title">JSON Restore</string>
-    <string name="restore_in_progress">Nire-restore ang backup...</string>
+    <string name="restore_in_progress">Nire-restore ang backup…</string>
     <string name="restore_json_subtitle">Pumili ng .json file</string>
     <string name="restore_conflict_title_remaining">May Nakitang Conflict (%1$d natitira)</string>
     <string name="restore_conflict_title">May Nakitang Conflict</string>
@@ -96,7 +96,7 @@
     <string name="about_feature_tracking_title">Smart na Pagsubaybay ng Bill at Subscription</string>
     <string name="about_feature_tracking_desc">Pamahalaan ang mga umuulit at isang beses na babayarin na may kasaysayan ng presyo, mga custom na kategorya, paraan ng pagbabayad, at logo ng brand.</string>
     <string name="about_feature_ai_title">AI Advisor at Email Scanner</string>
-    <string name="about_feature_ai_desc">Tuklasin ang mga subscription mula sa Gmail, Outlook, o IMAP, alamin ang mga overlap, at i-simulate ang matitipid gamit ang On-Device Gemini Nano o Cloud Gemini.</string>
+    <string name="about_feature_ai_desc" formatted="false">Tuklasin ang mga subscription mula sa Gmail, Outlook, o IMAP, alamin ang mga overlap, at i-simulate ang matitipid gamit ang On-Device Gemini Nano o Cloud Gemini.</string>
     <string name="about_feature_alerts_title">Flexible na Alerto at AI Summary</string>
     <string name="about_feature_alerts_desc">Pumili ng standard, urgent, o silent na notification sa takdang petsa na may mga aksyong Markahan bilang Bayad na at I-snooze, kasama ang lingguhan at buwanang AI recap.</string>
     <string name="about_feature_insights_title">Mga Insight sa Gastos at Multi-Currency</string>
@@ -110,8 +110,6 @@
     <string name="about_section_developer_privacy">Developer at Privacy</string>
     <string name="about_developer_title">Developer</string>
     <string name="about_developer_name">Jhay EL</string>
-    <string name="about_privacy_policy_title">Patakaran sa Privacy</string>
-    <string name="about_privacy_policy_subtitle">Iginagalang namin ang iyong privacy. I-tap para basahin ang aming patakaran.</string>
     <string name="about_view_summary">Tingnan ang Buod</string>
     <string name="about_full_policy">Buong Patakaran ↗</string>
     <string name="about_section_danger_zone">Danger Zone</string>
@@ -188,4 +186,10 @@
     <string name="erase_all_confirm_message">Sigurado ka ba talagang gusto mong alisin ang LAHAT ng data mula sa app na ito? Hindi na ito maibabalik.</string>
     <string name="erase_confirm">Kumpirmahin</string>
     <string name="erase_cancel">Kanselahin</string>
+    <string name="about_feature_price_tracker_title">Tagasubaybay ng Pagtaas ng Presyo at YTD</string>
+    <string name="about_feature_price_tracker_desc">I-scan ang Google News RSS para sa pagtaas ng presyo ng subscription gamit ang On-Device Gemini Nano, Cloud Gemini, o lokal na heuristics, galugarin ang mga graph bago at pagkatapos ng pagtaas, ihambing ang gastos mula simula ng taon, at i-enable ang opsyonal na mga alerto sa Wi-Fi.</string>
+    <string name="about_privacy_merged_title">Patakaran sa Privacy · Naka-encrypt at Pribado</string>
+    <string name="about_privacy_merged_goal_on_device">Binuo na may layuning zero-tracking at local-first. Lahat ng babayarin at kredensyal ay nananatiling naka-encrypt (AES-256) sa iyong device, at ang On-Device AI (Gemini Nano / Lokal na LiteRT-LM Model) ay nagpoproseso nang lokal nang hindi lumalabas sa iyong telepono.</string>
+    <string name="about_privacy_merged_goal_cloud">Binuo na may layuning zero-tracking at local-first. Lahat ng babayarin at ang iyong Gemini API key ay nananatiling naka-encrypt (AES-256) sa iyong device, at ang mga request ng Cloud AI ay direktang ipinapadala sa Gemini API ng Google nang walang server ng Payables.</string>
+    <string name="about_ai_disclosure">Paglalahad sa AI</string>
 </resources>

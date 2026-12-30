@@ -2,7 +2,7 @@
 <resources>
     <!-- AI Engine Settings -->
     <string name="ai_eng_title">Motor de IA</string>
-    <string name="ai_eng_subtitle">Elige cómo ejecuta Payables el análisis de IA para tu Asesor de suscripciones y el Escáner de correo con IA.</string>
+    <string name="ai_eng_subtitle" formatted="false">Elige cómo ejecuta Payables el análisis de IA para tu Asesor de suscripciones y el Escáner de correo con IA.</string>
     <string name="ai_eng_section_inference_mode">Modo de inferencia</string>
     <string name="ai_eng_mode_cloud">Nube (clave API)</string>
     <string name="ai_eng_mode_on_device_nano">Gemini Nano local</string>
@@ -34,7 +34,7 @@
     <string name="ai_eng_feature_advisor_title">Asesor de suscripciones con IA</string>
     <string name="ai_eng_feature_advisor_subtitle">Analiza gastos, detecta solapamientos y simula ahorros por cancelación</string>
     <string name="ai_eng_feature_scanner_title">Escáner de correo con IA</string>
-    <string name="ai_eng_feature_scanner_subtitle">Escanea bandejas de Gmail, Outlook o IMAP en busca de recibos y renovaciones</string>
+    <string name="ai_eng_feature_scanner_subtitle" formatted="false">Escanea bandejas de Gmail, Outlook o IMAP en busca de recibos y renovaciones</string>
     <string name="ai_eng_privacy_title">Cifrado y privado</string>
     <string name="ai_eng_privacy_on_device">Gemini Nano en el dispositivo se ejecuta localmente en la NPU/GPU de tu teléfono mediante Android AICore. Ninguna consulta ni dato de suscripción sale de tu dispositivo.</string>
     <string name="ai_eng_privacy_cloud">Tu clave API de Gemini se guarda con cifrado AES-256 en este dispositivo. Las solicitudes en la nube van directamente desde tu dispositivo a la API de Gemini de Google usando tu propia clave.</string>
@@ -48,7 +48,7 @@
 
     <!-- Email Scanner Settings -->
     <string name="email_scan_title">Escáner de correo con IA</string>
-    <string name="email_scan_subtitle">Conecta tus cuentas de correo para escanear recibos y renovaciones con tu motor de IA configurado.</string>
+    <string name="email_scan_subtitle" formatted="false">Conecta tus cuentas de correo para escanear recibos y renovaciones con tu motor de IA configurado.</string>
     <string name="email_scan_permission_approved">Permiso aprobado. Toca Probar conexión para verificar.</string>
     <string name="email_scan_section_ai_engine">Motor de IA</string>
     <string name="email_scan_engine_ready">Listo · Toca para cambiar de motor o modelo</string>
@@ -208,7 +208,7 @@
     <string name="app_api_title">API de la app</string>
     <string name="app_api_subtitle">Gestiona todas las claves API usadas en Payables. Todas se guardan localmente con cifrado AES-256. Deja Brandfetch o FreecurrencyAPI en blanco para usar la opción predeterminada integrada.</string>
     <string name="app_api_section_gemini">Google Gemini (IA)</string>
-    <string name="app_api_gemini_desc">Impulsa la IA en la nube para el Asesor de suscripciones, el Escáner de correo con IA y los Resúmenes con IA.</string>
+    <string name="app_api_gemini_desc" formatted="false">Impulsa la IA en la nube para el Asesor de suscripciones, el Escáner de correo con IA y los Resúmenes con IA.</string>
     <string name="app_api_gemini_link">Obtén una clave gratuita en aistudio.google.com</string>
     <string name="app_api_section_brandfetch">Brandfetch (Logotipos)</string>
     <string name="app_api_brandfetch_desc">Se utiliza para buscar y descargar logotipos de marca para tus pagos.</string>
@@ -314,7 +314,7 @@
     <string name="brand_logos_reset_confirm">Restablecer</string>
     <string name="brand_logos_reset_done">Restablecido al catálogo local preinstalado.</string>
     <string name="brand_logos_thesvg_link">Catálogo de código abierto theSVG</string>
-    <string name="brand_logos_offline_footer">Todos los logos incluidos funcionan 100% sin conexión. Buscar actualizaciones descarga solo las marcas nuevas desde thesvg.org en tu dispositivo.</string>
+    <string name="brand_logos_offline_footer" formatted="false">Todos los logos incluidos funcionan 100% sin conexión. Buscar actualizaciones descarga solo las marcas nuevas desde thesvg.org en tu dispositivo.</string>
     <string name="brand_logos_section_brandfetch">Brandfetch API (Respaldo / Secundario)</string>
     <string name="brand_logos_brandfetch_status_custom">Clave API personalizada activa</string>
     <string name="brand_logos_brandfetch_status_builtin">Clave API integrada activa</string>
@@ -322,4 +322,113 @@
     <string name="brand_logos_brandfetch_desc">Respaldo opcional en la nube para marcas regionales o de nicho que aún no están en theSVG. Tu clave se guarda localmente con cifrado AES-256.</string>
     <string name="brand_logos_manage_in_app_api">Gestionar clave de Brandfetch en App API</string>
     <string name="brand_logos_add_key_in_app_api">Añadir clave de Brandfetch en App API</string>
+    <string name="ai_eng_section_cloud_setup">Configuración en la nube</string>
+    <string name="ai_eng_section_nano_setup">Configuración de Gemini Nano</string>
+    <string name="ai_eng_section_local_setup">Configuración de modelo local</string>
+    <string name="ai_eng_mode_cloud_subtitle_ready">Gemini %1$s · Clave API configurada</string>
+    <string name="ai_eng_mode_cloud_subtitle_missing">Usa tu propia clave API de Gemini</string>
+    <string name="ai_eng_mode_nano_subtitle_ready">Android AICore · Listo sin conexión</string>
+    <string name="ai_eng_mode_nano_subtitle_download">Android AICore · Descarga requerida</string>
+    <string name="ai_eng_mode_nano_subtitle_checking">Android AICore · Comprobando compatibilidad…</string>
+    <string name="ai_eng_mode_nano_subtitle_unsupported">No compatible con este dispositivo</string>
+    <string name="ai_eng_mode_local_model">Modelo local</string>
+    <string name="ai_eng_mode_local_subtitle_ready">%1$s (%2$s) · Mayor consumo de batería</string>
+    <string name="ai_eng_mode_local_subtitle_empty">Importar modelo .litertlm · Mayor consumo de batería</string>
+    <string name="ai_eng_local_description" formatted="false">Ejecuta un modelo .litertlm importado (como Gemma, Qwen o Phi) 100% localmente mediante LiteRT-LM: sin clave API, funciona sin conexión y mantiene todos tus datos de suscripciones y correos en tu dispositivo.</string>
+    <string name="ai_eng_local_battery_title">Mayor consumo de batería</string>
+    <string name="ai_eng_local_battery_disclaimer">Ejecutar un modelo de IA local en tu teléfono consume bastante más batería y memoria durante el análisis que Cloud Gemini o Gemini Nano.</string>
+    <string name="ai_eng_local_edge_gallery_detected">Google AI Edge Gallery instalada</string>
+    <string name="ai_eng_local_edge_gallery_note">El entorno aislado de Android impide leer modelos directamente del almacenamiento privado de Edge Gallery. Guarda o exporta un modelo .litertlm a una carpeta accesible (como Descargas) e impórtalo arriba.</string>
+    <string name="ai_eng_local_edge_gallery_open">Abrir Edge Gallery</string>
+    <string name="ai_eng_local_import_source_title">Dónde obtener modelos</string>
+    <string name="ai_eng_local_import_hint">Selecciona cualquier archivo de modelo .litertlm compatible (p. ej., Gemma, Qwen o Phi) desde el almacenamiento de tu dispositivo, como Descargas.</string>
+    <string name="ai_eng_local_model_not_imported">Aún no se ha importado ningún modelo .litertlm.</string>
+    <string name="ai_eng_local_model_ready">Modelo local cargado y listo.</string>
+    <string name="ai_eng_local_importing">Importando modelo…</string>
+    <string name="ai_eng_local_importing_progress">Importando modelo (%1$s / %2$s)…</string>
+    <string name="ai_eng_local_importing_bytes">Importando modelo (%1$s copiados)…</string>
+    <string name="ai_eng_local_import_button">Importar modelo .litertlm</string>
+    <string name="ai_eng_local_replace_button">Reemplazar</string>
+    <string name="ai_eng_local_remove_button">Eliminar</string>
+    <string name="ai_eng_local_unload_button">Liberar</string>
+    <string name="ai_eng_local_unloading">Liberando memoria…</string>
+    <string name="ai_eng_local_unloaded_snackbar">Modelo local liberado de la memoria.</string>
+    <string name="ai_eng_local_status_in_memory">Cargado en memoria</string>
+    <string name="ai_eng_local_status_on_disk">Listo en disco (no cargado en memoria)</string>
+    <string name="ai_eng_local_load_button">Cargar modelo</string>
+    <string name="ai_eng_local_loading">Cargando…</string>
+    <string name="ai_eng_local_load_success">Modelo local cargado en memoria y listo.</string>
+    <string name="ai_eng_local_load_failed">No se pudo cargar el modelo local: %1$s</string>
+    <string name="ai_eng_local_import_success">%1$s importado.</string>
+    <string name="ai_eng_local_import_error">No se pudo importar el archivo del modelo.</string>
+    <string name="ai_eng_local_backend_label">Acelerador de hardware</string>
+    <string name="ai_eng_local_backend_gpu_note">Usa aceleración por GPU y cambia automáticamente a CPU si no es compatible.</string>
+    <string name="ai_eng_local_remove_dialog_title">¿Eliminar modelo local?</string>
+    <string name="ai_eng_local_remove_dialog_message">¿Eliminar %1$s del almacenamiento interno de Payables para liberar %2$s?</string>
+    <string name="ai_eng_local_remove_confirm">Eliminar</string>
+    <string name="ai_eng_local_cancel">Cancelar</string>
+    <string name="ai_eng_feature_price_tracker_title">Monitor de subidas de precio</string>
+    <string name="ai_eng_feature_price_tracker_subtitle">Escanear Google News RSS y verificar subidas de suscripciones con IA</string>
+    <string name="ai_eng_privacy_local_model" formatted="false">Tu modelo .litertlm importado se ejecuta 100% localmente dentro de Payables mediante LiteRT-LM. Ningún prompt, recibo ni dato de suscripción sale jamás de tu dispositivo.</string>
+    <string name="ai_eng_privacy_tap_hint">Toca para ver la información completa sobre datos y privacidad de IA</string>
+    <string name="ai_eng_disclosure_title">Datos y privacidad de la IA</string>
+    <string name="ai_eng_disclosure_subtitle">Cómo Payables analiza, minimiza y protege tus datos en las funciones con IA.</string>
+    <string name="ai_eng_disclosure_section_engine">Inferencia y cifrado</string>
+    <string name="ai_eng_disclosure_engine_nano_title">Gemini Nano en el dispositivo (Android AICore)</string>
+    <string name="ai_eng_disclosure_engine_nano_body">Todos los prompts y respuestas se ejecutan sin conexión en la NPU/GPU de tu dispositivo mediante ML Kit GenAI y Android AICore. Los detalles de tus suscripciones y fragmentos de correo nunca salen de tu teléfono.</string>
+    <string name="ai_eng_disclosure_engine_local_title">Modelo local (.litertlm importado vía LiteRT-LM)</string>
+    <string name="ai_eng_disclosure_engine_local_body">Los modelos .litertlm importados se guardan de forma privada en el almacenamiento interno de Payables y se ejecutan completamente sin conexión mediante LiteRT-LM. Puedes eliminar el modelo importado en cualquier momento aquí o en Borrar datos.</string>
+    <string name="ai_eng_disclosure_engine_cloud_title">Cloud Gemini (Tu propia clave API)</string>
+    <string name="ai_eng_disclosure_engine_cloud_body">Tu clave API de Gemini se cifra localmente con AES-256 (Android Keystore / EncryptedSharedPreferences). Las solicitudes viajan directamente desde tu teléfono a la API de Gemini de Google por HTTPS: Payables no opera ningún servidor proxy ni de telemetría.</string>
+    <string name="ai_eng_disclosure_section_features">Tratamiento de datos por función</string>
+    <string name="ai_eng_disclosure_advisor_body">1. Cálculo local primero: los totales, porcentajes por categoría y ahorros del simulador de cancelación se calculan localmente en Kotlin.\n2. Resumen mínimo: solo se incluyen nombres de suscripciones, etiquetas de plan, ciclos de facturación, importes normalizados, categorías y cambios de precio recientes.\n3. Excluidos: nunca se envían notas personales, URLs ni números completos de tarjeta o cuenta.</string>
+    <string name="ai_eng_disclosure_scanner_body">1. Conexión directa: se conecta directamente desde tu dispositivo a Gmail/Outlook (OAuth) o IMAP.\n2. Solo IA en el dispositivo: el Escáner de correo con IA usa exclusivamente Gemini Nano en el dispositivo o tu modelo local .litertlm; Cloud Gemini está desactivado para el escaneo de correos.\n3. Prefiltro y ocultación local: elimina HTML/scripts, descarta códigos OTP, restablecimientos de contraseña y avisos de envío, oculta números completos de tarjeta e IBAN y limita los fragmentos a 900 caracteres en el dispositivo.</string>
+    <string name="ai_eng_disclosure_price_tracker_body">1. Solo consulta de servicios: consulta fuentes RSS públicas de Google News usando únicamente nombres limpios de suscripciones (omitiendo recibos personales genéricos como alquiler o suministros).\n2. Filtro local de palabras clave: limita los resultados a los últimos 60 días y a términos de subidas de precio antes de ejecutar la IA.\n3. Respaldo local: si no hay ningún motor de IA activo, Payables usa coincidencia determinista de patrones en el dispositivo sin llamadas a IA.</string>
+    <string name="ai_eng_disclosure_section_retention">Almacenamiento y control</string>
+    <string name="ai_eng_disclosure_retention_body">Los informes del Asesor de IA, las alertas de subidas de precio y las cuentas de correo se guardan localmente en preferencias cifradas con AES-256. Puedes cambiar entre IA en el dispositivo y en la nube en cualquier momento, o borrar todos los datos de IA en caché desde Ajustes → Acerca de Payables → Borrar datos.</string>
+    <string name="ai_eng_disclosure_close">Entendido</string>
+    <string name="cloud_ai_consent_title">Información sobre datos de Cloud Gemini</string>
+    <string name="cloud_ai_consent_body">Has seleccionado Cloud Gemini. Antes de enviar datos fuera de tu dispositivo:\n\n• Qué se envía: solo un resumen compacto de suscripciones (nombres, ciclos, importes normalizados, categorías) para el Asesor de IA, o nombres públicos de servicios para el Monitor de subidas de precio.\n• Excluidos: nunca se envían correos, notas personales, URLs ni números completos de cuenta o tarjeta (el Escáner de correo se ejecuta siempre 100%% en el dispositivo).\n• Destino: se envía directamente desde tu dispositivo por HTTPS a la API de Gemini de Google usando tu propia clave API; Payables no opera ningún servidor proxy.\n\nPuedes cambiar a Gemini Nano en el dispositivo o a un Modelo local 100%% sin conexión en cualquier momento desde Ajustes → Motor de IA.</string>
+    <string name="cloud_ai_consent_agree">Aceptar y continuar</string>
+    <string name="cloud_ai_consent_cancel">Cancelar</string>
+    <string name="gmail_oauth_consent_title">Información sobre el acceso a Gmail</string>
+    <string name="gmail_oauth_consent_body">Payables solicita acceso de solo lectura a Gmail (gmail.readonly) únicamente para detectar suscripciones recurrentes, facturas y recibos de renovación en tu bandeja de entrada.\n\n• Solo IA 100%% en el dispositivo: el escaneo de correos se ejecuta exclusivamente mediante Gemini Nano en el dispositivo o tu modelo local .litertlm importado; Cloud Gemini está desactivado para el escaneo de correos, por lo que el contenido de tus correos nunca sale de tu dispositivo hacia ningún servidor de IA o del desarrollador.\n• Uso limitado: los correos coincidentes se filtran y censuran localmente, tú revisas cada elemento antes de guardarlo y Payables nunca vende tus datos de correo ni los usa para publicidad.</string>
+    <string name="gmail_oauth_consent_agree">Entendido, continuar</string>
+    <string name="gmail_oauth_consent_cancel">Cancelar</string>
+    <string name="email_scan_engine_local_model_not_ready">Modelo local no importado · Toca para importar</string>
+    <string name="email_scan_engine_on_device_only">IA en la nube desactivada para el escáner · Cambia a Nano o Modelo local</string>
+    <string name="email_scan_privacy_local_model" formatted="false">Por tu privacidad, el Escáner de correo con IA usa exclusivamente IA en el dispositivo (Gemini Nano o un modelo local .litertlm). La IA en la nube está desactivada para escanear correos. Con el Modelo local activo, los fragmentos de facturación coincidentes se analizan 100% localmente mediante tu modelo .litertlm importado. No se añade nada sin tu aprobación.</string>
+    <string name="email_scan_disclaimer">Aviso: Por tu privacidad, el Escáner de correo con IA utiliza estrictamente IA en el dispositivo (Gemini Nano o un modelo local .litertlm) para escanear correos; nunca se usa IA en la nube y el contenido de tus correos permanece en tu dispositivo. Revisa siempre los elementos detectados antes de guardarlos.</string>
+    <string name="email_scan_hint_on_device_only" formatted="false">El Escáner de correo con IA se ejecuta 100% en el dispositivo para proteger tu bandeja de entrada. Toca Motor de IA arriba para elegir Gemini Nano local o Modelo local.</string>
+    <string name="scan_rev_error_on_device_required">El Escáner de correo con IA requiere Gemini Nano en el dispositivo o un modelo local .litertlm. La IA en la nube no puede acceder a tus correos.</string>
+    <string name="scan_rev_error_local_model_not_ready">No hay ningún modelo local .litertlm importado. Importa uno en Ajustes → Motor de IA.</string>
+    <string name="agent_api_section_pending_reviews">Revisiones pendientes</string>
+    <string name="agent_api_pending_reviews_title">Revisar pagos redactados por IA (%1$d)</string>
+    <string name="agent_api_pending_reviews_subtitle">Confirma o edita los pagos creados por agentes de voz con IA antes de guardarlos</string>
+    <string name="agent_review_title">Revisar pago de IA</string>
+    <string name="agent_review_subtitle">Revisa, edita o descarta los pagos creados por un agente de IA externo antes de añadirlos a tu base de datos.</string>
+    <string name="agent_review_empty_title">No hay pagos de IA pendientes</string>
+    <string name="agent_review_empty_subtitle">Cuando un asistente de voz prepare un nuevo pago, aparecerá aquí para tu aprobación antes de guardarse.</string>
+    <string name="agent_review_confirm_all">Añadir todos (%1$d)</string>
+    <string name="agent_review_discard_all">Descartar todos</string>
+    <string name="agent_review_confirm_add">Añadir</string>
+    <string name="agent_review_edit">Editar</string>
+    <string name="agent_review_discard">Descartar</string>
+    <string name="agent_review_one_time">Único</string>
+    <string name="agent_review_meta_line">%1$s • Vence %2$s • %3$s</string>
+    <string name="agent_review_duplicate_warning">Ya existe un pago con este nombre</string>
+    <string name="agent_review_added_snackbar">Se añadió \"%1$s\" a Payables</string>
+    <string name="agent_review_notif_title">Revisar nuevo pago: %1$s</string>
+    <string name="agent_review_notif_body">%1$s (%2$s, vence %3$s) preparado por el agente de IA. Toca para revisar y guardar.</string>
+    <string name="app_api_rate_source_freecurrency">Fuente de cambio activa: FreecurrencyAPI · %1$s</string>
+    <string name="app_api_rate_source_fawazahmed0">Fuente de cambio activa: fawazahmed0 Currency API (respaldo sin clave) · %1$s</string>
+    <string name="app_api_rate_source_frankfurter">Fuente de cambio activa: Frankfurter / BCE (respaldo sin clave) · %1$s</string>
+    <string name="app_api_section_transparency">Servicios conectados y transparencia</string>
+    <string name="app_api_transparency_subtitle">Payables no opera servidores backend propios. Cada punto de conexión externo listado abajo se consulta directamente desde tu dispositivo por HTTPS con datos mínimos:</string>
+    <string name="app_api_svc_gemini_title">Google Gemini API (generativelanguage.googleapis.com)</string>
+    <string name="app_api_svc_gemini_desc">IA en la nube opcional con tu propia clave para el Asesor de suscripciones, Monitor de subidas de precio y Resúmenes de IA. El Escáner de correo nunca usa IA en la nube.</string>
+    <string name="app_api_svc_brandfetch_title">theSVG sin conexión y Brandfetch API (api.brandfetch.io)</string>
+    <string name="app_api_svc_brandfetch_desc">Busca primero localmente en los logotipos preinstalados sin conexión de theSVG. Solo envía un nombre de marca o dominio a Brandfetch al recurrir a la nube (o consulta thesvg.org cuando buscas manualmente actualizaciones del catálogo).</string>
+    <string name="app_api_svc_currency_title">FreecurrencyAPI y respaldo de divisas sin clave</string>
+    <string name="app_api_svc_currency_desc">Consulta primero api.freecurrencyapi.com y, como respaldo, usa fawazahmed0/currency-api (CC0 1.0 vía jsDelivr / Cloudflare Pages) y api.frankfurter.dev (BCE). Solo envía el código de 3 letras de tu divisa base.</string>
 </resources>

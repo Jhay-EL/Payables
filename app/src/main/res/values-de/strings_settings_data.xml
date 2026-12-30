@@ -75,7 +75,7 @@
     <string name="restore_failed_backup_reason">Wiederherstellung fehlgeschlagen: %1$s</string>
     <string name="restore_unknown_error">Unbekannter Fehler</string>
     <string name="restore_json_title">JSON-Wiederherstellung</string>
-    <string name="restore_in_progress">Sicherung wird wiederhergestellt...</string>
+    <string name="restore_in_progress">Sicherung wird wiederhergestellt…</string>
     <string name="restore_json_subtitle">Eine .json-Datei auswählen</string>
     <string name="restore_conflict_title_remaining">Konflikt erkannt (noch %1$d)</string>
     <string name="restore_conflict_title">Konflikt erkannt</string>
@@ -96,7 +96,7 @@
     <string name="about_feature_tracking_title">Smarte Rechnungs- &amp; Aboverwaltung</string>
     <string name="about_feature_tracking_desc">Verwalte wiederkehrende und einmalige Zahlungen mit Preisverlauf, eigenen Kategorien, Zahlungsmethoden und Markenlogos.</string>
     <string name="about_feature_ai_title">KI-Berater &amp; E-Mail-Scanner</string>
-    <string name="about_feature_ai_desc">Erkenne Abos in Gmail, Outlook oder IMAP, finde Überschneidungen und simuliere Ersparnisse mit lokalem Gemini Nano oder Cloud-Gemini.</string>
+    <string name="about_feature_ai_desc" formatted="false">Erkenne Abos in Gmail, Outlook oder IMAP, finde Überschneidungen und simuliere Ersparnisse mit lokalem Gemini Nano oder Cloud-Gemini.</string>
     <string name="about_feature_alerts_title">Flexible Erinnerungen &amp; KI-Zusammenfassungen</string>
     <string name="about_feature_alerts_desc">Wähle normale, dringende oder stille Fälligkeitsbenachrichtigungen mit „Als bezahlt markieren“ und Schlummerfunktion sowie wöchentlichen und monatlichen KI-Rückblicken.</string>
     <string name="about_feature_insights_title">Ausgaben-Einblicke &amp; Mehrwährung</string>
@@ -110,8 +110,6 @@
     <string name="about_section_developer_privacy">Entwickler &amp; Datenschutz</string>
     <string name="about_developer_title">Entwickler</string>
     <string name="about_developer_name">Jhay EL</string>
-    <string name="about_privacy_policy_title">Datenschutzerklärung</string>
-    <string name="about_privacy_policy_subtitle">Wir respektieren deine Privatsphäre. Zum Lesen antippen.</string>
     <string name="about_view_summary">Kurzfassung</string>
     <string name="about_full_policy">Vollständige Erklärung ↗</string>
     <string name="about_section_danger_zone">Gefahrenbereich</string>
@@ -188,4 +186,10 @@
     <string name="erase_all_confirm_message">Bist du dir absolut sicher, dass du ALLE Daten aus dieser App entfernen möchtest? Diese Aktion kann nicht rückgängig gemacht werden.</string>
     <string name="erase_confirm">Bestätigen</string>
     <string name="erase_cancel">Abbrechen</string>
+    <string name="about_feature_price_tracker_title">Preiserhöhungs-Tracker &amp; YTD</string>
+    <string name="about_feature_price_tracker_desc">Durchsuche Google News RSS per On-Device Gemini Nano, Cloud Gemini oder lokaler Heuristik nach Abo-Preiserhöhungen, sieh dir Vorher-Nachher-Diagramme an, vergleiche Ausgaben im laufenden Jahr (YTD) und aktiviere optionale WLAN-Hinweise.</string>
+    <string name="about_privacy_merged_title">Datenschutz · Verschlüsselt &amp; privat</string>
+    <string name="about_privacy_merged_goal_on_device">Entwickelt nach dem Prinzip „Local-First“ ohne Tracking. Alle Zahlungen und Zugangsdaten bleiben verschlüsselt (AES-256) auf deinem Gerät, und On-Device-KI (Gemini Nano / Lokales LiteRT-LM-Modell) verarbeitet Daten lokal, ohne dein Smartphone zu verlassen.</string>
+    <string name="about_privacy_merged_goal_cloud">Entwickelt nach dem Prinzip „Local-First“ ohne Tracking. Alle Zahlungen und dein Gemini-API-Schlüssel bleiben verschlüsselt (AES-256) auf deinem Gerät, und Cloud-KI-Anfragen gehen direkt an die Gemini-API von Google — ohne Payables-Server.</string>
+    <string name="about_ai_disclosure">KI-Datenschutzhinweis</string>
 </resources>

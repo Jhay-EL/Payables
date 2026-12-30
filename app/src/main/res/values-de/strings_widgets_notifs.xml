@@ -1,6 +1,5 @@
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">Alle</string>
     <string name="widget_ui_filter_this_week">Diese Woche</string>
     <string name="widget_ui_filter_this_month">Dieser Monat</string>
     <string name="widget_ui_total_active">Aktiv gesamt</string>
@@ -77,4 +76,9 @@
     <string name="ai_summary_fallback_remaining">%1$d Zahlung(en) fällig für %2$s (%3$s), u. a. %4$s.</string>
     <string name="ai_summary_fallback_next">Keine Zahlungen fällig für %1$s. Als Nächstes: %2$s am %3$s.</string>
     <string name="ai_summary_fallback_clear">Alles erledigt für %1$s bei deinen %2$d aktiven Zahlungen.</string>
+    <string name="notif_channel_price_alert_name">Preiserhöhungshinweise</string>
+    <string name="notif_channel_price_alert_desc">Benachrichtigungen bei erkannten Preiserhöhungsmeldungen für deine Abos</string>
+    <string name="price_alert_notif_title_one">Preiserhöhungshinweis: %1$s</string>
+    <string name="price_alert_notif_title_other">%1$d Abo-Preiserhöhungshinweise</string>
+    <string name="price_alert_notif_body_other">Aktuelle Preiserhöhungsmeldungen gefunden für %1$s.</string>
 </resources>

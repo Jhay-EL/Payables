@@ -2,7 +2,7 @@
 <resources>
     <!-- AI Engine Settings -->
     <string name="ai_eng_title">AI Engine</string>
-    <string name="ai_eng_subtitle">Piliin kung paano patatakbuhin ng Payables ang pagsusuri ng AI para sa iyong Subscription Advisor at AI Email Scanner.</string>
+    <string name="ai_eng_subtitle" formatted="false">Piliin kung paano patatakbuhin ng Payables ang pagsusuri ng AI para sa iyong Subscription Advisor at AI Email Scanner.</string>
     <string name="ai_eng_section_inference_mode">Mode ng Inference</string>
     <string name="ai_eng_mode_cloud">Cloud (API Key)</string>
     <string name="ai_eng_mode_on_device_nano">On-Device Nano</string>
@@ -34,7 +34,7 @@
     <string name="ai_eng_feature_advisor_title">AI Subscription Advisor</string>
     <string name="ai_eng_feature_advisor_subtitle">Suriin ang gastos, tuklasin ang mga overlap at i-simulate ang matitipid sa pagkansela</string>
     <string name="ai_eng_feature_scanner_title">AI Email Scanner</string>
-    <string name="ai_eng_feature_scanner_subtitle">I-scan ang mga inbox ng Gmail, Outlook, o IMAP para sa mga resibo at renewal</string>
+    <string name="ai_eng_feature_scanner_subtitle" formatted="false">I-scan ang mga inbox ng Gmail, Outlook, o IMAP para sa mga resibo at renewal</string>
     <string name="ai_eng_privacy_title">Naka-encrypt at Pribado</string>
     <string name="ai_eng_privacy_on_device">Tumatakbo nang lokal ang On-Device Gemini Nano sa NPU/GPU ng iyong telepono sa pamamagitan ng Android AICore. Walang mga prompt o data ng subscription ang lumalabas sa iyong device.</string>
     <string name="ai_eng_privacy_cloud">Ang iyong Gemini API key ay naka-save na may AES-256 encryption sa device na ito. Ang mga cloud request ay direktang ipinapadala mula sa iyong device patungo sa Gemini API ng Google gamit ang sarili mong key.</string>
@@ -48,7 +48,7 @@
 
     <!-- Email Scanner Settings -->
     <string name="email_scan_title">AI Email Scanner</string>
-    <string name="email_scan_subtitle">Ikonekta ang iyong mga email account para mag-scan ng mga resibo at renewal gamit ang naka-configure mong AI Engine.</string>
+    <string name="email_scan_subtitle" formatted="false">Ikonekta ang iyong mga email account para mag-scan ng mga resibo at renewal gamit ang naka-configure mong AI Engine.</string>
     <string name="email_scan_permission_approved">Naaprubahan ang pahintulot. I-tap ang Subukan ang Koneksyon para ma-verify.</string>
     <string name="email_scan_section_ai_engine">AI Engine</string>
     <string name="email_scan_engine_ready">Handa na · I-tap para palitan ang engine o modelo</string>
@@ -208,7 +208,7 @@
     <string name="app_api_title">App API</string>
     <string name="app_api_subtitle">Pamahalaan ang lahat ng API key na ginagamit sa buong Payables. Ang lahat ng key ay naka-save nang lokal na may AES-256 encryption. Iwang blangko ang Brandfetch o FreecurrencyAPI para gamitin ang built-in na default.</string>
     <string name="app_api_section_gemini">Google Gemini (AI)</string>
-    <string name="app_api_gemini_desc">Nagpapagana sa Cloud AI para sa Subscription Advisor, AI Email Scanner, at Mga Buod ng AI.</string>
+    <string name="app_api_gemini_desc" formatted="false">Nagpapagana sa Cloud AI para sa Subscription Advisor, AI Email Scanner, at Mga Buod ng AI.</string>
     <string name="app_api_gemini_link">Kumuha ng libreng key sa aistudio.google.com</string>
     <string name="app_api_section_brandfetch">Brandfetch (Mga Logo)</string>
     <string name="app_api_brandfetch_desc">Ginagamit para maghanap at mag-download ng mga logo ng brand para sa iyong mga babayarin.</string>
@@ -219,7 +219,7 @@
     <string name="app_api_toast_saved_rates_updated">Na-save ang mga setting ng API at na-update ang mga rate</string>
     <string name="app_api_toast_reverted_default">Ibinalik sa default na mga setting ng API</string>
     <string name="app_api_toast_saved">Na-save ang mga setting ng API</string>
-    <string name="app_api_validating">Bine-verify...</string>
+    <string name="app_api_validating">Bine-verify…</string>
     <string name="app_api_save">I-save</string>
     <string name="app_api_key_label">API Key</string>
     <string name="app_api_key_placeholder_default">Gumagamit ng default (i-paste para palitan)</string>
@@ -314,7 +314,7 @@
     <string name="brand_logos_reset_confirm">I-reset ang Mga Update</string>
     <string name="brand_logos_reset_done">Naibalik sa naka-preinstall na offline catalog.</string>
     <string name="brand_logos_thesvg_link">theSVG Open-Source Catalog</string>
-    <string name="brand_logos_offline_footer">Lahat ng kasamang logo ay gumagana nang 100% offline. Ang pag-check ng updates ay nagda-download lamang ng mga bagong brand mula sa thesvg.org.</string>
+    <string name="brand_logos_offline_footer" formatted="false">Lahat ng kasamang logo ay gumagana nang 100% offline. Ang pag-check ng updates ay nagda-download lamang ng mga bagong brand mula sa thesvg.org.</string>
     <string name="brand_logos_section_brandfetch">Brandfetch API (Fallback / Pangalawa)</string>
     <string name="brand_logos_brandfetch_status_custom">Aktibo ang custom na API key</string>
     <string name="brand_logos_brandfetch_status_builtin">Aktibo ang built-in na API key</string>
@@ -322,4 +322,113 @@
     <string name="brand_logos_brandfetch_desc">Opsyonal na cloud fallback para sa mga lokal o niche na brand na wala pa sa offline na theSVG catalog. Naka-encrypt locally gamit ang AES-256.</string>
     <string name="brand_logos_manage_in_app_api">Pamahalaan ang Brandfetch Key sa App API</string>
     <string name="brand_logos_add_key_in_app_api">Magdagdag ng Brandfetch Key sa App API</string>
+    <string name="ai_eng_section_cloud_setup">Configuration ng Cloud</string>
+    <string name="ai_eng_section_nano_setup">Setup ng Gemini Nano</string>
+    <string name="ai_eng_section_local_setup">Setup ng Lokal na Modelo</string>
+    <string name="ai_eng_mode_cloud_subtitle_ready">Gemini %1$s · Naka-configure ang API key</string>
+    <string name="ai_eng_mode_cloud_subtitle_missing">Gumagamit ng sarili mong Gemini API key</string>
+    <string name="ai_eng_mode_nano_subtitle_ready">Android AICore · Handa offline</string>
+    <string name="ai_eng_mode_nano_subtitle_download">Android AICore · Kailangang i-download</string>
+    <string name="ai_eng_mode_nano_subtitle_checking">Android AICore · Sinusuri ang suporta…</string>
+    <string name="ai_eng_mode_nano_subtitle_unsupported">Hindi sinusuportahan sa device na ito</string>
+    <string name="ai_eng_mode_local_model">Lokal na Modelo</string>
+    <string name="ai_eng_mode_local_subtitle_ready">%1$s (%2$s) · Mas malakas gumamit ng baterya</string>
+    <string name="ai_eng_mode_local_subtitle_empty">Mag-import ng .litertlm model · Mas malakas gumamit ng baterya</string>
+    <string name="ai_eng_local_description" formatted="false">Pinatatakbo ang na-import na .litertlm model (gaya ng Gemma, Qwen, o Phi) nang 100% lokal sa pamamagitan ng LiteRT-LM — hindi kailangan ng API key, gumagana offline, at pinapanatili ang lahat ng data ng subscription at email sa iyong device.</string>
+    <string name="ai_eng_local_battery_title">Mas Mataas na Paggamit ng Baterya</string>
+    <string name="ai_eng_local_battery_disclaimer">Ang pagpapatakbo ng lokal na AI model sa iyong telepono ay mas malakas gumamit ng baterya at memory habang nagsusuri kumpara sa Cloud Gemini o Gemini Nano.</string>
+    <string name="ai_eng_local_edge_gallery_detected">Naka-install ang Google AI Edge Gallery</string>
+    <string name="ai_eng_local_edge_gallery_note">Pinipigilan ng app sandbox ng Android ang direktang pagbasa ng mga modelo sa loob ng pribadong storage ng Edge Gallery. I-save o i-export ang .litertlm model sa naa-access na folder (gaya ng Downloads) at i-import ito sa itaas.</string>
+    <string name="ai_eng_local_edge_gallery_open">Buksan ang Edge Gallery</string>
+    <string name="ai_eng_local_import_source_title">Saan makakakuha ng mga modelo</string>
+    <string name="ai_eng_local_import_hint">Pumili ng anumang tugmang .litertlm model file (hal., Gemma, Qwen, o Phi) mula sa storage ng iyong device gaya ng Downloads.</string>
+    <string name="ai_eng_local_model_not_imported">Wala pang na-import na .litertlm model.</string>
+    <string name="ai_eng_local_model_ready">Na-load at handa na ang lokal na modelo.</string>
+    <string name="ai_eng_local_importing">Ini-import ang modelo…</string>
+    <string name="ai_eng_local_importing_progress">Ini-import ang modelo (%1$s / %2$s)…</string>
+    <string name="ai_eng_local_importing_bytes">Ini-import ang modelo (%1$s nakopya)…</string>
+    <string name="ai_eng_local_import_button">Mag-import ng .litertlm Model</string>
+    <string name="ai_eng_local_replace_button">Palitan</string>
+    <string name="ai_eng_local_remove_button">Alisin</string>
+    <string name="ai_eng_local_unload_button">I-unload</string>
+    <string name="ai_eng_local_unloading">Ina-unload…</string>
+    <string name="ai_eng_local_unloaded_snackbar">Na-unload na mula sa memory ang lokal na modelo.</string>
+    <string name="ai_eng_local_status_in_memory">Naka-load sa memory</string>
+    <string name="ai_eng_local_status_on_disk">Handa sa disk (hindi naka-load sa memory)</string>
+    <string name="ai_eng_local_load_button">I-load ang Modelo</string>
+    <string name="ai_eng_local_loading">Nilo-load…</string>
+    <string name="ai_eng_local_load_success">Na-load sa memory at handa na ang lokal na modelo.</string>
+    <string name="ai_eng_local_load_failed">Hindi ma-load ang lokal na modelo: %1$s</string>
+    <string name="ai_eng_local_import_success">Na-import ang %1$s.</string>
+    <string name="ai_eng_local_import_error">Hindi ma-import ang file ng modelo.</string>
+    <string name="ai_eng_local_backend_label">Hardware Accelerator</string>
+    <string name="ai_eng_local_backend_gpu_note">Gumagamit ng GPU acceleration at awtomatikong babalik sa CPU kung hindi sinusuportahan.</string>
+    <string name="ai_eng_local_remove_dialog_title">Alisin ang Lokal na Modelo?</string>
+    <string name="ai_eng_local_remove_dialog_message">I-delete ang %1$s mula sa internal storage ng Payables upang magbakante ng %2$s?</string>
+    <string name="ai_eng_local_remove_confirm">Alisin</string>
+    <string name="ai_eng_local_cancel">Kanselahin</string>
+    <string name="ai_eng_feature_price_tracker_title">Tagasubaybay ng Pagtaas ng Presyo</string>
+    <string name="ai_eng_feature_price_tracker_subtitle">I-scan ang Google News RSS at i-verify ang pagtaas ng presyo ng subscription gamit ang AI</string>
+    <string name="ai_eng_privacy_local_model" formatted="false">Tumatakbo nang 100% lokal sa loob ng Payables ang na-import mong .litertlm model sa pamamagitan ng LiteRT-LM. Walang prompt, resibo, o data ng subscription ang kailanman lumalabas sa iyong device.</string>
+    <string name="ai_eng_privacy_tap_hint">I-tap para sa buong paglalahad sa data at privacy ng AI</string>
+    <string name="ai_eng_disclosure_title">Paglalahad sa Data at Privacy ng AI</string>
+    <string name="ai_eng_disclosure_subtitle">Kung paano sinusuri, binabawasan, at pinoprotektahan ng Payables ang iyong data sa mga tampok na pinapagana ng AI.</string>
+    <string name="ai_eng_disclosure_section_engine">Inference at Encryption</string>
+    <string name="ai_eng_disclosure_engine_nano_title">On-Device Gemini Nano (Android AICore)</string>
+    <string name="ai_eng_disclosure_engine_nano_body">Lahat ng prompt at sagot ay tumatakbo offline sa NPU/GPU ng iyong device sa pamamagitan ng ML Kit GenAI at Android AICore. Hindi kailanman lumalabas sa iyong telepono ang mga detalye ng subscription at snippet ng email.</string>
+    <string name="ai_eng_disclosure_engine_local_title">Lokal na Modelo (Na-import na .litertlm via LiteRT-LM)</string>
+    <string name="ai_eng_disclosure_engine_local_body">Ang mga na-import na .litertlm model ay pribadong nakaimbak sa loob ng internal storage ng Payables at tumatakbo nang ganap na offline sa pamamagitan ng LiteRT-LM. Maaari mong alisin ang na-import na modelo anumang oras dito o sa Burahin ang Data.</string>
+    <string name="ai_eng_disclosure_engine_cloud_title">Cloud Gemini (Sarili Mong API Key)</string>
+    <string name="ai_eng_disclosure_engine_cloud_body">Ang iyong Gemini API key ay naka-encrypt nang lokal gamit ang AES-256 (Android Keystore / EncryptedSharedPreferences). Direktang dumadaloy ang mga request mula sa iyong telepono patungo sa Gemini API ng Google sa pamamagitan ng HTTPS — walang proxy o telemetry server ang Payables.</string>
+    <string name="ai_eng_disclosure_section_features">Pagproseso ng Data Bawat Tampok</string>
+    <string name="ai_eng_disclosure_advisor_body">1. Matematika muna: ang mga kabuuan, bahagi ng kategorya, at matitipid sa What-If na pagkansela ay kinakalkula nang lokal sa Kotlin.\n2. Minimal na snapshot: tanging mga pangalan ng subscription, label ng plano, siklo ng pagsingil, naka-normalize na halaga, kategorya, at kamakailang pagbabago ng presyo ang isinasama.\n3. Hindi kasama: ang mga personal na tala, URL, at buong numero ng card o account ay hindi kailanman ipinapadala.</string>
+    <string name="ai_eng_disclosure_scanner_body">1. Direktang koneksyon: direktang kumokonekta mula sa iyong device patungo sa Gmail/Outlook (OAuth) o IMAP.\n2. On-device AI lamang: ang AI Email Scanner ay eksklusibong gumagamit ng On-Device Gemini Nano o ng iyong Lokal na .litertlm Model — naka-disable ang Cloud Gemini para sa pag-scan ng email.\n3. Lokal na pre-filter at pag-redact: nag-aalis ng HTML/script, nagtatanggal ng mga OTP, password reset, at abiso sa pagpapadala, nagre-redact ng buong numero ng card at IBAN, at nililimitahan ang mga snippet (900 character) sa device.</string>
+    <string name="ai_eng_disclosure_price_tracker_body">1. Query ng serbisyo lamang: naghahanap sa pampublikong Google News RSS gamit lamang ang nilinis na pangalan ng subscription (nilalaktawan ang mga pangkalahatang personal na bill gaya ng renta o kuryente).\n2. Lokal na filter ng keyword: nililimitahan ang mga resulta sa nakaraang 60 araw at sa mga keyword ng pagtaas ng presyo bago tumakbo ang AI.\n3. Lokal na fallback: kung walang aktibong AI engine, gumagamit ang Payables ng deterministic na on-device pattern matching nang walang tawag sa AI.</string>
+    <string name="ai_eng_disclosure_section_retention">Storage at Kontrol</string>
+    <string name="ai_eng_disclosure_retention_body">Ang mga ulat ng AI Advisor, alerto sa pagtaas ng presyo, at email account ay nakaimbak nang lokal sa mga preference na naka-encrypt ng AES-256. Maaari kang lumipat sa pagitan ng On-Device at Cloud AI anumang oras, o burahin ang lahat ng naka-cache na data ng AI sa Mga Setting → Tungkol sa Payables → Burahin ang data.</string>
+    <string name="ai_eng_disclosure_close">Naintindihan</string>
+    <string name="cloud_ai_consent_title">Paglalahad sa Data ng Cloud Gemini</string>
+    <string name="cloud_ai_consent_body">Napili mo ang Cloud Gemini. Bago magpadala ng data palabas ng iyong device:\n\n• Ano ang ipinapadala: Tanging maikling buod ng subscription (mga pangalan, siklo, naka-normalize na halaga, kategorya) para sa AI Advisor o mga pampublikong pangalan ng serbisyo para sa Tagasubaybay ng Pagtaas ng Presyo.\n• Hindi kasama: Ang mga email, personal na tala, URL, at buong numero ng account/card ay hindi kailanman ipinapadala (ang AI Email Scanner ay laging tumatakbo nang 100%% on-device).\n• Patutunguhan: Direktang ipinapadala mula sa iyong device sa pamamagitan ng HTTPS patungo sa Gemini API ng Google gamit ang sarili mong API key — walang proxy server ang Payables.\n\nMaaari kang lumipat sa 100%% offline na On-Device Gemini Nano o Lokal na Modelo anumang oras sa Mga Setting → AI Engine.</string>
+    <string name="cloud_ai_consent_agree">Sumasang-ayon at Magpatuloy</string>
+    <string name="cloud_ai_consent_cancel">Kanselahin</string>
+    <string name="gmail_oauth_consent_title">Paglalahad sa Access sa Gmail</string>
+    <string name="gmail_oauth_consent_body">Humihiling ang Payables ng read-only na access sa Gmail (gmail.readonly) para lamang matukoy ang mga umuulit na subscription, bill, at resibo ng renewal sa loob ng iyong inbox.\n\n• 100%% On-Device AI Lamang: Eksklusibong tumatakbo ang pag-scan ng email gamit ang On-Device Gemini Nano o ang na-import mong Lokal na .litertlm Model — naka-disable ang Cloud Gemini para sa pag-scan ng email, kaya hindi kailanman lumalabas ang nilalaman ng iyong email sa anumang AI o server ng developer.\n• Limitadong Paggamit: Lokal na sinasala at nire-redact ang mga tugmang email, sinusuri mo ang bawat item bago i-save, at hindi kailanman ibinebenta ng Payables ang data ng iyong email o ginagamit ito para sa pag-aanunsyo.</string>
+    <string name="gmail_oauth_consent_agree">Naintindihan Ko, Magpatuloy</string>
+    <string name="gmail_oauth_consent_cancel">Kanselahin</string>
+    <string name="email_scan_engine_local_model_not_ready">Hindi pa na-import ang lokal na modelo · I-tap para mag-import</string>
+    <string name="email_scan_engine_on_device_only">Naka-disable ang Cloud AI para sa Email Scanner · Lumipat sa Nano o Lokal na Modelo</string>
+    <string name="email_scan_privacy_local_model" formatted="false">Para sa iyong privacy, eksklusibong gumagamit ang AI Email Scanner ng On-Device AI (Gemini Nano o Lokal na .litertlm Model). Naka-disable ang Cloud AI para sa pag-scan ng email. Kapag aktibo ang Lokal na Modelo, ang mga tugmang snippet ng pagsingil ay sinusuri nang 100% lokal gamit ang na-import mong .litertlm model. Walang maidaragdag nang wala ang iyong pag-apruba.</string>
+    <string name="email_scan_disclaimer">Paalala: Para sa iyong privacy, mahigpit na gumagamit ang AI Email Scanner ng on-device AI (Gemini Nano o Lokal na .litertlm Model) sa pag-scan ng mga email—hindi kailanman ginagamit ang Cloud AI at nananatili sa iyong device ang nilalaman ng iyong email. Laging suriin ang mga natukoy na item bago i-save.</string>
+    <string name="email_scan_hint_on_device_only" formatted="false">Tumatakbo nang 100% on-device ang AI Email Scanner upang protektahan ang iyong inbox. I-tap ang AI Engine sa itaas upang pumili ng On-Device Nano o Lokal na Modelo.</string>
+    <string name="scan_rev_error_on_device_required">Kailangan ng AI Email Scanner ng On-Device Gemini Nano o Lokal na .litertlm Model. Hindi maaaring ma-access ng Cloud AI ang iyong mga email.</string>
+    <string name="scan_rev_error_local_model_not_ready">Walang na-import na lokal na .litertlm model. Mag-import sa Mga Setting → AI Engine.</string>
+    <string name="agent_api_section_pending_reviews">Mga Nakabinbing Pagsusuri</string>
+    <string name="agent_api_pending_reviews_title">Suriin ang mga Babayarin na Draft ng AI (%1$d)</string>
+    <string name="agent_api_pending_reviews_subtitle">Kumpirmahin o i-edit ang mga babayaring ginawa ng mga voice AI agent bago i-save</string>
+    <string name="agent_review_title">Suriin ang AI Babayarin</string>
+    <string name="agent_review_subtitle">Suriin, i-edit, o itapon ang mga babayaring ginawa ng panlabas na AI agent bago idagdag sa iyong database.</string>
+    <string name="agent_review_empty_title">Walang nakabinbing AI babayarin</string>
+    <string name="agent_review_empty_subtitle">Kapag gumawa ng draft ng bagong babayarin ang isang voice assistant, lalabas ito rito para sa iyong pag-apruba bago i-save.</string>
+    <string name="agent_review_confirm_all">Idagdag Lahat (%1$d)</string>
+    <string name="agent_review_discard_all">Itapon Lahat</string>
+    <string name="agent_review_confirm_add">Idagdag</string>
+    <string name="agent_review_edit">I-edit</string>
+    <string name="agent_review_discard">Itapon</string>
+    <string name="agent_review_one_time">Isang beses</string>
+    <string name="agent_review_meta_line">%1$s • Takda: %2$s • %3$s</string>
+    <string name="agent_review_duplicate_warning">Mayroon nang babayarin na may ganitong pangalan</string>
+    <string name="agent_review_added_snackbar">Idinagdag ang \"%1$s\" sa Payables</string>
+    <string name="agent_review_notif_title">Suriin ang bagong babayarin: %1$s</string>
+    <string name="agent_review_notif_body">%1$s (%2$s, takda %3$s) ay na-draft ng AI agent. I-tap upang suriin at i-save.</string>
+    <string name="app_api_rate_source_freecurrency">Aktibong pinagmulan ng rate: FreecurrencyAPI · %1$s</string>
+    <string name="app_api_rate_source_fawazahmed0">Aktibong pinagmulan ng rate: fawazahmed0 Currency API (Walang Key na Fallback) · %1$s</string>
+    <string name="app_api_rate_source_frankfurter">Aktibong pinagmulan ng rate: Frankfurter / ECB (Walang Key na Fallback) · %1$s</string>
+    <string name="app_api_section_transparency">Mga Nakakonektang Serbisyo at Transparency</string>
+    <string name="app_api_transparency_subtitle">Walang pinatatakbong backend server ng developer ang Payables. Ang bawat panlabas na endpoint sa ibaba ay direktang tinatawag mula sa iyong device sa pamamagitan ng HTTPS na may minimal na data:</string>
+    <string name="app_api_svc_gemini_title">Google Gemini API (generativelanguage.googleapis.com)</string>
+    <string name="app_api_svc_gemini_desc">Opt-in na Cloud AI gamit ang sarili mong key para sa Subscription Advisor, Price Tracker, at Mga Buod ng AI. Hindi kailanman gumagamit ng Cloud AI ang Email Scanner.</string>
+    <string name="app_api_svc_brandfetch_title">theSVG Offline at Brandfetch API (api.brandfetch.io)</string>
+    <string name="app_api_svc_brandfetch_desc">Unang itinutugma nang lokal ang mga naka-preinstall na offline logo ng theSVG. Nagpapadala lamang ng pangalan ng brand o domain sa Brandfetch kapag gumamit ng cloud fallback (o sumusuri sa thesvg.org kapag manu-mano kang naghanap ng mga update sa catalog).</string>
+    <string name="app_api_svc_currency_title">FreecurrencyAPI at Walang Key na FX Fallback</string>
+    <string name="app_api_svc_currency_desc">Unang nagtatanong sa api.freecurrencyapi.com, pagkatapos ay bumabalik sa fawazahmed0/currency-api (CC0 1.0 sa pamamagitan ng jsDelivr / Cloudflare Pages) at api.frankfurter.dev (ECB). Ang 3-letrang code ng iyong pangunahing currency lamang ang ipinapadala.</string>
 </resources>

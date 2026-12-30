@@ -9,27 +9,14 @@
     <string name="common_selected">Selecionado</string>
     <string name="common_open_settings">Abrir configurações</string>
     <string name="common_skip">Pular</string>
-    <string name="common_save">Salvar</string>
     <string name="common_cancel">Cancelar</string>
-    <string name="common_delete">Excluir</string>
     <string name="common_done">Concluir</string>
-    <string name="common_edit">Editar</string>
-    <string name="common_add">Adicionar</string>
-    <string name="common_close">Fechar</string>
-    <string name="common_search">Pesquisar</string>
     <string name="common_clear">Limpar</string>
     <string name="common_retry">Tentar novamente</string>
-    <string name="common_ok">OK</string>
     <string name="common_confirm">Confirmar</string>
     <string name="common_back">Voltar</string>
     <string name="common_continue">Continuar</string>
-    <string name="common_apply">Aplicar</string>
-    <string name="common_reset">Redefinir</string>
     <string name="common_loading">Carregando…</string>
-    <string name="common_enabled">Ativado</string>
-    <string name="common_disabled">Desativado</string>
-    <string name="common_yes">Sim</string>
-    <string name="common_no">Não</string>
 
     <!-- Alarm Permission Dialog -->
     <string name="alarm_permission_title">Permissão de alarme necessária</string>

@@ -120,7 +120,7 @@
     <string name="payable_badge_duplicate">Duplikat</string>
     <string name="payable_status_finished">Abgeschlossen</string>
     <string name="payable_status_paused">Pausiert</string>
-    <string name="payable_search_placeholder">Zahlungen suchen...</string>
+    <string name="payable_search_placeholder">Zahlungen suchen…</string>
     <string name="payable_cd_clear_search">Suche leeren</string>
     <string name="payable_cd_close_search">Suche schließen</string>
 
@@ -160,7 +160,6 @@
     <string name="add_payable_section_category_payment">Kategorie &amp; Zahlung</string>
     <string name="add_payable_label_category">Kategorie</string>
     <string name="add_payable_label_payment_method">Zahlungsmethode</string>
-    <string name="add_payable_payment_custom">Benutzerdefiniert</string>
     <string name="add_payable_section_customization">Anpassung</string>
     <string name="add_payable_color_title">Farbe</string>
     <string name="add_payable_color_subtitle">Akzentfarbe für deine Zahlung wählen</string>
@@ -301,13 +300,13 @@
     <string name="custom_icon_logos_header">Logos</string>
     <string name="custom_icon_logos_available">%1$d verfügbar</string>
     <string name="custom_icon_error_download">Logo konnte nicht heruntergeladen werden. Bitte versuche ein anderes Format.</string>
-    <string name="custom_icon_searching_query">Suche nach \"%1$s\"...</string>
-    <string name="custom_icon_searching_brands">Suche nach Marken...</string>
+    <string name="custom_icon_searching_query">Suche nach \"%1$s\"…</string>
+    <string name="custom_icon_searching_brands">Suche nach Marken…</string>
     <string name="custom_icon_empty_brand_title">Markenlogos finden</string>
     <string name="custom_icon_empty_brand_subtitle">Suche nach Markenname oder Website-Domain, um Logos und passende Markenfarben abzurufen.</string>
     <string name="custom_icon_search_brands_button">Marken suchen</string>
     <string name="custom_icon_cd_brand_logo">%1$s-Logo</string>
-    <string name="custom_icon_importing">Symbol wird importiert...</string>
+    <string name="custom_icon_importing">Symbol wird importiert…</string>
     <string name="custom_icon_empty_saved_title">Noch keine gespeicherten Symbole</string>
     <string name="custom_icon_empty_saved_subtitle">Importiere ein Bild von deinem Gerät oder speichere ein Logo über „Nach Marke suchen“.</string>
     <string name="custom_icon_import_button">Vom Gerät importieren</string>
@@ -339,4 +338,32 @@
     <string name="custom_icon_switch_to_offline">theSVG Offline</string>
     <string name="custom_icon_brandfetch_key_required_title">Brandfetch-API-Schlüssel erforderlich</string>
     <string name="custom_icon_brandfetch_key_required_subtitle">Füge einen kostenlosen Brandfetch-API-Schlüssel in den Einstellungen hinzu, um Nischen- oder regionale Marken zu suchen.</string>
+    <string name="dash_price_tracker_title">Preiserhöhungs-Tracker</string>
+    <string name="dash_price_tracker_subtitle">Preismeldungen, Verlauf &amp; Jahresvergleich</string>
+    <string name="dash_price_tracker_subtitle_empty">Abos hinzufügen, um Preiserhöhungen zu verfolgen</string>
+    <string name="dash_price_tracker_subtitle_alerts_one">1 Preiserhöhungshinweis · Preisverlauf &amp; YTD</string>
+    <string name="dash_price_tracker_subtitle_alerts_other">%1$d Preiserhöhungshinweise · Preisverlauf &amp; YTD</string>
+    <string name="dash_cd_open_price_tracker">Preiserhöhungs-Tracker öffnen</string>
+    <string name="add_payable_payment_add_card">Karte hinzufügen</string>
+    <string name="add_payable_payment_section_saved">Meine Karten &amp; Konten</string>
+    <string name="add_payable_payment_section_standard">Standardmethoden</string>
+    <string name="add_payable_payment_tap_to_choose">Tippen, um eine Karte zu wählen oder hinzuzufügen</string>
+    <string name="add_payable_payment_empty_cards_title">Noch keine gespeicherten Karten</string>
+    <string name="add_payable_payment_empty_cards_subtitle">Speichere deine Karten oder Bankkonten zur schnellen Auswahl</string>
+    <string name="view_payable_menu_export">Exportieren</string>
+    <string name="view_payable_export_sheet_title">Zahlung exportieren</string>
+    <string name="view_payable_export_dest_save">In Downloads speichern</string>
+    <string name="view_payable_export_dest_share">Teilen</string>
+    <string name="view_payable_export_pdf_title">PDF-Übersicht (.pdf)</string>
+    <string name="view_payable_export_pdf_subtitle">Formatierter Bericht mit allen Details und Zahlungsliste</string>
+    <string name="view_payable_export_excel_title">Excel-Arbeitsmappe (.xlsx)</string>
+    <string name="view_payable_export_excel_subtitle">Tabelle mit mehreren Blättern: Übersicht &amp; Zahlungsliste</string>
+    <string name="view_payable_export_json_title">JSON-Datei (.json)</string>
+    <string name="view_payable_export_json_subtitle">Vollständige strukturierte Daten inkl. Zahlungsverlauf</string>
+    <string name="view_payable_export_saved">In Downloads gespeichert: %1$s</string>
+    <string name="view_payable_export_failed">Export fehlgeschlagen. Bitte versuche es erneut.</string>
+    <string name="view_payable_export_storage_permission">Zum Speichern in Downloads ist die Speicherberechtigung erforderlich</string>
+    <string name="view_payable_export_share_title">%1$s teilen</string>
+    <string name="view_payable_export_share_subject">%1$s — Zahlungsexport</string>
+    <string name="custom_pay_preview_placeholder_name">Kartenname</string>
 </resources>

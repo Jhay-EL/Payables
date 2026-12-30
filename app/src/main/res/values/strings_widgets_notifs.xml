@@ -1,6 +1,8 @@
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">All</string>
+    <string name="widget_placeholder_amount_zero" translatable="false">€ 0.00</string>
+    <string name="widget_placeholder_amount_sample" translatable="false">€ 999.99</string>
+    <string name="widget_placeholder_count_zero" translatable="false">0</string>
     <string name="widget_ui_filter_this_week">This Week</string>
     <string name="widget_ui_filter_this_month">This Month</string>
     <string name="widget_ui_total_active">Total Active</string>

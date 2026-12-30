@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">全部</string>
     <string name="widget_ui_filter_this_week">本周</string>
     <string name="widget_ui_filter_this_month">本月</string>
     <string name="widget_ui_total_active">进行中总计</string>
@@ -78,4 +77,9 @@
     <string name="ai_summary_fallback_remaining">%2$s有 %1$d 笔账单到期（%3$s），包括 %4$s。</string>
     <string name="ai_summary_fallback_next">%1$s暂无到期账单。下一笔：%2$s（%3$s）。</string>
     <string name="ai_summary_fallback_clear">%1$s您的 %2$d 笔进行中账单均已结清。</string>
+    <string name="notif_channel_price_alert_name">涨价提醒</string>
+    <string name="notif_channel_price_alert_desc">检测到与您账单相关的订阅涨价新闻时发送提醒</string>
+    <string name="price_alert_notif_title_one">涨价提醒：%1$s</string>
+    <string name="price_alert_notif_title_other">%1$d 条订阅涨价提醒</string>
+    <string name="price_alert_notif_body_other">发现 %1$s 的近期涨价新闻。</string>
 </resources>

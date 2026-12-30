@@ -126,7 +126,7 @@
     <string name="payable_badge_duplicate">Duplicate</string>
     <string name="payable_status_finished">Finished</string>
     <string name="payable_status_paused">Paused</string>
-    <string name="payable_search_placeholder">Search payables...</string>
+    <string name="payable_search_placeholder">Search payables…</string>
     <string name="payable_cd_clear_search">Clear search</string>
     <string name="payable_cd_close_search">Close search</string>
 
@@ -166,7 +166,6 @@
     <string name="add_payable_section_category_payment">Category &amp; Payment</string>
     <string name="add_payable_label_category">Category</string>
     <string name="add_payable_label_payment_method">Payment Method</string>
-    <string name="add_payable_payment_custom">Custom</string>
     <string name="add_payable_payment_add_card">Add Card</string>
     <string name="add_payable_payment_section_saved">My Cards &amp; Accounts</string>
     <string name="add_payable_payment_section_standard">Standard Methods</string>
@@ -288,7 +287,7 @@
     <string name="custom_pay_delete_message">Are you sure you want to delete \"%1$s\"?</string>
     <string name="custom_pay_cancel">Cancel</string>
     <string name="custom_pay_preview_placeholder_name">Card Name</string>
-    <string name="custom_pay_preview_placeholder_digits">0000</string>
+    <string name="custom_pay_preview_placeholder_digits" translatable="false">0000</string>
 
     <!-- CustomColorScreen (custom_color_) -->
     <string name="custom_color_preview_title">New Payable</string>
@@ -330,13 +329,13 @@
     <string name="custom_icon_logos_header">Logos</string>
     <string name="custom_icon_logos_available">%1$d available</string>
     <string name="custom_icon_error_download">Failed to download logo. Please try another format.</string>
-    <string name="custom_icon_searching_query">Searching \"%1$s\"...</string>
-    <string name="custom_icon_searching_brands">Searching for brands...</string>
+    <string name="custom_icon_searching_query">Searching \"%1$s\"…</string>
+    <string name="custom_icon_searching_brands">Searching for brands…</string>
     <string name="custom_icon_empty_brand_title">Find brand logos</string>
     <string name="custom_icon_empty_brand_subtitle">Search by brand name or website domain to fetch logos and matching brand colors.</string>
     <string name="custom_icon_search_brands_button">Search Brands</string>
     <string name="custom_icon_cd_brand_logo">%1$s logo</string>
-    <string name="custom_icon_importing">Importing icon...</string>
+    <string name="custom_icon_importing">Importing icon…</string>
     <string name="custom_icon_empty_saved_title">No saved icons yet</string>
     <string name="custom_icon_empty_saved_subtitle">Import an image from your device or save a logo from Search by Brand.</string>
     <string name="custom_icon_import_button">Import from Device</string>

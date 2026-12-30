@@ -2,7 +2,7 @@
 <resources>
     <!-- AI Engine Settings -->
     <string name="ai_eng_title">AIエンジン</string>
-    <string name="ai_eng_subtitle">サブスクリプションアドバイザーとAIメールスキャナーで使用するAI分析の実行方法を選択します。</string>
+    <string name="ai_eng_subtitle" formatted="false">サブスクリプションアドバイザーとAIメールスキャナーで使用するAI分析の実行方法を選択します。</string>
     <string name="ai_eng_section_inference_mode">推論モード</string>
     <string name="ai_eng_mode_cloud">クラウド（APIキー）</string>
     <string name="ai_eng_mode_on_device_nano">オンデバイス Nano</string>
@@ -34,7 +34,7 @@
     <string name="ai_eng_feature_advisor_title">AIサブスクリプションアドバイザー</string>
     <string name="ai_eng_feature_advisor_subtitle">支出の分析、重複の検出、解約による節約シミュレーション</string>
     <string name="ai_eng_feature_scanner_title">AIメールスキャナー</string>
-    <string name="ai_eng_feature_scanner_subtitle">Gmail、Outlook、またはIMAPの受信トレイから領収書や更新通知をスキャン</string>
+    <string name="ai_eng_feature_scanner_subtitle" formatted="false">Gmail、Outlook、またはIMAPの受信トレイから領収書や更新通知をスキャン</string>
     <string name="ai_eng_privacy_title">暗号化＆プライベート</string>
     <string name="ai_eng_privacy_on_device">オンデバイス Gemini Nano は Android AICore 経由で端末のNPU/GPU上でローカル実行されます。プロンプトやサブスクリプションデータが端末外へ送信されることはありません。</string>
     <string name="ai_eng_privacy_cloud">Gemini APIキーは端末内にAES-256暗号化で保存されます。クラウドへのリクエストは、ご自身のキーを使用して端末からGoogleのGemini APIへ直接送信されます。</string>
@@ -48,7 +48,7 @@
 
     <!-- Email Scanner Settings -->
     <string name="email_scan_title">AIメールスキャナー</string>
-    <string name="email_scan_subtitle">メールアカウントを連携し、設定したAIエンジンで領収書や更新通知をスキャンします。</string>
+    <string name="email_scan_subtitle" formatted="false">メールアカウントを連携し、設定したAIエンジンで領収書や更新通知をスキャンします。</string>
     <string name="email_scan_permission_approved">権限が承認されました。「接続をテスト」をタップして確認してください。</string>
     <string name="email_scan_section_ai_engine">AIエンジン</string>
     <string name="email_scan_engine_ready">準備完了 · タップしてエンジンやモデルを切替</string>
@@ -208,7 +208,7 @@
     <string name="app_api_title">アプリAPI</string>
     <string name="app_api_subtitle">Payables全体で使用するAPIキーを管理します。すべてのキーは端末内にAES-256暗号化で保存されます。BrandfetchまたはFreecurrencyAPIを空欄にすると内蔵のデフォルトが使用されます。</string>
     <string name="app_api_section_gemini">Google Gemini（AI）</string>
-    <string name="app_api_gemini_desc">サブスクリプションアドバイザー、AIメールスキャナー、AIサマリーのクラウドAIに使用します。</string>
+    <string name="app_api_gemini_desc" formatted="false">サブスクリプションアドバイザー、AIメールスキャナー、AIサマリーのクラウドAIに使用します。</string>
     <string name="app_api_gemini_link">aistudio.google.com で無料キーを取得</string>
     <string name="app_api_section_brandfetch">Brandfetch（ロゴ）</string>
     <string name="app_api_brandfetch_desc">支払い項目のブランドロゴの検索・ダウンロードに使用します。</string>
@@ -314,7 +314,7 @@
     <string name="brand_logos_reset_confirm">リセット</string>
     <string name="brand_logos_reset_done">内蔵オフラインカタログに戻しました。</string>
     <string name="brand_logos_thesvg_link">theSVG オープンソースカタログ</string>
-    <string name="brand_logos_offline_footer">内蔵ロゴはすべて 100% オフラインで動作します。更新確認時は新しく追加されたブランドのみを thesvg.org から端末へ保存します。</string>
+    <string name="brand_logos_offline_footer" formatted="false">内蔵ロゴはすべて 100% オフラインで動作します。更新確認時は新しく追加されたブランドのみを thesvg.org から端末へ保存します。</string>
     <string name="brand_logos_section_brandfetch">Brandfetch API（フォールバック / セカンダリ）</string>
     <string name="brand_logos_brandfetch_status_custom">カスタム API キーが有効</string>
     <string name="brand_logos_brandfetch_status_builtin">内蔵 API キーが有効</string>
@@ -322,4 +322,113 @@
     <string name="brand_logos_brandfetch_desc">オフライン theSVG カタログに未収録のブランド向けの任意のクラウドフォールバック。API キーは AES-256 で端末内に暗号化保存されます。</string>
     <string name="brand_logos_manage_in_app_api">App API で Brandfetch キーを管理</string>
     <string name="brand_logos_add_key_in_app_api">App API で Brandfetch キーを追加</string>
+    <string name="ai_eng_section_cloud_setup">クラウド設定</string>
+    <string name="ai_eng_section_nano_setup">Gemini Nano 設定</string>
+    <string name="ai_eng_section_local_setup">ローカルモデル設定</string>
+    <string name="ai_eng_mode_cloud_subtitle_ready">Gemini %1$s · APIキー設定済み</string>
+    <string name="ai_eng_mode_cloud_subtitle_missing">ご自身のGemini APIキーを使用</string>
+    <string name="ai_eng_mode_nano_subtitle_ready">Android AICore · オフライン利用可能</string>
+    <string name="ai_eng_mode_nano_subtitle_download">Android AICore · ダウンロードが必要</string>
+    <string name="ai_eng_mode_nano_subtitle_checking">Android AICore · 対応状況を確認中…</string>
+    <string name="ai_eng_mode_nano_subtitle_unsupported">この端末では非対応</string>
+    <string name="ai_eng_mode_local_model">ローカルモデル</string>
+    <string name="ai_eng_mode_local_subtitle_ready">%1$s（%2$s）· バッテリー消費大</string>
+    <string name="ai_eng_mode_local_subtitle_empty">.litertlmモデルをインポート · バッテリー消費大</string>
+    <string name="ai_eng_local_description" formatted="false">インポートした .litertlm モデル（Gemma、Qwen、Phiなど）を LiteRT-LM 経由で100%ローカル実行します。APIキー不要でオフライン動作し、すべてのサブスクリプションやメールデータを端末内に留めます。</string>
+    <string name="ai_eng_local_battery_title">バッテリー消費の増加</string>
+    <string name="ai_eng_local_battery_disclaimer">ローカルAIモデルを端末上で実行すると、クラウド Gemini や Gemini Nano に比べて分析時のバッテリーおよびメモリ消費が大幅に増加します。</string>
+    <string name="ai_eng_local_edge_gallery_detected">Google AI Edge Gallery がインストール済み</string>
+    <string name="ai_eng_local_edge_gallery_note">Androidのアプリサンドボックスの仕様上、Edge Galleryのプライベート領域にあるモデルは直接読み込めません。.litertlmモデルをアクセス可能なフォルダ（ダウンロードなど）に保存またはエクスポートしてから上からインポートしてください。</string>
+    <string name="ai_eng_local_edge_gallery_open">Edge Galleryを開く</string>
+    <string name="ai_eng_local_import_source_title">モデルの入手先</string>
+    <string name="ai_eng_local_import_hint">ダウンロードフォルダなどの端末ストレージから、互換性のある .litertlm モデルファイル（Gemma、Qwen、Phiなど）を選択してください。</string>
+    <string name="ai_eng_local_model_not_imported">.litertlm モデルはまだインポートされていません。</string>
+    <string name="ai_eng_local_model_ready">ローカルモデルを読み込み、準備が完了しました。</string>
+    <string name="ai_eng_local_importing">モデルをインポート中…</string>
+    <string name="ai_eng_local_importing_progress">モデルをインポート中（%1$s / %2$s）…</string>
+    <string name="ai_eng_local_importing_bytes">モデルをインポート中（%1$s コピー済み）…</string>
+    <string name="ai_eng_local_import_button">.litertlm モデルをインポート</string>
+    <string name="ai_eng_local_replace_button">置き換え</string>
+    <string name="ai_eng_local_remove_button">削除</string>
+    <string name="ai_eng_local_unload_button">アンロード</string>
+    <string name="ai_eng_local_unloading">アンロード中…</string>
+    <string name="ai_eng_local_unloaded_snackbar">ローカルモデルをメモリから解放しました。</string>
+    <string name="ai_eng_local_status_in_memory">メモリに読み込み済み</string>
+    <string name="ai_eng_local_status_on_disk">ディスクに保存済み（メモリ未読み込み）</string>
+    <string name="ai_eng_local_load_button">モデルを読み込む</string>
+    <string name="ai_eng_local_loading">読み込み中…</string>
+    <string name="ai_eng_local_load_success">ローカルモデルをメモリに読み込み、準備が完了しました。</string>
+    <string name="ai_eng_local_load_failed">ローカルモデルを読み込めませんでした: %1$s</string>
+    <string name="ai_eng_local_import_success">%1$s をインポートしました。</string>
+    <string name="ai_eng_local_import_error">モデルファイルをインポートできませんでした。</string>
+    <string name="ai_eng_local_backend_label">ハードウェアアクセラレーター</string>
+    <string name="ai_eng_local_backend_gpu_note">GPUアクセラレーションを使用し、非対応の場合は自動的にCPUへフォールバックします。</string>
+    <string name="ai_eng_local_remove_dialog_title">ローカルモデルを削除しますか？</string>
+    <string name="ai_eng_local_remove_dialog_message">Payablesの内部ストレージから %1$s を削除して %2$s の空き容量を確保しますか？</string>
+    <string name="ai_eng_local_remove_confirm">削除</string>
+    <string name="ai_eng_local_cancel">キャンセル</string>
+    <string name="ai_eng_feature_price_tracker_title">値上げトラッカー</string>
+    <string name="ai_eng_feature_price_tracker_subtitle">GoogleニュースRSSをスキャンし、AIでサブスクリプションの値上げを検証</string>
+    <string name="ai_eng_privacy_local_model" formatted="false">インポートした .litertlm モデルは LiteRT-LM 経由でPayables内で100%ローカル実行されます。プロンプト、領収書、サブスクリプションデータが端末外へ送信されることは一切ありません。</string>
+    <string name="ai_eng_privacy_tap_hint">タップしてAIデータとプライバシーの詳細開示を表示</string>
+    <string name="ai_eng_disclosure_title">AIデータとプライバシーに関する開示</string>
+    <string name="ai_eng_disclosure_subtitle">AI機能全体でPayablesがデータをどのように分析・最小化・保護するかを説明します。</string>
+    <string name="ai_eng_disclosure_section_engine">推論と暗号化</string>
+    <string name="ai_eng_disclosure_engine_nano_title">オンデバイス Gemini Nano（Android AICore）</string>
+    <string name="ai_eng_disclosure_engine_nano_body">すべてのプロンプトと応答は ML Kit GenAI および Android AICore 経由で端末のNPU/GPU上でオフライン実行されます。サブスクリプションの詳細やメールの抜粋が端末外へ出ることはありません。</string>
+    <string name="ai_eng_disclosure_engine_local_title">ローカルモデル（LiteRT-LM 経由のインポート済み .litertlm）</string>
+    <string name="ai_eng_disclosure_engine_local_body">インポートした .litertlm モデルはPayablesの内部アプリストレージに非公開で保存され、LiteRT-LM 経由で完全オフライン実行されます。インポートしたモデルはいつでもここ、または「データを消去」から削除できます。</string>
+    <string name="ai_eng_disclosure_engine_cloud_title">クラウド Gemini（ご自身のAPIキー）</string>
+    <string name="ai_eng_disclosure_engine_cloud_body">Gemini APIキーは AES-256（Android Keystore / EncryptedSharedPreferences）で端末内に暗号化されます。リクエストは端末からHTTPSでGoogleのGemini APIへ直接送信され、Payablesがプロキシサーバーやテレメトリサーバーを運用することはありません。</string>
+    <string name="ai_eng_disclosure_section_features">機能別のデータ処理</string>
+    <string name="ai_eng_disclosure_advisor_body">1. ローカル計算を優先: 合計額、カテゴリー別割合、解約シミュレーションの節約額は端末内のKotlinコードで計算されます。\n2. 最小限のスナップショット: サブスクリプション名、プラン名、請求サイクル、換算済み金額、カテゴリー、最近の料金変更のみが含まれます。\n3. 送信対象外: 個人メモ、URL、カード番号・口座番号の全文は一切送信されません。</string>
+    <string name="ai_eng_disclosure_scanner_body">1. 直接接続: 端末からGmail/Outlook（OAuth）またはIMAPへ直接接続します。\n2. オンデバイスAIのみ使用: AIメールスキャナーはオンデバイス Gemini Nano またはローカル .litertlm モデルのみを使用します。メールスキャンではクラウド Gemini は無効です。\n3. ローカル前処理とマスキング: HTMLやスクリプトを除去し、ワンタイムパスコード・パスワードリセット・配送通知を除外し、カード番号やIBANをマスクしたうえで抜粋を端末内で900文字に制限します。</string>
+    <string name="ai_eng_disclosure_price_tracker_body">1. サービス名のみ照会: 整理されたサブスクリプション名のみを使って公開GoogleニュースRSSを検索します（家賃や光熱費などの一般的な個人請求は除外）。\n2. ローカルキーワード絞り込み: AI実行前に直近60日間および値上げ関連キーワードに結果を限定します。\n3. ローカルフォールバック: AIエンジンが有効でない場合、PayablesはAI呼び出しを一切行わず端末内のルールベース判定を使用します。</string>
+    <string name="ai_eng_disclosure_section_retention">保存と管理</string>
+    <string name="ai_eng_disclosure_retention_body">AIアドバイザーのレポート、値上げアラート、メールアカウントは AES-256 で暗号化されたローカル設定に保存されます。いつでもオンデバイスAIとクラウドAIを切り替えたり、「設定 → Payablesについて → データを消去」からキャッシュされたAIデータをすべて削除したりできます。</string>
+    <string name="ai_eng_disclosure_close">了解</string>
+    <string name="cloud_ai_consent_title">クラウド Gemini のデータ開示</string>
+    <string name="cloud_ai_consent_body">クラウド Gemini が選択されています。端末外へデータを送信する前にご確認ください:\n\n• 送信される内容: AIアドバイザー用の簡潔なサブスクリプション概要（名称、サイクル、換算済み金額、カテゴリー）、または値上げトラッカー用の公開サービス名のみ。\n• 送信されない内容: メール、個人メモ、URL、口座番号・カード番号の全文は一切送信されません（メールスキャナーは常に100%%端末内で動作します）。\n• 送信先: ご自身のAPIキーを使用して端末からHTTPSでGoogleのGemini APIへ直接送信されます。Payablesはプロキシサーバーを運用しません。\n\n「設定 → AIエンジン」からいつでも100%%オフラインのオンデバイス Gemini Nano またはローカルモデルへ切り替えられます。</string>
+    <string name="cloud_ai_consent_agree">同意して続行</string>
+    <string name="cloud_ai_consent_cancel">キャンセル</string>
+    <string name="gmail_oauth_consent_title">Gmailアクセスに関する開示</string>
+    <string name="gmail_oauth_consent_body">Payablesは受信トレイ内の定期サブスクリプション、請求書、更新領収書を検出する目的でのみ、Gmailの読み取り専用アクセス（gmail.readonly）を要求します。\n\n• 100%% オンデバイスAIのみ使用: メールスキャンはオンデバイス Gemini Nano またはインポート済みのローカル .litertlm モデルでのみ実行されます。クラウド Gemini はメールスキャンでは無効のため、メール内容がAIサーバーや開発者サーバーへ送信されることはありません。\n• 利用範囲の限定: 一致したメールは端末内でフィルタリング・マスク処理され、保存前にすべての項目を確認できます。Payablesがメールデータを販売したり広告に利用したりすることはありません。</string>
+    <string name="gmail_oauth_consent_agree">理解して続行</string>
+    <string name="gmail_oauth_consent_cancel">キャンセル</string>
+    <string name="email_scan_engine_local_model_not_ready">ローカルモデル未インポート · タップしてインポート</string>
+    <string name="email_scan_engine_on_device_only">メールスキャナーではクラウドAI無効 · Nanoまたはローカルモデルに切替</string>
+    <string name="email_scan_privacy_local_model" formatted="false">プライバシー保護のため、AIメールスキャナーはオンデバイスAI（Gemini Nano またはローカル .litertlm モデル）のみを使用します。メールスキャンではクラウドAIは無効です。ローカルモデルが有効な場合、一致した請求メールの抜粋はインポートした .litertlm モデルで100%ローカル分析されます。承認なしにデータが追加されることはありません。</string>
+    <string name="email_scan_disclaimer">免責事項: プライバシー保護のため、AIメールスキャナーはメールのスキャンにオンデバイスAI（Gemini Nano またはローカル .litertlm モデル）のみを使用します。クラウドAIは一切使用されず、メール内容は端末内に留まります。保存前に検出された項目を必ず確認してください。</string>
+    <string name="email_scan_hint_on_device_only" formatted="false">受信トレイを保護するため、AIメールスキャナーは100%端末内で動作します。上の「AIエンジン」をタップして、オンデバイス Nano またはローカルモデルを選択してください。</string>
+    <string name="scan_rev_error_on_device_required">AIメールスキャナーにはオンデバイス Gemini Nano またはローカル .litertlm モデルが必要です。クラウドAIはメールにアクセスできません。</string>
+    <string name="scan_rev_error_local_model_not_ready">ローカル .litertlm モデルがインポートされていません。「設定 → AIエンジン」からインポートしてください。</string>
+    <string name="agent_api_section_pending_reviews">確認待ちの項目</string>
+    <string name="agent_api_pending_reviews_title">AIが作成した支払い案を確認（%1$d件）</string>
+    <string name="agent_api_pending_reviews_subtitle">音声AIエージェントが作成した支払い案を保存前に確認・編集します</string>
+    <string name="agent_review_title">AI支払い案を確認</string>
+    <string name="agent_review_subtitle">外部AIエージェントが作成した支払い案をデータベースに追加する前に、確認・編集・破棄できます。</string>
+    <string name="agent_review_empty_title">確認待ちのAI支払い案はありません</string>
+    <string name="agent_review_empty_subtitle">音声アシスタントが新しい支払い案を作成すると、保存前の承認用にここへ表示されます。</string>
+    <string name="agent_review_confirm_all">すべて追加（%1$d）</string>
+    <string name="agent_review_discard_all">すべて破棄</string>
+    <string name="agent_review_confirm_add">追加</string>
+    <string name="agent_review_edit">編集</string>
+    <string name="agent_review_discard">破棄</string>
+    <string name="agent_review_one_time">1回限り</string>
+    <string name="agent_review_meta_line">%1$s • 期日 %2$s • %3$s</string>
+    <string name="agent_review_duplicate_warning">この名前の支払いは既に存在します</string>
+    <string name="agent_review_added_snackbar">「%1$s」をPayablesに追加しました</string>
+    <string name="agent_review_notif_title">新しい支払いを確認: %1$s</string>
+    <string name="agent_review_notif_body">AIエージェントが %1$s（%2$s、期日 %3$s）を作成しました。タップして確認・保存してください。</string>
+    <string name="app_api_rate_source_freecurrency">使用中の為替ソース: FreecurrencyAPI · %1$s</string>
+    <string name="app_api_rate_source_fawazahmed0">使用中の為替ソース: fawazahmed0 Currency API（キー不要フォールバック）· %1$s</string>
+    <string name="app_api_rate_source_frankfurter">使用中の為替ソース: Frankfurter / ECB（キー不要フォールバック）· %1$s</string>
+    <string name="app_api_section_transparency">接続サービスと透明性</string>
+    <string name="app_api_transparency_subtitle">Payablesは開発者のバックエンドサーバーを一切運用していません。以下の各外部エンドポイントは最小限のデータのみを用いて端末からHTTPSで直接照会されます:</string>
+    <string name="app_api_svc_gemini_title">Google Gemini API（generativelanguage.googleapis.com）</string>
+    <string name="app_api_svc_gemini_desc">サブスクリプションアドバイザー、値上げトラッカー、AIサマリー向けのオプトイン方式クラウドAI（ご自身のキーを使用）。メールスキャナーはクラウドAIを使用しません。</string>
+    <string name="app_api_svc_brandfetch_title">theSVG オフライン＆Brandfetch API（api.brandfetch.io）</string>
+    <string name="app_api_svc_brandfetch_desc">まず内蔵のオフライン theSVG ロゴからローカル照合します。クラウド検索へのフォールバック時のみブランド名またはドメインを Brandfetch に送信します（手動でカタログ更新を確認する場合のみ thesvg.org に接続します）。</string>
+    <string name="app_api_svc_currency_title">FreecurrencyAPI＆キー不要為替フォールバック</string>
+    <string name="app_api_svc_currency_desc">最初に api.freecurrencyapi.com を照会し、利用できない場合は fawazahmed0/currency-api（jsDelivr / Cloudflare Pages 経由のCC0 1.0）および api.frankfurter.dev（ECB）へフォールバックします。3文字の基準通貨コードのみを送信します。</string>
 </resources>

@@ -8,27 +8,14 @@
     <string name="common_selected">Ausgewählt</string>
     <string name="common_open_settings">Einstellungen öffnen</string>
     <string name="common_skip">Überspringen</string>
-    <string name="common_save">Speichern</string>
     <string name="common_cancel">Abbrechen</string>
-    <string name="common_delete">Löschen</string>
     <string name="common_done">Fertig</string>
-    <string name="common_edit">Bearbeiten</string>
-    <string name="common_add">Hinzufügen</string>
-    <string name="common_close">Schließen</string>
-    <string name="common_search">Suchen</string>
     <string name="common_clear">Leeren</string>
     <string name="common_retry">Erneut versuchen</string>
-    <string name="common_ok">OK</string>
     <string name="common_confirm">Bestätigen</string>
     <string name="common_back">Zurück</string>
     <string name="common_continue">Weiter</string>
-    <string name="common_apply">Anwenden</string>
-    <string name="common_reset">Zurücksetzen</string>
     <string name="common_loading">Wird geladen…</string>
-    <string name="common_enabled">Aktiviert</string>
-    <string name="common_disabled">Deaktiviert</string>
-    <string name="common_yes">Ja</string>
-    <string name="common_no">Nein</string>
 
     <!-- Alarm Permission Dialog -->
     <string name="alarm_permission_title">Wecker-Berechtigung erforderlich</string>

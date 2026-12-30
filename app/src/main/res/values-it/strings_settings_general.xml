@@ -256,4 +256,17 @@
     <string name="security_error_wrong_pin">PIN errato. Riprova.</string>
     <string name="security_error_wrong_password">Password errata. Riprova.</string>
     <string name="security_error_wrong_pattern">Sequenza errata. Riprova.</string>
+    <string name="notif_set_section_price_alerts">Avvisi aumenti di prezzo</string>
+    <string name="notif_set_price_alerts_title">Notizie su aumenti degli abbonamenti</string>
+    <string name="notif_set_price_alerts_subtitle">Scansiona periodicamente Google News RSS sotto Wi-Fi e avvisa in caso di aumenti di prezzo</string>
+    <string name="notif_set_section_calendar_sync">Calendario e Now Brief</string>
+    <string name="notif_set_calendar_sync_title">Sincronizza scadenze sul Calendario</string>
+    <string name="notif_set_calendar_sync_subtitle">Aggiungi le prossime bollette al calendario del dispositivo per Samsung Now Brief e le app calendario</string>
+    <string name="notif_set_calendar_sync_now_title">Sincronizza calendario ora</string>
+    <string name="notif_set_calendar_syncing">Sincronizzazione delle prossime bollette…</string>
+    <string name="notif_set_calendar_synced_count">Sincronizzati %1$d eventi di prossime bollette</string>
+    <string name="notif_set_calendar_cleared">Rimossi gli eventi sincronizzati di Payables dal calendario</string>
+    <string name="notif_set_calendar_perm_denied">È necessaria l\'autorizzazione al calendario per sincronizzare le scadenze.</string>
+    <string name="notif_set_calendar_no_calendar">Nessun calendario scrivibile trovato su questo dispositivo.</string>
+    <string name="notif_set_calendar_footer">Consiglio Samsung Galaxy: attiva \"Eventi e attività\" in Impostazioni → Galaxy AI → Now Brief → Contenuti da includere affinché le scadenze sincronizzate di Payables appaiano in Now Brief.</string>
 </resources>

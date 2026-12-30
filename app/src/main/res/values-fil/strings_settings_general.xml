@@ -256,4 +256,17 @@
     <string name="security_error_wrong_pin">Maling PIN. Subukan muli.</string>
     <string name="security_error_wrong_password">Maling password. Subukan muli.</string>
     <string name="security_error_wrong_pattern">Maling pattern. Subukan muli.</string>
+    <string name="notif_set_section_price_alerts">Mga Alerto sa Pagtaas ng Presyo</string>
+    <string name="notif_set_price_alerts_title">Balita sa pagtaas ng presyo ng subscription</string>
+    <string name="notif_set_price_alerts_subtitle">Regular na mag-scan sa Google News RSS sa Wi-Fi at mag-abiso kapag may pagtaas ng presyo</string>
+    <string name="notif_set_section_calendar_sync">Kalendaryo at Now Brief</string>
+    <string name="notif_set_calendar_sync_title">I-sync ang mga takdang petsa sa Kalendaryo</string>
+    <string name="notif_set_calendar_sync_subtitle">Idagdag ang mga paparating na bill sa kalendaryo ng iyong device para sa Samsung Now Brief at mga calendar app</string>
+    <string name="notif_set_calendar_sync_now_title">I-sync ang kalendaryo ngayon</string>
+    <string name="notif_set_calendar_syncing">Sini-sync ang mga paparating na bill…</string>
+    <string name="notif_set_calendar_synced_count">Na-sync ang %1$d paparating na event ng bill</string>
+    <string name="notif_set_calendar_cleared">Inalis ang mga na-sync na event ng Payables sa kalendaryo</string>
+    <string name="notif_set_calendar_perm_denied">Kailangan ng pahintulot sa Kalendaryo para ma-sync ang mga takdang petsa.</string>
+    <string name="notif_set_calendar_no_calendar">Walang mahanap na nasusulatan na kalendaryo sa device na ito.</string>
+    <string name="notif_set_calendar_footer">Tip para sa Samsung Galaxy: I-enable ang \"Events and tasks\" sa Mga Setting → Galaxy AI → Now Brief → Content to include upang lumabas sa Now Brief ang mga na-sync mong takdang petsa ng Payables.</string>
 </resources>

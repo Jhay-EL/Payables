@@ -96,7 +96,7 @@
     <string name="about_feature_tracking_title">Control inteligente de facturas y suscripciones</string>
     <string name="about_feature_tracking_desc">Gestiona pagos recurrentes y únicos con historial de precios, categorías personalizadas, métodos de pago y logotipos de marca.</string>
     <string name="about_feature_ai_title">Asesor de IA y escáner de correo</string>
-    <string name="about_feature_ai_desc">Descubre suscripciones desde Gmail, Outlook o IMAP, detecta solapamientos y simula ahorros con Gemini Nano en el dispositivo o Gemini en la nube.</string>
+    <string name="about_feature_ai_desc" formatted="false">Descubre suscripciones desde Gmail, Outlook o IMAP, detecta solapamientos y simula ahorros con Gemini Nano en el dispositivo o Gemini en la nube.</string>
     <string name="about_feature_alerts_title">Alertas flexibles y resúmenes con IA</string>
     <string name="about_feature_alerts_desc">Elige notificaciones estándar, urgentes o silenciosas con acciones de Marcar como pagado y Posponer, además de resúmenes semanales y mensuales con IA.</string>
     <string name="about_feature_insights_title">Análisis de gastos y multidivisa</string>
@@ -110,8 +110,6 @@
     <string name="about_section_developer_privacy">Desarrollador y privacidad</string>
     <string name="about_developer_title">Desarrollador</string>
     <string name="about_developer_name">Jhay EL</string>
-    <string name="about_privacy_policy_title">Política de privacidad</string>
-    <string name="about_privacy_policy_subtitle">Respetamos tu privacidad. Toca para leer nuestra política.</string>
     <string name="about_view_summary">Ver resumen</string>
     <string name="about_full_policy">Política completa ↗</string>
     <string name="about_section_danger_zone">Zona de peligro</string>
@@ -188,4 +186,10 @@
     <string name="erase_all_confirm_message">¿Estás completamente seguro de que quieres eliminar TODOS los datos de esta app? Esta acción no se puede deshacer.</string>
     <string name="erase_confirm">Confirmar</string>
     <string name="erase_cancel">Cancelar</string>
+    <string name="about_feature_price_tracker_title">Monitor de subidas de precio y YTD</string>
+    <string name="about_feature_price_tracker_desc">Escanea Google News RSS en busca de subidas de precio de suscripciones con Gemini Nano en el dispositivo, Cloud Gemini o heurísticas locales, explora gráficos de antes y después, compara el gasto acumulado anual y activa alertas opcionales por Wi-Fi.</string>
+    <string name="about_privacy_merged_title">Política de privacidad · Cifrado y privado</string>
+    <string name="about_privacy_merged_goal_on_device">Diseñada con un enfoque local y sin rastreo. Todos tus pagos y credenciales permanecen cifrados (AES-256) en tu dispositivo, y la IA en el dispositivo (Gemini Nano / Modelo local LiteRT-LM) procesa todo localmente sin salir de tu teléfono.</string>
+    <string name="about_privacy_merged_goal_cloud">Diseñada con un enfoque local y sin rastreo. Todos tus pagos y tu clave API de Gemini permanecen cifrados (AES-256) en tu dispositivo, y las solicitudes de IA en la nube van directamente a la API de Gemini de Google sin pasar por servidores de Payables.</string>
+    <string name="about_ai_disclosure">Transparencia de IA</string>
 </resources>

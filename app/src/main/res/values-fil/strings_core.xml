@@ -120,7 +120,7 @@
     <string name="payable_badge_duplicate">Doble</string>
     <string name="payable_status_finished">Tapos na</string>
     <string name="payable_status_paused">Naka-pause</string>
-    <string name="payable_search_placeholder">Maghanap ng mga babayarin...</string>
+    <string name="payable_search_placeholder">Maghanap ng mga babayarin…</string>
     <string name="payable_cd_clear_search">I-clear ang paghahanap</string>
     <string name="payable_cd_close_search">Isara ang paghahanap</string>
 
@@ -160,7 +160,6 @@
     <string name="add_payable_section_category_payment">Kategorya at Pagbabayad</string>
     <string name="add_payable_label_category">Kategorya</string>
     <string name="add_payable_label_payment_method">Paraan ng Pagbabayad</string>
-    <string name="add_payable_payment_custom">Custom</string>
     <string name="add_payable_section_customization">Pag-customize</string>
     <string name="add_payable_color_title">Kulay</string>
     <string name="add_payable_color_subtitle">Pumili ng kulay ng tema para sa iyong babayarin</string>
@@ -301,13 +300,13 @@
     <string name="custom_icon_logos_header">Mga Logo</string>
     <string name="custom_icon_logos_available">%1$d ang magagamit</string>
     <string name="custom_icon_error_download">Nabigong i-download ang logo. Pakisubukan ang ibang format.</string>
-    <string name="custom_icon_searching_query">Hinahanap ang \"%1$s\"...</string>
-    <string name="custom_icon_searching_brands">Naghahanap ng mga brand...</string>
+    <string name="custom_icon_searching_query">Hinahanap ang \"%1$s\"…</string>
+    <string name="custom_icon_searching_brands">Naghahanap ng mga brand…</string>
     <string name="custom_icon_empty_brand_title">Maghanap ng mga logo ng brand</string>
     <string name="custom_icon_empty_brand_subtitle">Maghanap ayon sa pangalan ng brand o domain ng website para makakuha ng mga logo at tugmang kulay ng brand.</string>
     <string name="custom_icon_search_brands_button">Maghanap ng mga Brand</string>
     <string name="custom_icon_cd_brand_logo">Logo ng %1$s</string>
-    <string name="custom_icon_importing">Ini-import ang icon...</string>
+    <string name="custom_icon_importing">Ini-import ang icon…</string>
     <string name="custom_icon_empty_saved_title">Wala pang naka-save na icon</string>
     <string name="custom_icon_empty_saved_subtitle">Mag-import ng larawan mula sa iyong device o mag-save ng logo mula sa Hanapin ayon sa Brand.</string>
     <string name="custom_icon_import_button">Mag-import mula sa Device</string>
@@ -339,4 +338,32 @@
     <string name="custom_icon_switch_to_offline">theSVG Offline</string>
     <string name="custom_icon_brandfetch_key_required_title">Kailangan ng Brandfetch API key</string>
     <string name="custom_icon_brandfetch_key_required_subtitle">Magdagdag ng libreng Brandfetch API key sa Mga Setting upang maghanap ng mga lokal o niche na brand na wala sa theSVG.</string>
+    <string name="dash_price_tracker_title">Tagasubaybay ng Pagtaas ng Presyo</string>
+    <string name="dash_price_tracker_subtitle">Balita sa pagtaas ng presyo, graph &amp; paghahambing na YTD</string>
+    <string name="dash_price_tracker_subtitle_empty">Magdagdag ng mga subscription para masubaybayan ang pagtaas ng presyo</string>
+    <string name="dash_price_tracker_subtitle_alerts_one">1 alerto sa pagtaas ng presyo · Graph ng presyo &amp; YTD</string>
+    <string name="dash_price_tracker_subtitle_alerts_other">%1$d alerto sa pagtaas ng presyo · Graph ng presyo &amp; YTD</string>
+    <string name="dash_cd_open_price_tracker">Buksan ang Tagasubaybay ng Pagtaas ng Presyo</string>
+    <string name="add_payable_payment_add_card">Magdagdag ng Card</string>
+    <string name="add_payable_payment_section_saved">Mga Card at Account Ko</string>
+    <string name="add_payable_payment_section_standard">Mga Karaniwang Paraan</string>
+    <string name="add_payable_payment_tap_to_choose">I-tap para pumili o magdagdag ng card</string>
+    <string name="add_payable_payment_empty_cards_title">Wala pang naka-save na card</string>
+    <string name="add_payable_payment_empty_cards_subtitle">I-save ang iyong mga card o bank account para sa mabilis na pagpili</string>
+    <string name="view_payable_menu_export">I-export</string>
+    <string name="view_payable_export_sheet_title">I-export ang Babayarin</string>
+    <string name="view_payable_export_dest_save">I-save sa Downloads</string>
+    <string name="view_payable_export_dest_share">Ibahagi</string>
+    <string name="view_payable_export_pdf_title">PDF Statement (.pdf)</string>
+    <string name="view_payable_export_pdf_subtitle">Naka-format na ulat na may lahat ng detalye at listahan ng bayad</string>
+    <string name="view_payable_export_excel_title">Excel Workbook (.xlsx)</string>
+    <string name="view_payable_export_excel_subtitle">Multi-sheet na spreadsheet na may Pangkalahatang-ideya at Listahan ng Bayad</string>
+    <string name="view_payable_export_json_title">JSON File (.json)</string>
+    <string name="view_payable_export_json_subtitle">Kumpletong nakabalangkas na data kabilang ang kasaysayan ng bayad</string>
+    <string name="view_payable_export_saved">Nai-save sa Downloads: %1$s</string>
+    <string name="view_payable_export_failed">Nabigo ang pag-export. Pakisubukan muli.</string>
+    <string name="view_payable_export_storage_permission">Kailangan ng pahintulot sa storage para makapag-save sa Downloads</string>
+    <string name="view_payable_export_share_title">Ibahagi ang %1$s</string>
+    <string name="view_payable_export_share_subject">%1$s — Export ng Babayarin</string>
+    <string name="custom_pay_preview_placeholder_name">Pangalan ng Card</string>
 </resources>

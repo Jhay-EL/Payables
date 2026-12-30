@@ -96,7 +96,7 @@
     <string name="about_feature_tracking_title">スマートな請求・サブスクリプション管理</string>
     <string name="about_feature_tracking_desc">定期支払いおよび1回限りの支払いを、料金履歴、カスタムカテゴリー、支払い方法、ブランドロゴとともに管理できます。</string>
     <string name="about_feature_ai_title">AIアドバイザーとメールスキャナー</string>
-    <string name="about_feature_ai_desc">Gmail、Outlook、またはIMAPからサブスクリプションを検出し、オンデバイス Gemini Nano またはクラウド Gemini で重複の発見や節約シミュレーションを行えます。</string>
+    <string name="about_feature_ai_desc" formatted="false">Gmail、Outlook、またはIMAPからサブスクリプションを検出し、オンデバイス Gemini Nano またはクラウド Gemini で重複の発見や節約シミュレーションを行えます。</string>
     <string name="about_feature_alerts_title">柔軟な通知とAIサマリー</string>
     <string name="about_feature_alerts_desc">標準・緊急・サイレントの期日通知から選択でき、「支払い済みにする」「スヌーズ」アクションや週次・月次のAIサマリーにも対応しています。</string>
     <string name="about_feature_insights_title">支出インサイトとマルチ通貨</string>
@@ -110,8 +110,6 @@
     <string name="about_section_developer_privacy">開発者とプライバシー</string>
     <string name="about_developer_title">開発者</string>
     <string name="about_developer_name">Jhay EL</string>
-    <string name="about_privacy_policy_title">プライバシーポリシー</string>
-    <string name="about_privacy_policy_subtitle">プライバシーを尊重します。タップしてポリシーを確認できます。</string>
     <string name="about_view_summary">概要を見る</string>
     <string name="about_full_policy">全文を見る ↗</string>
     <string name="about_section_danger_zone">危険な操作</string>
@@ -188,4 +186,10 @@
     <string name="erase_all_confirm_message">このアプリのすべてのデータを本当に削除してもよろしいですか？この操作は取り消せません。</string>
     <string name="erase_confirm">確認</string>
     <string name="erase_cancel">キャンセル</string>
+    <string name="about_feature_price_tracker_title">値上げトラッカー＆年初来比較</string>
+    <string name="about_feature_price_tracker_desc">オンデバイス Gemini Nano、クラウド Gemini、またはローカルのヒューリスティックを使ってGoogleニュースRSSから値上げ情報をスキャンし、値上げ前後のグラフや年初来支出の比較、任意のWi-Fi値上げ通知を利用できます。</string>
+    <string name="about_privacy_merged_title">プライバシーポリシー · 暗号化＆プライベート</string>
+    <string name="about_privacy_merged_goal_on_device">トラッキングゼロ・ローカルファーストを目指して設計されています。すべての支払い情報と認証情報は端末内に暗号化（AES-256）して保存され、オンデバイスAI（Gemini Nano / ローカル LiteRT-LM モデル）は端末外へデータを送信せずローカルで処理します。</string>
+    <string name="about_privacy_merged_goal_cloud">トラッキングゼロ・ローカルファーストを目指して設計されています。すべての支払い情報とGemini APIキーは端末内に暗号化（AES-256）して保存され、クラウドAIのリクエストはPayablesサーバーを介さずGoogleのGemini APIへ直接送信されます。</string>
+    <string name="about_ai_disclosure">AIに関する開示</string>
 </resources>

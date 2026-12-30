@@ -91,7 +91,7 @@
     <string name="advisor_simulator_item_subtitle">%1$s/mo · %2$s/yr · %3$s</string>
     <string name="advisor_section_ask_ai">Ask AI About Your Payables</string>
     <string name="advisor_quick_prompt_overlap">Which subscriptions overlap?</string>
-    <string name="advisor_quick_prompt_cut_bill">How can I cut 20% of my bill?</string>
+    <string name="advisor_quick_prompt_cut_bill" formatted="false">How can I cut 20% of my bill?</string>
     <string name="advisor_quick_prompt_most_expensive">What costs me the most this year?</string>
     <string name="advisor_ask_placeholder">Ask about your subscriptions…</string>
     <string name="advisor_cd_ask_ai">Ask AI</string>
@@ -142,7 +142,6 @@
     <string name="price_tracker_current_price">Current: %1$s/%2$s</string>
     <string name="price_tracker_action_apply">Update Price</string>
     <string name="price_tracker_action_read">Read Article</string>
-    <string name="price_tracker_action_dismiss">Dismiss</string>
     <string name="price_tracker_cd_dismiss">Dismiss alert</string>
     <string name="price_tracker_ytd_peak">Peak: %1$s (%2$s)</string>
     <string name="price_tracker_section_hike_graph">Price Hike Graph</string>

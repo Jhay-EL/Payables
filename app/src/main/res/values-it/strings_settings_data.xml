@@ -75,7 +75,7 @@
     <string name="restore_failed_backup_reason">Impossibile ripristinare il backup: %1$s</string>
     <string name="restore_unknown_error">Errore sconosciuto</string>
     <string name="restore_json_title">Ripristino JSON</string>
-    <string name="restore_in_progress">Ripristino del backup in corso...</string>
+    <string name="restore_in_progress">Ripristino del backup in corso…</string>
     <string name="restore_json_subtitle">Seleziona un file .json</string>
     <string name="restore_conflict_title_remaining">Conflitto rilevato (%1$d rimanenti)</string>
     <string name="restore_conflict_title">Conflitto rilevato</string>
@@ -96,7 +96,7 @@
     <string name="about_feature_tracking_title">Monitoraggio intelligente di bollette e abbonamenti</string>
     <string name="about_feature_tracking_desc">Gestisci pagamenti ricorrenti e una tantum con storico prezzi, categorie personalizzate, metodi di pagamento e loghi dei brand.</string>
     <string name="about_feature_ai_title">Consulente IA e Scanner email</string>
-    <string name="about_feature_ai_desc">Scopri abbonamenti da Gmail, Outlook o IMAP, individua sovrapposizioni e simula risparmi con Gemini Nano sul dispositivo o Cloud Gemini.</string>
+    <string name="about_feature_ai_desc" formatted="false">Scopri abbonamenti da Gmail, Outlook o IMAP, individua sovrapposizioni e simula risparmi con Gemini Nano sul dispositivo o Cloud Gemini.</string>
     <string name="about_feature_alerts_title">Avvisi flessibili e riepiloghi IA</string>
     <string name="about_feature_alerts_desc">Scegli notifiche standard, urgenti o silenziose alla scadenza con azioni Segna come pagato e Posticipa, più riepiloghi IA settimanali e mensili.</string>
     <string name="about_feature_insights_title">Statistiche di spesa e multivaluta</string>
@@ -110,8 +110,6 @@
     <string name="about_section_developer_privacy">Sviluppatore e privacy</string>
     <string name="about_developer_title">Sviluppatore</string>
     <string name="about_developer_name">Jhay EL</string>
-    <string name="about_privacy_policy_title">Informativa sulla privacy</string>
-    <string name="about_privacy_policy_subtitle">Rispettiamo la tua privacy. Tocca per leggere la nostra informativa.</string>
     <string name="about_view_summary">Vedi riepilogo</string>
     <string name="about_full_policy">Informativa completa ↗</string>
     <string name="about_section_danger_zone">Zona pericolosa</string>
@@ -188,4 +186,10 @@
     <string name="erase_all_confirm_message">Sei assolutamente sicuro di voler rimuovere TUTTI i dati da questa app? Questa azione non può essere annullata.</string>
     <string name="erase_confirm">Conferma</string>
     <string name="erase_cancel">Annulla</string>
+    <string name="about_feature_price_tracker_title">Monitoraggio aumenti di prezzo e YTD</string>
+    <string name="about_feature_price_tracker_desc">Scansiona Google News RSS per aumenti degli abbonamenti con Gemini Nano sul dispositivo, Cloud Gemini o euristiche locali, esplora i grafici prima/dopo, confronta la spesa da inizio anno e attiva avvisi opzionali via Wi-Fi.</string>
+    <string name="about_privacy_merged_title">Informativa sulla privacy · Crittografato e privato</string>
+    <string name="about_privacy_merged_goal_on_device">Progettato con un approccio locale e senza tracciamento. Tutti i pagamenti e le credenziali restano crittografati (AES-256) sul tuo dispositivo e l\'IA sul dispositivo (Gemini Nano / Modello locale LiteRT-LM) elabora tutto localmente senza lasciare il telefono.</string>
+    <string name="about_privacy_merged_goal_cloud">Progettato con un approccio locale e senza tracciamento. Tutti i pagamenti e la tua chiave API Gemini restano crittografati (AES-256) sul tuo dispositivo, e le richieste IA su cloud vanno direttamente all\'API Gemini di Google senza alcun server Payables.</string>
+    <string name="about_ai_disclosure">Informativa IA</string>
 </resources>

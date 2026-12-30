@@ -257,4 +257,17 @@
     <string name="security_error_wrong_pin">PIN incorreto. Tente novamente.</string>
     <string name="security_error_wrong_password">Senha incorreta. Tente novamente.</string>
     <string name="security_error_wrong_pattern">Padrão incorreto. Tente novamente.</string>
+    <string name="notif_set_section_price_alerts">Alertas de aumento de preço</string>
+    <string name="notif_set_price_alerts_title">Notícias de aumentos em assinaturas</string>
+    <string name="notif_set_price_alerts_subtitle">Verifique o Google Notícias RSS periodicamente no Wi-Fi e receba avisos de aumentos</string>
+    <string name="notif_set_section_calendar_sync">Agenda e Now Brief</string>
+    <string name="notif_set_calendar_sync_title">Sincronizar vencimentos na Agenda</string>
+    <string name="notif_set_calendar_sync_subtitle">Adicione próximas contas à agenda do dispositivo para o Samsung Now Brief e apps de agenda</string>
+    <string name="notif_set_calendar_sync_now_title">Sincronizar agenda agora</string>
+    <string name="notif_set_calendar_syncing">Sincronizando próximas contas…</string>
+    <string name="notif_set_calendar_synced_count">%1$d evento(s) de próxima conta sincronizado(s)</string>
+    <string name="notif_set_calendar_cleared">Eventos sincronizados do Payables removidos da agenda</string>
+    <string name="notif_set_calendar_perm_denied">É necessária permissão de Agenda para sincronizar datas de vencimento.</string>
+    <string name="notif_set_calendar_no_calendar">Nenhuma agenda gravável encontrada neste dispositivo.</string>
+    <string name="notif_set_calendar_footer">Dica para Samsung Galaxy: ative \"Eventos e tarefas\" em Configurações → Galaxy AI → Now Brief → Conteúdo a incluir para que os vencimentos sincronizados do Payables apareçam no Now Brief.</string>
 </resources>

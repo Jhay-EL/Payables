@@ -1,6 +1,5 @@
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">Lahat</string>
     <string name="widget_ui_filter_this_week">Ngayong Linggo</string>
     <string name="widget_ui_filter_this_month">Ngayong Buwan</string>
     <string name="widget_ui_total_active">Kabuuang Aktibo</string>
@@ -77,4 +76,9 @@
     <string name="ai_summary_fallback_remaining">%1$d babayarin ang dapat bayaran %2$s (%3$s) kabilang ang %4$s.</string>
     <string name="ai_summary_fallback_next">Walang babayarin %1$s. Susunod: %2$s sa %3$s.</string>
     <string name="ai_summary_fallback_clear">Walang nakabinbing bayarin %1$s sa iyong %2$d aktibong babayarin.</string>
+    <string name="notif_channel_price_alert_name">Mga Alerto sa Pagtaas ng Presyo</string>
+    <string name="notif_channel_price_alert_desc">Mga alerto kapag may natukoy na balita sa pagtaas ng presyo ng subscription para sa iyong mga babayarin</string>
+    <string name="price_alert_notif_title_one">Alerto sa pagtaas ng presyo: %1$s</string>
+    <string name="price_alert_notif_title_other">%1$d alerto sa pagtaas ng presyo ng subscription</string>
+    <string name="price_alert_notif_body_other">May nakitang kamakailang balita sa pagtaas ng presyo para sa %1$s.</string>
 </resources>

@@ -257,4 +257,17 @@
     <string name="security_error_wrong_pin">PINが正しくありません。もう一度お試しください。</string>
     <string name="security_error_wrong_password">パスワードが正しくありません。もう一度お試しください。</string>
     <string name="security_error_wrong_pattern">パターンが正しくありません。もう一度お試しください。</string>
+    <string name="notif_set_section_price_alerts">値上げアラート</string>
+    <string name="notif_set_price_alerts_title">サブスクリプション値上げニュース</string>
+    <string name="notif_set_price_alerts_subtitle">Wi-Fi接続時にGoogleニュースRSSを定期スキャンし、値上げがあれば通知</string>
+    <string name="notif_set_section_calendar_sync">カレンダーとNow Brief</string>
+    <string name="notif_set_calendar_sync_title">支払期日をカレンダーに同期</string>
+    <string name="notif_set_calendar_sync_subtitle">今後の請求を端末のカレンダーに追加し、Samsung Now Briefやカレンダーアプリに表示</string>
+    <string name="notif_set_calendar_sync_now_title">今すぐカレンダーを同期</string>
+    <string name="notif_set_calendar_syncing">今後の請求を同期中…</string>
+    <string name="notif_set_calendar_synced_count">%1$d件の請求予定イベントを同期しました</string>
+    <string name="notif_set_calendar_cleared">同期済みのPayablesイベントをカレンダーから削除しました</string>
+    <string name="notif_set_calendar_perm_denied">支払期日を同期するにはカレンダー権限が必要です。</string>
+    <string name="notif_set_calendar_no_calendar">この端末に書き込み可能なカレンダーが見つかりません。</string>
+    <string name="notif_set_calendar_footer">Samsung Galaxyのヒント: 「設定 → Galaxy AI → Now Brief → 含めるコンテンツ」で「イベントとタスク」を有効にすると、同期したPayablesの支払期日がNow Briefに表示されます。</string>
 </resources>

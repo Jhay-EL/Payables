@@ -256,4 +256,17 @@
     <string name="security_error_wrong_pin">Code PIN incorrect. Réessayez.</string>
     <string name="security_error_wrong_password">Mot de passe incorrect. Réessayez.</string>
     <string name="security_error_wrong_pattern">Schéma incorrect. Réessayez.</string>
+    <string name="notif_set_section_price_alerts">Alertes de hausse de prix</string>
+    <string name="notif_set_price_alerts_title">Actualités sur les hausses d\'abonnements</string>
+    <string name="notif_set_price_alerts_subtitle">Analyser périodiquement Google News RSS en Wi-Fi et notifier les hausses de prix</string>
+    <string name="notif_set_section_calendar_sync">Calendrier &amp; Now Brief</string>
+    <string name="notif_set_calendar_sync_title">Synchroniser les échéances avec le calendrier</string>
+    <string name="notif_set_calendar_sync_subtitle">Ajoutez vos prochaines factures au calendrier de votre appareil pour Samsung Now Brief et vos applications d\'agenda</string>
+    <string name="notif_set_calendar_sync_now_title">Synchroniser le calendrier maintenant</string>
+    <string name="notif_set_calendar_syncing">Synchronisation des prochaines factures…</string>
+    <string name="notif_set_calendar_synced_count">%1$d événement(s) de facture à venir synchronisé(s)</string>
+    <string name="notif_set_calendar_cleared">Événements Payables synchronisés retirés du calendrier</string>
+    <string name="notif_set_calendar_perm_denied">L\'autorisation du calendrier est requise pour synchroniser les échéances.</string>
+    <string name="notif_set_calendar_no_calendar">Aucun calendrier modifiable trouvé sur cet appareil.</string>
+    <string name="notif_set_calendar_footer">Astuce Samsung Galaxy : activez \"Événements et tâches\" dans Paramètres → Galaxy AI → Now Brief → Contenu à inclure pour afficher vos échéances Payables synchronisées dans Now Brief.</string>
 </resources>

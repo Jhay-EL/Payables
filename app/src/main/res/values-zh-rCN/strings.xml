@@ -9,27 +9,14 @@
     <string name="common_selected">已选择</string>
     <string name="common_open_settings">打开设置</string>
     <string name="common_skip">跳过</string>
-    <string name="common_save">保存</string>
     <string name="common_cancel">取消</string>
-    <string name="common_delete">删除</string>
     <string name="common_done">完成</string>
-    <string name="common_edit">编辑</string>
-    <string name="common_add">添加</string>
-    <string name="common_close">关闭</string>
-    <string name="common_search">搜索</string>
     <string name="common_clear">清除</string>
     <string name="common_retry">重试</string>
-    <string name="common_ok">确定</string>
     <string name="common_confirm">确认</string>
     <string name="common_back">返回</string>
     <string name="common_continue">继续</string>
-    <string name="common_apply">应用</string>
-    <string name="common_reset">重置</string>
     <string name="common_loading">加载中…</string>
-    <string name="common_enabled">已启用</string>
-    <string name="common_disabled">已禁用</string>
-    <string name="common_yes">是</string>
-    <string name="common_no">否</string>
 
     <!-- Alarm Permission Dialog -->
     <string name="alarm_permission_title">需要闹钟权限</string>

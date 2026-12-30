@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">Todos</string>
     <string name="widget_ui_filter_this_week">Esta semana</string>
     <string name="widget_ui_filter_this_month">Este mes</string>
     <string name="widget_ui_total_active">Total activo</string>
@@ -78,4 +77,9 @@
     <string name="ai_summary_fallback_remaining">%1$d pago(s) vencen %2$s (%3$s), incluido %4$s.</string>
     <string name="ai_summary_fallback_next">No hay pagos que venzan %1$s. Próximo: %2$s el %3$s.</string>
     <string name="ai_summary_fallback_clear">Todo despejado %1$s en tus %2$d pagos activos.</string>
+    <string name="notif_channel_price_alert_name">Alertas de subidas de precio</string>
+    <string name="notif_channel_price_alert_desc">Alertas cuando se detectan noticias de subidas de precio para tus pagos</string>
+    <string name="price_alert_notif_title_one">Alerta de subida de precio: %1$s</string>
+    <string name="price_alert_notif_title_other">%1$d alertas de subida de precio</string>
+    <string name="price_alert_notif_body_other">Se encontraron noticias recientes de subidas de precio para %1$s.</string>
 </resources>

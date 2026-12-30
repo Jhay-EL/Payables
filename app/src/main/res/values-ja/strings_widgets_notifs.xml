@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">すべて</string>
     <string name="widget_ui_filter_this_week">今週</string>
     <string name="widget_ui_filter_this_month">今月</string>
     <string name="widget_ui_total_active">有効合計</string>
@@ -78,4 +77,9 @@
     <string name="ai_summary_fallback_remaining">%2$sは %4$s を含む %1$d件（%3$s）の支払い予定があります。</string>
     <string name="ai_summary_fallback_next">%1$sの支払い予定はありません。次回は %3$s の %2$s です。</string>
     <string name="ai_summary_fallback_clear">%1$sは有効な支払い %2$d件について予定はありません。</string>
+    <string name="notif_channel_price_alert_name">値上げアラート</string>
+    <string name="notif_channel_price_alert_desc">登録中の支払いに関するサブスクリプション値上げニュースを検出したときの通知</string>
+    <string name="price_alert_notif_title_one">値上げアラート: %1$s</string>
+    <string name="price_alert_notif_title_other">サブスクリプション値上げアラート %1$d件</string>
+    <string name="price_alert_notif_body_other">%1$s に関する最新の値上げニュースが見つかりました。</string>
 </resources>

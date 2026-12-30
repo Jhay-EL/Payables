@@ -2,7 +2,7 @@
 <resources>
     <!-- AI Engine Settings -->
     <string name="ai_eng_title">AI 引擎</string>
-    <string name="ai_eng_subtitle">选择 Payables 为订阅顾问和 AI 邮件扫描运行 AI 分析的方式。</string>
+    <string name="ai_eng_subtitle" formatted="false">选择 Payables 为订阅顾问和 AI 邮件扫描运行 AI 分析的方式。</string>
     <string name="ai_eng_section_inference_mode">推理模式</string>
     <string name="ai_eng_mode_cloud">云端（API 密钥）</string>
     <string name="ai_eng_mode_on_device_nano">端侧 Nano</string>
@@ -34,7 +34,7 @@
     <string name="ai_eng_feature_advisor_title">AI 订阅顾问</string>
     <string name="ai_eng_feature_advisor_subtitle">分析支出、发现重复订阅并模拟取消后的节省金额</string>
     <string name="ai_eng_feature_scanner_title">AI 邮件扫描</string>
-    <string name="ai_eng_feature_scanner_subtitle">扫描 Gmail、Outlook 或 IMAP 收件箱中的收据与续费通知</string>
+    <string name="ai_eng_feature_scanner_subtitle" formatted="false">扫描 Gmail、Outlook 或 IMAP 收件箱中的收据与续费通知</string>
     <string name="ai_eng_privacy_title">加密且私密</string>
     <string name="ai_eng_privacy_on_device">端侧 Gemini Nano 通过 Android AICore 在您手机的 NPU/GPU 上本地运行，任何提示词或订阅数据都不会离开您的设备。</string>
     <string name="ai_eng_privacy_cloud">您的 Gemini API 密钥在本机采用 AES-256 加密存储。云端请求将使用您自己的密钥，直接从您的设备发送至 Google 的 Gemini API。</string>
@@ -48,7 +48,7 @@
 
     <!-- Email Scanner Settings -->
     <string name="email_scan_title">AI 邮件扫描</string>
-    <string name="email_scan_subtitle">关联您的电子邮箱账号，使用已配置的 AI 引擎扫描收据和续费邮件。</string>
+    <string name="email_scan_subtitle" formatted="false">关联您的电子邮箱账号，使用已配置的 AI 引擎扫描收据和续费邮件。</string>
     <string name="email_scan_permission_approved">权限已批准，点击“测试连接”进行验证。</string>
     <string name="email_scan_section_ai_engine">AI 引擎</string>
     <string name="email_scan_engine_ready">已就绪 · 点击切换引擎或模型</string>
@@ -208,7 +208,7 @@
     <string name="app_api_title">应用 API</string>
     <string name="app_api_subtitle">管理 Payables 使用的所有 API 密钥。所有密钥均采用 AES-256 加密存储在本地。将 Brandfetch 或 FreecurrencyAPI 留空即可使用内置默认配置。</string>
     <string name="app_api_section_gemini">Google Gemini（AI）</string>
-    <string name="app_api_gemini_desc">为订阅顾问、AI 邮件扫描和 AI 摘要提供云端 AI 支持。</string>
+    <string name="app_api_gemini_desc" formatted="false">为订阅顾问、AI 邮件扫描和 AI 摘要提供云端 AI 支持。</string>
     <string name="app_api_gemini_link">在 aistudio.google.com 获取免费密钥</string>
     <string name="app_api_section_brandfetch">Brandfetch（品牌图标）</string>
     <string name="app_api_brandfetch_desc">用于为您的账单搜索和下载品牌图标。</string>
@@ -314,7 +314,7 @@
     <string name="brand_logos_reset_confirm">重置更新</string>
     <string name="brand_logos_reset_done">已恢复为内置离线图库。</string>
     <string name="brand_logos_thesvg_link">theSVG 开源图库</string>
-    <string name="brand_logos_offline_footer">所有内置图标均 100% 离线可用。检查更新时仅会从 thesvg.org 下载新增品牌并保存在本地设备。</string>
+    <string name="brand_logos_offline_footer" formatted="false">所有内置图标均 100% 离线可用。检查更新时仅会从 thesvg.org 下载新增品牌并保存在本地设备。</string>
     <string name="brand_logos_section_brandfetch">Brandfetch API（备用 / 次选）</string>
     <string name="brand_logos_brandfetch_status_custom">自定义 API 密钥已启用</string>
     <string name="brand_logos_brandfetch_status_builtin">内置 API 密钥已启用</string>
@@ -322,4 +322,113 @@
     <string name="brand_logos_brandfetch_desc">用于搜索离线 theSVG 图库尚未收录的小众或区域品牌。API 密钥以 AES-256 加密保存在本地。</string>
     <string name="brand_logos_manage_in_app_api">在应用 API 中管理 Brandfetch 密钥</string>
     <string name="brand_logos_add_key_in_app_api">在应用 API 中添加 Brandfetch 密钥</string>
+    <string name="ai_eng_section_cloud_setup">云端配置</string>
+    <string name="ai_eng_section_nano_setup">Gemini Nano 设置</string>
+    <string name="ai_eng_section_local_setup">本地模型设置</string>
+    <string name="ai_eng_mode_cloud_subtitle_ready">Gemini %1$s · 已配置 API 密钥</string>
+    <string name="ai_eng_mode_cloud_subtitle_missing">使用您自己的 Gemini API 密钥</string>
+    <string name="ai_eng_mode_nano_subtitle_ready">Android AICore · 已离线就绪</string>
+    <string name="ai_eng_mode_nano_subtitle_download">Android AICore · 需要下载</string>
+    <string name="ai_eng_mode_nano_subtitle_checking">Android AICore · 正在检查支持情况…</string>
+    <string name="ai_eng_mode_nano_subtitle_unsupported">此设备不支持</string>
+    <string name="ai_eng_mode_local_model">本地模型</string>
+    <string name="ai_eng_mode_local_subtitle_ready">%1$s（%2$s）· 耗电量较高</string>
+    <string name="ai_eng_mode_local_subtitle_empty">导入 .litertlm 模型 · 耗电量较高</string>
+    <string name="ai_eng_local_description" formatted="false">通过 LiteRT-LM 在本地 100% 运行导入的 .litertlm 模型（如 Gemma、Qwen 或 Phi）——无需 API 密钥、支持离线使用，所有订阅与邮件数据均保留在您的设备上。</string>
+    <string name="ai_eng_local_battery_title">较高电量消耗</string>
+    <string name="ai_eng_local_battery_disclaimer">在手机上运行本地 AI 模型进行分析时，消耗的电量与内存会明显高于云端 Gemini 或 Gemini Nano。</string>
+    <string name="ai_eng_local_edge_gallery_detected">已安装 Google AI Edge Gallery</string>
+    <string name="ai_eng_local_edge_gallery_note">Android 的应用沙盒机制限制直接读取 Edge Gallery 私有存储中的模型。请将 .litertlm 模型保存或导出到可访问的文件夹（例如“下载”目录），然后在上方导入。</string>
+    <string name="ai_eng_local_edge_gallery_open">打开 Edge Gallery</string>
+    <string name="ai_eng_local_import_source_title">从哪里获取模型</string>
+    <string name="ai_eng_local_import_hint">从设备存储（例如“下载”目录）中选择任意兼容的 .litertlm 模型文件（如 Gemma、Qwen 或 Phi）。</string>
+    <string name="ai_eng_local_model_not_imported">尚未导入 .litertlm 模型。</string>
+    <string name="ai_eng_local_model_ready">本地模型已加载并就绪。</string>
+    <string name="ai_eng_local_importing">正在导入模型…</string>
+    <string name="ai_eng_local_importing_progress">正在导入模型（%1$s / %2$s）…</string>
+    <string name="ai_eng_local_importing_bytes">正在导入模型（已复制 %1$s）…</string>
+    <string name="ai_eng_local_import_button">导入 .litertlm 模型</string>
+    <string name="ai_eng_local_replace_button">替换</string>
+    <string name="ai_eng_local_remove_button">移除</string>
+    <string name="ai_eng_local_unload_button">卸载内存</string>
+    <string name="ai_eng_local_unloading">正在卸载…</string>
+    <string name="ai_eng_local_unloaded_snackbar">已从内存中卸载本地模型。</string>
+    <string name="ai_eng_local_status_in_memory">已加载到内存</string>
+    <string name="ai_eng_local_status_on_disk">已在磁盘就绪（未加载到内存）</string>
+    <string name="ai_eng_local_load_button">加载模型</string>
+    <string name="ai_eng_local_loading">正在加载…</string>
+    <string name="ai_eng_local_load_success">本地模型已加载到内存并就绪。</string>
+    <string name="ai_eng_local_load_failed">无法加载本地模型：%1$s</string>
+    <string name="ai_eng_local_import_success">已导入 %1$s。</string>
+    <string name="ai_eng_local_import_error">无法导入模型文件。</string>
+    <string name="ai_eng_local_backend_label">硬件加速器</string>
+    <string name="ai_eng_local_backend_gpu_note">优先使用 GPU 加速，如设备不支持则自动回退至 CPU。</string>
+    <string name="ai_eng_local_remove_dialog_title">移除本地模型？</string>
+    <string name="ai_eng_local_remove_dialog_message">从 Payables 内部存储中删除 %1$s 以释放 %2$s 空间？</string>
+    <string name="ai_eng_local_remove_confirm">移除</string>
+    <string name="ai_eng_local_cancel">取消</string>
+    <string name="ai_eng_feature_price_tracker_title">涨价追踪器</string>
+    <string name="ai_eng_feature_price_tracker_subtitle">扫描 Google 新闻 RSS 并使用 AI 核验订阅涨价消息</string>
+    <string name="ai_eng_privacy_local_model" formatted="false">您导入的 .litertlm 模型通过 LiteRT-LM 在 Payables 内 100% 本地运行。任何提示词、收据或订阅数据都不会离开您的设备。</string>
+    <string name="ai_eng_privacy_tap_hint">点击查看完整的 AI 数据与隐私披露</string>
+    <string name="ai_eng_disclosure_title">AI 数据与隐私披露</string>
+    <string name="ai_eng_disclosure_subtitle">了解 Payables 如何在各项 AI 功能中分析、最小化并保护您的数据。</string>
+    <string name="ai_eng_disclosure_section_engine">推理与加密</string>
+    <string name="ai_eng_disclosure_engine_nano_title">端侧 Gemini Nano（Android AICore）</string>
+    <string name="ai_eng_disclosure_engine_nano_body">所有提示词和回复均通过 ML Kit GenAI 与 Android AICore 在您设备的 NPU/GPU 上离线运行。订阅详情与邮件片段绝不会离开您的手机。</string>
+    <string name="ai_eng_disclosure_engine_local_title">本地模型（通过 LiteRT-LM 运行导入的 .litertlm）</string>
+    <string name="ai_eng_disclosure_engine_local_body">导入的 .litertlm 模型私密保存在 Payables 的应用内部存储中，并通过 LiteRT-LM 完全离线运行。您可随时在此处或“清除数据”中移除已导入的模型。</string>
+    <string name="ai_eng_disclosure_engine_cloud_title">云端 Gemini（您自己的 API 密钥）</string>
+    <string name="ai_eng_disclosure_engine_cloud_body">您的 Gemini API 密钥使用 AES-256（Android Keystore / EncryptedSharedPreferences）在本地加密存储。请求通过 HTTPS 直接从您的手机发送至 Google 的 Gemini API——Payables 不运行任何代理或遥测服务器。</string>
+    <string name="ai_eng_disclosure_section_features">各功能数据处理说明</string>
+    <string name="ai_eng_disclosure_advisor_body">1. 本地优先计算：总计、分类占比和假设取消节省金额均在 Kotlin 中本地计算。\n2. 最小化快照：仅包含订阅名称、套餐标签、计费周期、标准化金额、分类及近期价格变动。\n3. 严格排除：绝不发送个人备注、网址以及完整的银行卡或账号信息。</string>
+    <string name="ai_eng_disclosure_scanner_body">1. 设备直连：直接从您的设备连接至 Gmail/Outlook（OAuth）或 IMAP。\n2. 仅限端侧 AI：AI 邮件扫描仅使用端侧 Gemini Nano 或您的本地 .litertlm 模型——邮件扫描已禁用云端 Gemini。\n3. 本地预过滤与脱敏：在设备本地移除 HTML/脚本，过滤验证码、密码重置和物流通知，隐去完整卡号和 IBAN，并将片段截断至 900 个字符以内。</string>
+    <string name="ai_eng_disclosure_price_tracker_body">1. 仅查询服务名：仅使用清理后的订阅名称查询公开的 Google 新闻 RSS（自动跳过房租、水电等通用个人账单）。\n2. 本地关键词过滤：在调用 AI 前，先将结果限定为最近 60 天内并匹配涨价关键词。\n3. 本地回退：若未启用任何 AI 引擎，Payables 将使用本地确定性模式匹配，不发起任何 AI 调用。</string>
+    <string name="ai_eng_disclosure_section_retention">存储与控制</string>
+    <string name="ai_eng_disclosure_retention_body">AI 顾问报告、涨价提醒和邮箱账号均以 AES-256 加密存储在本地偏好设置中。您可随时在端侧与云端 AI 之间切换，或在 设置 → 关于 Payables → 清除数据 中清空所有缓存的 AI 数据。</string>
+    <string name="ai_eng_disclosure_close">知道了</string>
+    <string name="cloud_ai_consent_title">云端 Gemini 数据披露</string>
+    <string name="cloud_ai_consent_body">您当前选择了云端 Gemini。在将数据发送到设备外部之前，请了解：\n\n• 发送内容：仅为 AI 顾问发送精简的订阅摘要（名称、周期、标准化金额、分类），或为涨价追踪器发送公开服务名称。\n• 排除内容：绝不发送邮件、个人备注、网址及完整的账号或银行卡号（邮件扫描始终 100%% 在设备本地运行）。\n• 目标位置：使用您自己的 API 密钥，通过 HTTPS 直接从您的设备发送至 Google 的 Gemini API——Payables 不运行任何代理服务器。\n\n您随时可以在 设置 → AI 引擎 中切换至 100%% 离线的端侧 Gemini Nano 或本地模型。</string>
+    <string name="cloud_ai_consent_agree">同意并继续</string>
+    <string name="cloud_ai_consent_cancel">取消</string>
+    <string name="gmail_oauth_consent_title">Gmail 访问权限披露</string>
+    <string name="gmail_oauth_consent_body">Payables 请求 Gmail 只读权限（gmail.readonly），仅用于检测您收件箱中的周期性订阅、账单和续费收据。\n\n• 100%% 仅限端侧 AI：邮件扫描严格通过端侧 Gemini Nano 或您导入的本地 .litertlm 模型运行——云端 Gemini 已针对邮件扫描禁用，您的邮件内容绝不会离开设备发送到任何 AI 或开发者服务器。\n• 限制使用：匹配的邮件会在本地过滤和脱敏，所有项目均需经您审核后才会保存，Payables 绝不出售您的邮件数据或将其用于广告投放。</string>
+    <string name="gmail_oauth_consent_agree">我已了解，继续</string>
+    <string name="gmail_oauth_consent_cancel">取消</string>
+    <string name="email_scan_engine_local_model_not_ready">未导入本地模型 · 点击导入</string>
+    <string name="email_scan_engine_on_device_only">邮件扫描已禁用云端 AI · 请切换至 Nano 或本地模型</string>
+    <string name="email_scan_privacy_local_model" formatted="false">为保护您的隐私，AI 邮件扫描仅使用端侧 AI（Gemini Nano 或本地 .litertlm 模型），且邮件扫描已禁用云端 AI。启用本地模型时，匹配的账单片段会通过您导入的 .litertlm 模型 100% 在本地分析。未经您确认，不会添加任何内容。</string>
+    <string name="email_scan_disclaimer">免责声明：为保护您的隐私，AI 邮件扫描严格使用端侧 AI（Gemini Nano 或本地 .litertlm 模型）扫描邮件——绝不使用云端 AI，您的邮件内容始终保留在设备上。保存前请务必核对检测到的项目。</string>
+    <string name="email_scan_hint_on_device_only" formatted="false">AI 邮件扫描 100% 在设备本地运行以保护您的收件箱。点击上方的“AI 引擎”以选择端侧 Nano 或本地模型。</string>
+    <string name="scan_rev_error_on_device_required">AI 邮件扫描需要端侧 Gemini Nano 或本地 .litertlm 模型。云端 AI 无法访问您的邮件。</string>
+    <string name="scan_rev_error_local_model_not_ready">未导入本地 .litertlm 模型。请在 设置 → AI 引擎 中导入。</string>
+    <string name="agent_api_section_pending_reviews">待审核</string>
+    <string name="agent_api_pending_reviews_title">审核 AI 草拟的账单（%1$d）</string>
+    <string name="agent_api_pending_reviews_subtitle">在保存前确认或编辑由语音 AI 智能体草拟的账单</string>
+    <string name="agent_review_title">审核 AI 账单</string>
+    <string name="agent_review_subtitle">在添加到数据库之前，审核、编辑或丢弃由外部 AI 智能体草拟的账单。</string>
+    <string name="agent_review_empty_title">暂无待审核的 AI 账单</string>
+    <string name="agent_review_empty_subtitle">当语音助手草拟新账单时，它会显示在这里等待您确认后再保存。</string>
+    <string name="agent_review_confirm_all">全部添加（%1$d）</string>
+    <string name="agent_review_discard_all">全部丢弃</string>
+    <string name="agent_review_confirm_add">添加</string>
+    <string name="agent_review_edit">编辑</string>
+    <string name="agent_review_discard">丢弃</string>
+    <string name="agent_review_one_time">一次性</string>
+    <string name="agent_review_meta_line">%1$s • 到期日 %2$s • %3$s</string>
+    <string name="agent_review_duplicate_warning">已存在同名账单</string>
+    <string name="agent_review_added_snackbar">已将“%1$s”添加到 Payables</string>
+    <string name="agent_review_notif_title">审核新账单：%1$s</string>
+    <string name="agent_review_notif_body">AI 智能体草拟了 %1$s（%2$s，到期日 %3$s）。点击审核并保存。</string>
+    <string name="app_api_rate_source_freecurrency">当前汇率数据源：FreecurrencyAPI · %1$s</string>
+    <string name="app_api_rate_source_fawazahmed0">当前汇率数据源：fawazahmed0 Currency API（免密钥备用）· %1$s</string>
+    <string name="app_api_rate_source_frankfurter">当前汇率数据源：Frankfurter / ECB（免密钥备用）· %1$s</string>
+    <string name="app_api_section_transparency">已连接服务与透明度</string>
+    <string name="app_api_transparency_subtitle">Payables 不运行任何开发者后端服务器。以下所有外部接口均由您的设备通过 HTTPS 直接查询，且仅发送最少必要数据：</string>
+    <string name="app_api_svc_gemini_title">Google Gemini API (generativelanguage.googleapis.com)</string>
+    <string name="app_api_svc_gemini_desc">使用您自有密钥的可选云端 AI，用于订阅顾问、涨价追踪器和 AI 摘要。邮件扫描绝不使用云端 AI。</string>
+    <string name="app_api_svc_brandfetch_title">theSVG 离线与 Brandfetch API (api.brandfetch.io)</string>
+    <string name="app_api_svc_brandfetch_desc">优先在本地匹配预装的离线 theSVG 图标。仅在回退至云端查询时向 Brandfetch 发送品牌名称或域名（或在您手动检查目录更新时访问 thesvg.org）。</string>
+    <string name="app_api_svc_currency_title">FreecurrencyAPI 与免密钥汇率备用源</string>
+    <string name="app_api_svc_currency_desc">优先查询 api.freecurrencyapi.com，不可用时依次回退至 fawazahmed0/currency-api（基于 jsDelivr / Cloudflare Pages，CC0 1.0）和 api.frankfurter.dev（ECB）。仅发送您的 3 位基准货币代码。</string>
 </resources>

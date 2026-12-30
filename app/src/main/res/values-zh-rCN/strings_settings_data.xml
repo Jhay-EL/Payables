@@ -96,7 +96,7 @@
     <string name="about_feature_tracking_title">智能账单与订阅管理</string>
     <string name="about_feature_tracking_desc">管理周期性与一次性账单，支持历史价格记录、自定义分类、付款方式与品牌图标。</string>
     <string name="about_feature_ai_title">AI 顾问与邮件扫描</string>
-    <string name="about_feature_ai_desc">从 Gmail、Outlook 或 IMAP 邮箱中发现订阅，识别重叠服务，并通过端侧 Gemini Nano 或云端 Gemini 模拟省钱方案。</string>
+    <string name="about_feature_ai_desc" formatted="false">从 Gmail、Outlook 或 IMAP 邮箱中发现订阅，识别重叠服务，并通过端侧 Gemini Nano 或云端 Gemini 模拟省钱方案。</string>
     <string name="about_feature_alerts_title">灵活提醒与 AI 摘要</string>
     <string name="about_feature_alerts_desc">支持标准、紧急或静音到期通知，提供“标记为已付款”和“稍后提醒”快捷操作，以及每周与每月 AI 汇总。</string>
     <string name="about_feature_insights_title">支出洞察与多币种支持</string>
@@ -110,8 +110,6 @@
     <string name="about_section_developer_privacy">开发者与隐私</string>
     <string name="about_developer_title">开发者</string>
     <string name="about_developer_name">Jhay EL</string>
-    <string name="about_privacy_policy_title">隐私政策</string>
-    <string name="about_privacy_policy_subtitle">我们尊重您的隐私，点击阅读完整政策。</string>
     <string name="about_view_summary">查看摘要</string>
     <string name="about_full_policy">完整政策 ↗</string>
     <string name="about_section_danger_zone">危险区域</string>
@@ -188,4 +186,10 @@
     <string name="erase_all_confirm_message">您确定要从此应用中移除全部数据吗？此操作无法撤销。</string>
     <string name="erase_confirm">确认</string>
     <string name="erase_cancel">取消</string>
+    <string name="about_feature_price_tracker_title">涨价追踪器与今年至今对比</string>
+    <string name="about_feature_price_tracker_desc">使用端侧 Gemini Nano、云端 Gemini 或本地启发式规则扫描 Google 新闻 RSS 中的订阅涨价消息，浏览涨价前后对比图表、比较今年至今支出，并开启可选的 Wi-Fi 涨价提醒。</string>
+    <string name="about_privacy_merged_title">隐私政策 · 加密且私密</string>
+    <string name="about_privacy_merged_goal_on_device">秉持零追踪与本地优先理念构建。所有账单与凭据均以 AES-256 加密存储在您的设备上，端侧 AI（Gemini Nano / 本地 LiteRT-LM 模型）完全在手机本地处理，数据不会离开设备。</string>
+    <string name="about_privacy_merged_goal_cloud">秉持零追踪与本地优先理念构建。所有账单及您的 Gemini API 密钥均以 AES-256 加密存储在您的设备上，云端 AI 请求直接发送至 Google 的 Gemini API，不经过任何 Payables 服务器。</string>
+    <string name="about_ai_disclosure">AI 数据披露</string>
 </resources>

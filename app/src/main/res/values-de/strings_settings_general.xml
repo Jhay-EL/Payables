@@ -256,4 +256,17 @@
     <string name="security_error_wrong_pin">Falsche PIN. Erneut versuchen.</string>
     <string name="security_error_wrong_password">Falsches Passwort. Erneut versuchen.</string>
     <string name="security_error_wrong_pattern">Falsches Muster. Erneut versuchen.</string>
+    <string name="notif_set_section_price_alerts">Preiserhöhungshinweise</string>
+    <string name="notif_set_price_alerts_title">Nachrichten zu Abo-Preiserhöhungen</string>
+    <string name="notif_set_price_alerts_subtitle">Google News RSS regelmäßig über WLAN scannen und bei Preiserhöhungen benachrichtigen</string>
+    <string name="notif_set_section_calendar_sync">Kalender &amp; Now Brief</string>
+    <string name="notif_set_calendar_sync_title">Fälligkeitstermine mit Kalender synchronisieren</string>
+    <string name="notif_set_calendar_sync_subtitle">Füge anstehende Rechnungen zum Gerätekalender für Samsung Now Brief &amp; Kalender-Apps hinzu</string>
+    <string name="notif_set_calendar_sync_now_title">Kalender jetzt synchronisieren</string>
+    <string name="notif_set_calendar_syncing">Synchronisiere anstehende Zahlungen…</string>
+    <string name="notif_set_calendar_synced_count">%1$d anstehende(n) Zahlungstermin(e) synchronisiert</string>
+    <string name="notif_set_calendar_cleared">Synchronisierte Payables-Termine aus dem Kalender entfernt</string>
+    <string name="notif_set_calendar_perm_denied">Zum Synchronisieren der Fälligkeitstermine ist die Kalenderberechtigung erforderlich.</string>
+    <string name="notif_set_calendar_no_calendar">Kein beschreibbarer Kalender auf diesem Gerät gefunden.</string>
+    <string name="notif_set_calendar_footer">Samsung-Galaxy-Tipp: Aktiviere \"Termine und Aufgaben\" unter Einstellungen → Galaxy AI → Now Brief → Einzubeziehende Inhalte, damit synchronisierte Payables-Fälligkeiten in Now Brief erscheinen.</string>
 </resources>

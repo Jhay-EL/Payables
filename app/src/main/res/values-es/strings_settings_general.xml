@@ -257,4 +257,17 @@
     <string name="security_error_wrong_pin">PIN incorrecto. Inténtalo de nuevo.</string>
     <string name="security_error_wrong_password">Contraseña incorrecta. Inténtalo de nuevo.</string>
     <string name="security_error_wrong_pattern">Patrón incorrecto. Inténtalo de nuevo.</string>
+    <string name="notif_set_section_price_alerts">Alertas de subidas de precio</string>
+    <string name="notif_set_price_alerts_title">Noticias de subidas en suscripciones</string>
+    <string name="notif_set_price_alerts_subtitle">Escanea Google News RSS periódicamente por Wi-Fi y notifica si hay subidas de precio</string>
+    <string name="notif_set_section_calendar_sync">Calendario y Now Brief</string>
+    <string name="notif_set_calendar_sync_title">Sincronizar vencimientos con el Calendario</string>
+    <string name="notif_set_calendar_sync_subtitle">Añade los próximos pagos al calendario del dispositivo para Samsung Now Brief y apps de calendario</string>
+    <string name="notif_set_calendar_sync_now_title">Sincronizar calendario ahora</string>
+    <string name="notif_set_calendar_syncing">Sincronizando próximos pagos…</string>
+    <string name="notif_set_calendar_synced_count">Se sincronizaron %1$d evento(s) de pagos próximos</string>
+    <string name="notif_set_calendar_cleared">Se eliminaron del calendario los eventos sincronizados de Payables</string>
+    <string name="notif_set_calendar_perm_denied">Se requiere permiso de calendario para sincronizar las fechas de vencimiento.</string>
+    <string name="notif_set_calendar_no_calendar">No se encontró ningún calendario editable en este dispositivo.</string>
+    <string name="notif_set_calendar_footer">Consejo Samsung Galaxy: Activa \"Eventos y tareas\" en Ajustes → Galaxy AI → Now Brief → Contenido a incluir para que tus vencimientos sincronizados de Payables aparezcan en Now Brief.</string>
 </resources>

@@ -9,27 +9,14 @@
     <string name="common_selected">選択済み</string>
     <string name="common_open_settings">設定を開く</string>
     <string name="common_skip">スキップ</string>
-    <string name="common_save">保存</string>
     <string name="common_cancel">キャンセル</string>
-    <string name="common_delete">削除</string>
     <string name="common_done">完了</string>
-    <string name="common_edit">編集</string>
-    <string name="common_add">追加</string>
-    <string name="common_close">閉じる</string>
-    <string name="common_search">検索</string>
     <string name="common_clear">クリア</string>
     <string name="common_retry">再試行</string>
-    <string name="common_ok">OK</string>
     <string name="common_confirm">確認</string>
     <string name="common_back">戻る</string>
     <string name="common_continue">続行</string>
-    <string name="common_apply">適用</string>
-    <string name="common_reset">リセット</string>
     <string name="common_loading">読み込み中…</string>
-    <string name="common_enabled">有効</string>
-    <string name="common_disabled">無効</string>
-    <string name="common_yes">はい</string>
-    <string name="common_no">いいえ</string>
 
     <!-- Alarm Permission Dialog -->
     <string name="alarm_permission_title">アラーム権限が必要です</string>

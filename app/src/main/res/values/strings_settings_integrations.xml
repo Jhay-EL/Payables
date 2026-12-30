@@ -2,7 +2,7 @@
 <resources>
     <!-- AI Engine Settings -->
     <string name="ai_eng_title">AI Engine</string>
-    <string name="ai_eng_subtitle">Choose how Payables runs AI analysis for your Subscription Advisor and Price Increase Tracker. AI Email Scanner always runs 100% on-device.</string>
+    <string name="ai_eng_subtitle" formatted="false">Choose how Payables runs AI analysis for your Subscription Advisor and Price Increase Tracker. AI Email Scanner always runs 100% on-device.</string>
     <string name="ai_eng_section_inference_mode">Inference Mode</string>
     <string name="ai_eng_section_cloud_setup">Cloud Configuration</string>
     <string name="ai_eng_section_nano_setup">Gemini Nano Setup</string>
@@ -18,7 +18,7 @@
     <string name="ai_eng_mode_local_model">Local Model</string>
     <string name="ai_eng_mode_local_subtitle_ready">%1$s (%2$s) · Uses more battery</string>
     <string name="ai_eng_mode_local_subtitle_empty">Import .litertlm model · Uses more battery</string>
-    <string name="ai_eng_local_description">Runs an imported .litertlm model (such as Gemma, Qwen, or Phi) 100% locally via LiteRT-LM — no API key required, works offline, and keeps all subscription and email data on your device.</string>
+    <string name="ai_eng_local_description" formatted="false">Runs an imported .litertlm model (such as Gemma, Qwen, or Phi) 100% locally via LiteRT-LM — no API key required, works offline, and keeps all subscription and email data on your device.</string>
     <string name="ai_eng_local_battery_title">Higher Battery Usage</string>
     <string name="ai_eng_local_battery_disclaimer">Running a local AI model on your phone uses significantly more battery and memory during analysis than Cloud Gemini or Gemini Nano.</string>
     <string name="ai_eng_local_edge_gallery_detected">Google AI Edge Gallery installed</string>
@@ -28,7 +28,7 @@
     <string name="ai_eng_local_import_hint">Select any compatible .litertlm model file (e.g., Gemma, Qwen, or Phi) from your device storage such as Downloads.</string>
     <string name="ai_eng_local_model_not_imported">No .litertlm model imported yet.</string>
     <string name="ai_eng_local_model_ready">Local model loaded and ready.</string>
-    <string name="ai_eng_local_model_meta">%1$s · %2$s</string>
+    <string name="ai_eng_local_model_meta" translatable="false">%1$s · %2$s</string>
     <string name="ai_eng_local_importing">Importing model…</string>
     <string name="ai_eng_local_importing_progress">Importing model (%1$s / %2$s)…</string>
     <string name="ai_eng_local_importing_bytes">Importing model (%1$s copied)…</string>
@@ -47,8 +47,8 @@
     <string name="ai_eng_local_import_success">Imported %1$s.</string>
     <string name="ai_eng_local_import_error">Could not import model file.</string>
     <string name="ai_eng_local_backend_label">Hardware Accelerator</string>
-    <string name="ai_eng_local_backend_cpu">CPU</string>
-    <string name="ai_eng_local_backend_gpu">GPU</string>
+    <string name="ai_eng_local_backend_cpu" translatable="false">CPU</string>
+    <string name="ai_eng_local_backend_gpu" translatable="false">GPU</string>
     <string name="ai_eng_local_backend_gpu_note">Uses GPU acceleration and automatically falls back to CPU if unsupported.</string>
     <string name="ai_eng_local_remove_dialog_title">Remove Local Model?</string>
     <string name="ai_eng_local_remove_dialog_message">Delete %1$s from Payables\' internal storage to free %2$s?</string>
@@ -82,12 +82,12 @@
     <string name="ai_eng_feature_advisor_title">AI Subscription Advisor</string>
     <string name="ai_eng_feature_advisor_subtitle">Analyze spending, spot overlaps &amp; simulate cancellation savings</string>
     <string name="ai_eng_feature_scanner_title">AI Email Scanner</string>
-    <string name="ai_eng_feature_scanner_subtitle">Scan Gmail, Outlook, or IMAP 100% on-device (Nano or Local Model)</string>
+    <string name="ai_eng_feature_scanner_subtitle" formatted="false">Scan Gmail, Outlook, or IMAP 100% on-device (Nano or Local Model)</string>
     <string name="ai_eng_feature_price_tracker_title">Price Increase Tracker</string>
     <string name="ai_eng_feature_price_tracker_subtitle">Scan Google News RSS &amp; verify subscription price hikes with AI</string>
     <string name="ai_eng_privacy_title">Encrypted &amp; Private</string>
     <string name="ai_eng_privacy_on_device">On-Device Gemini Nano runs locally on your phone\'s NPU/GPU via Android AICore. No prompts or subscription data ever leave your device.</string>
-    <string name="ai_eng_privacy_local_model">Your imported .litertlm model runs 100% locally inside Payables via LiteRT-LM. No prompts, receipts, or subscription data ever leave your device.</string>
+    <string name="ai_eng_privacy_local_model" formatted="false">Your imported .litertlm model runs 100% locally inside Payables via LiteRT-LM. No prompts, receipts, or subscription data ever leave your device.</string>
     <string name="ai_eng_privacy_cloud">Your Gemini API key is stored with AES-256 encryption on this device. Cloud requests go directly from your device to Google\'s Gemini API using your own key.</string>
     <string name="ai_eng_privacy_tap_hint">Tap for full AI data &amp; privacy disclosure</string>
     <string name="ai_eng_disclosure_title">AI Data &amp; Privacy Disclosure</string>
@@ -124,7 +124,7 @@
 
     <!-- Email Scanner Settings -->
     <string name="email_scan_title">AI Email Scanner</string>
-    <string name="email_scan_subtitle">Connect your email accounts to scan receipts and renewals 100% on-device using Gemini Nano or a Local Model.</string>
+    <string name="email_scan_subtitle" formatted="false">Connect your email accounts to scan receipts and renewals 100% on-device using Gemini Nano or a Local Model.</string>
     <string name="email_scan_permission_approved">Permission approved. Tap Test Connection to verify.</string>
     <string name="email_scan_section_ai_engine">AI Engine</string>
     <string name="email_scan_engine_ready">Ready · Tap to switch on-device engine</string>
@@ -156,7 +156,7 @@
     <string name="email_scan_privacy_local_model" formatted="false">For your privacy, AI Email Scanner exclusively uses On-Device AI (Gemini Nano or a Local .litertlm Model). Cloud AI is disabled for email scanning. With Local Model active, matched billing snippets are analyzed 100% locally via your imported .litertlm model. Nothing is added without your approval.</string>
     <string name="email_scan_disclaimer">Disclaimer: For your privacy, AI Email Scanner strictly uses on-device AI (Gemini Nano or a Local .litertlm Model) to scan emails—Cloud AI is never used and your email content stays on your device. Always review detected items before saving.</string>
     <string name="email_scan_start_button">Scan Emails for Subscriptions</string>
-    <string name="email_scan_hint_on_device_only">AI Email Scanner runs 100% on-device to protect your inbox. Tap AI Engine above to select On-Device Nano or Local Model.</string>
+    <string name="email_scan_hint_on_device_only" formatted="false">AI Email Scanner runs 100% on-device to protect your inbox. Tap AI Engine above to select On-Device Nano or Local Model.</string>
     <string name="email_scan_hint_configure_ai">Configure On-Device Nano or import a Local Model above to enable scanning.</string>
     <string name="email_scan_hint_add_account">Add and enable at least one email account to start scanning.</string>
     <string name="email_scan_remove_dialog_title">Remove Email Account</string>
@@ -311,7 +311,7 @@
     <string name="app_api_title">App API</string>
     <string name="app_api_subtitle">Manage all API keys used across Payables. All keys are stored locally with AES-256 encryption. Leave Brandfetch or FreecurrencyAPI blank to use the built-in default.</string>
     <string name="app_api_section_gemini">Google Gemini (AI)</string>
-    <string name="app_api_gemini_desc">Powers Cloud AI for Subscription Advisor, Price Increase Tracker, and AI Summaries (AI Email Scanner always runs 100% on-device).</string>
+    <string name="app_api_gemini_desc" formatted="false">Powers Cloud AI for Subscription Advisor, Price Increase Tracker, and AI Summaries (AI Email Scanner always runs 100% on-device).</string>
     <string name="app_api_gemini_link">Get a free key at aistudio.google.com</string>
     <string name="app_api_section_brandfetch">Brandfetch (Logos Fallback)</string>
     <string name="app_api_brandfetch_desc">Optional cloud fallback for niche or regional brands not in Payables\' preinstalled offline theSVG catalog (or primary if chosen in Brand Logos settings).</string>
@@ -323,7 +323,7 @@
     <string name="app_api_toast_saved_rates_updated">API settings saved &amp; rates updated</string>
     <string name="app_api_toast_reverted_default">Reverted to default API settings</string>
     <string name="app_api_toast_saved">API settings saved</string>
-    <string name="app_api_validating">Validating...</string>
+    <string name="app_api_validating">Validating…</string>
     <string name="app_api_save">Save</string>
     <string name="app_api_key_label">API Key</string>
     <string name="app_api_key_placeholder_default">Using default (paste to override)</string>
@@ -430,7 +430,7 @@
     <string name="brand_logos_reset_confirm">Reset Updates</string>
     <string name="brand_logos_reset_done">Reverted to bundled offline catalog.</string>
     <string name="brand_logos_thesvg_link">theSVG Open-Source Catalog</string>
-    <string name="brand_logos_offline_footer">All bundled logos work 100% offline. Checking for updates fetches only newly added brands from thesvg.org and stores them locally on your device.</string>
+    <string name="brand_logos_offline_footer" formatted="false">All bundled logos work 100% offline. Checking for updates fetches only newly added brands from thesvg.org and stores them locally on your device.</string>
     <string name="brand_logos_section_brandfetch">Brandfetch API (Fallback / Secondary)</string>
     <string name="brand_logos_brandfetch_status_custom">Custom API key active</string>
     <string name="brand_logos_brandfetch_status_builtin">Built-in API key active</string>

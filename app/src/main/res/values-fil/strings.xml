@@ -8,27 +8,14 @@
     <string name="common_selected">Napili</string>
     <string name="common_open_settings">Buksan ang Mga Setting</string>
     <string name="common_skip">Laktawan</string>
-    <string name="common_save">I-save</string>
     <string name="common_cancel">Kanselahin</string>
-    <string name="common_delete">I-delete</string>
     <string name="common_done">Tapos na</string>
-    <string name="common_edit">I-edit</string>
-    <string name="common_add">Idagdag</string>
-    <string name="common_close">Isara</string>
-    <string name="common_search">Maghanap</string>
     <string name="common_clear">I-clear</string>
     <string name="common_retry">Subukan muli</string>
-    <string name="common_ok">OK</string>
     <string name="common_confirm">Kumpirmahin</string>
     <string name="common_back">Bumalik</string>
     <string name="common_continue">Magpatuloy</string>
-    <string name="common_apply">Ilapat</string>
-    <string name="common_reset">I-reset</string>
     <string name="common_loading">Naglo-load…</string>
-    <string name="common_enabled">Naka-enable</string>
-    <string name="common_disabled">Naka-disable</string>
-    <string name="common_yes">Oo</string>
-    <string name="common_no">Hindi</string>
 
     <!-- Alarm Permission Dialog -->
     <string name="alarm_permission_title">Kailangan ng Pahintulot sa Alarm</string>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Home Screen Widgets -->
-    <string name="widget_ui_filter_all">Todas</string>
     <string name="widget_ui_filter_this_week">Esta semana</string>
     <string name="widget_ui_filter_this_month">Este mês</string>
     <string name="widget_ui_total_active">Total ativo</string>
@@ -78,4 +77,9 @@
     <string name="ai_summary_fallback_remaining">%1$d conta(s) a vencer %2$s (%3$s), incluindo %4$s.</string>
     <string name="ai_summary_fallback_next">Nenhuma conta a vencer %1$s. Próxima: %2$s em %3$s.</string>
     <string name="ai_summary_fallback_clear">Tudo tranquilo %1$s em suas %2$d contas ativas.</string>
+    <string name="notif_channel_price_alert_name">Alertas de aumento de preço</string>
+    <string name="notif_channel_price_alert_desc">Alertas quando notícias de aumento de preço de assinaturas forem detectadas para suas contas</string>
+    <string name="price_alert_notif_title_one">Alerta de aumento: %1$s</string>
+    <string name="price_alert_notif_title_other">%1$d alertas de aumento em assinaturas</string>
+    <string name="price_alert_notif_body_other">Notícias recentes de aumento de preço encontradas para %1$s.</string>
 </resources>
