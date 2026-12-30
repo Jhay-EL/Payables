@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    id("kotlin-kapt")
 }
 
 val localProperties = Properties().apply {
@@ -76,6 +75,11 @@ android {
     androidResources {
         noCompress += listOf("pack", "zlib")
     }
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
     packaging {
         resources {
             excludes += listOf(
@@ -89,7 +93,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation("androidx.exifinterface:exifinterface:1.4.2")
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     implementation(libs.androidx.activity)
@@ -100,73 +104,73 @@ dependencies {
     implementation(libs.androidx.biometric)
 
     // Jetpack Compose (Compose 1.12.1 BOM + Material 3 1.5.0 Expressive for Android 17 / API 37.0)
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.activity.compose)
 
     // Material Icons
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
 
     // Room database
-    implementation("androidx.room:room-runtime:2.7.0-beta01")
-    implementation("androidx.room:room-ktx:2.7.0-beta01")
-    kapt("androidx.room:room-compiler:2.7.0-beta01")
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
     // WorkManager for background tasks
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation(libs.androidx.work.runtime.ktx)
 
     // Gson for JSON serialization
-    implementation("com.google.code.gson:gson:2.10.1")
+    implementation(libs.gson)
 
     // Ktor for networking
-    implementation("io.ktor:ktor-client-core:2.3.2")
-    implementation("io.ktor:ktor-client-cio:2.3.2")
-    implementation("io.ktor:ktor-client-content-negotiation:2.3.2")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:2.3.2")
-    
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
+
     // Kotlinx Serialization
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
+    implementation(libs.kotlinx.serialization.json)
 
     // Coil for image loading
-    implementation("io.coil-kt:coil-compose:2.4.0")
-    implementation("io.coil-kt:coil-svg:2.4.0")
-    implementation("com.caverock:androidsvg-aar:1.4")
+    implementation(libs.coil.compose)
+    implementation(libs.coil.svg)
+    implementation(libs.androidsvg.aar)
 
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 
     // Jetpack Security
-    implementation("androidx.security:security-crypto:1.0.0")
+    implementation(libs.androidx.security.crypto)
 
     // Angus Mail (includes jakarta.mail API + IMAPS provider) for on-device email scanning
-    implementation("org.eclipse.angus:jakarta.mail:2.0.3")
+    implementation(libs.angus.jakarta.mail)
 
     // ML Kit GenAI Prompt API for on-device Gemini Nano inference via Android AICore
-    implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation(libs.mlkit.genai.prompt)
 
     // LiteRT-LM for on-device local .litertlm model inference
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+    implementation(libs.litertlm.android)
 
     // Jetpack AppFunctions for Android 16+/17 on-device AI agent tool calling
-    implementation("androidx.appfunctions:appfunctions:1.0.0")
-    ksp("androidx.appfunctions:appfunctions-compiler:1.0.0")
+    implementation(libs.androidx.appfunctions)
+    ksp(libs.androidx.appfunctions.compiler)
 
     // Google Sign-In and Drive API
-    implementation("com.google.android.gms:play-services-auth:21.0.0")
-    implementation("com.google.api-client:google-api-client-android:2.2.0") {
+    implementation(libs.play.services.auth)
+    implementation(libs.google.api.client.android) {
         exclude(group = "org.apache.httpcomponents")
     }
-    implementation("com.google.apis:google-api-services-drive:v3-rev20231128-2.0.0") {
+    implementation(libs.google.api.services.drive) {
         exclude(group = "org.apache.httpcomponents")
     }
 }
