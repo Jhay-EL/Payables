@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.Log
 import android.util.LruCache
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
 import androidx.core.net.toUri
 import com.app.payables.data.ImportedIconsStore
 import com.caverock.androidsvg.PreserveAspectRatio
@@ -177,7 +179,7 @@ object SvgBrandRasterizer {
             val resolvedColor = currentColorHex ?: "#111111"
             renderOptions.css("svg { color: $resolvedColor; }")
 
-            val bitmap = Bitmap.createBitmap(clampedSize, clampedSize, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(clampedSize, clampedSize, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             svg.renderToCanvas(canvas, renderOptions)
             bitmap
@@ -207,7 +209,7 @@ object SvgBrandRasterizer {
             while (y < bitmap.height) {
                 var x = 0
                 while (x < bitmap.width) {
-                    val pixel = bitmap.getPixel(x, y)
+                    val pixel = bitmap[x, y]
                     totalSamples++
                     val alpha = (pixel ushr 24) and 0xFF
                     if (alpha < 48) {

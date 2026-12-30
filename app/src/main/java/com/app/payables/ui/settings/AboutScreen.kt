@@ -550,7 +550,7 @@ private data class CreditEntry(
     val name: String,
     val sourceLabel: String,
     val badge: String,
-    @StringRes val descriptionRes: Int,
+    @param:StringRes val descriptionRes: Int,
     val url: String,
 )
 

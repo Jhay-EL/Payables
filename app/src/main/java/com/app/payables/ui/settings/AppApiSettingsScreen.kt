@@ -575,10 +575,10 @@ private fun ApiKeyConfigSection(
     enabled: Boolean,
     linkText: String,
     onLinkClick: () -> Unit,
+    modifier: Modifier = Modifier,
     secondaryLinkText: String? = null,
     onSecondaryLinkClick: (() -> Unit)? = null,
     usageContent: @Composable (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),

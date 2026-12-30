@@ -67,6 +67,7 @@ import com.app.payables.util.InputValidator
 import com.app.payables.util.storedColorToComposeColor
 import androidx.core.graphics.toColorInt
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 // Screen state for transitions
 private enum class AddPayableScreenState {
     Main, CustomIcons, CustomColor, CustomPaymentMethod
@@ -256,7 +257,7 @@ private fun AddPayableScreenContent(
             return@LaunchedEffect
         }
 
-        delay(450L)
+        delay(450.milliseconds)
         if (hasManuallyCustomizedIcon) return@LaunchedEffect
 
         val resolved = BrandLogoResolver.resolve(

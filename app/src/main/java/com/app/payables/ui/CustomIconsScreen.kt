@@ -92,6 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.time.Duration.Companion.milliseconds
 
 private enum class CustomIconsTabDestination {
     SearchByBrand,
@@ -253,7 +254,7 @@ fun CustomIconsScreen(
         if (viewingProvider != BrandLogoProvider.THE_SVG) return@LaunchedEffect
         val q = brandSearchQuery.trim()
         if (q.isNotEmpty()) {
-            delay(120L)
+            delay(120.milliseconds)
         }
         val matches = withContext(Dispatchers.IO) {
             if (q.isEmpty()) catalogService.featuredBrands() else catalogService.search(q, limit = 60)

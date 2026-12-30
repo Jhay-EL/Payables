@@ -2,9 +2,9 @@ package com.app.payables.util
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -248,7 +248,7 @@ object BrandCardColorOptimizer {
     fun analyzeIconFromPathOrUri(pathOrUri: String): IconColorProfile? {
         val filePath = when {
             pathOrUri.startsWith("file://", ignoreCase = true) ->
-                runCatching { Uri.parse(pathOrUri).path }.getOrNull()
+                runCatching { pathOrUri.toUri().path }.getOrNull()
                     ?: pathOrUri.removePrefix("file://")
             pathOrUri.startsWith("/") -> pathOrUri
             else -> return null
